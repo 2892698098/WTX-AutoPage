@@ -1884,9 +1884,17 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .dual-wrap.view-left .rp-pane-right,.dual-wrap.view-right .rp-pane-left{display:none}
 .rp-pane{border:1px solid var(--bds);border-radius:12px;overflow:hidden;background:#0f172a;display:flex;flex-direction:column;min-width:0}
 .rp-pane-head{padding:6px 10px;background:#1e293b;color:#e2e8f0;font-size:11.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
-.rp-stage{position:relative;min-height:280px;max-height:540px;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:10px}
+.rp-pane-tools{display:inline-flex;align-items:center;gap:4px;flex-shrink:0}
+.rp-zbtn{min-width:24px;height:22px;padding:0 6px;border:1px solid rgba(255,255,255,.22);background:rgba(15,23,42,.72);color:#e2e8f0;font-size:11px;font-weight:700;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.rp-zbtn:hover{background:rgba(37,99,235,.8);border-color:#60a5fa;color:#fff}
+.rp-zval{min-width:42px;font-family:Consolas,"Cascadia Mono",monospace;font-size:10.5px}
+.rp-sync-btn{border:1px solid var(--bds);background:#fff;color:var(--text2);padding:4px 9px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+.rp-sync-btn.active{background:var(--blue-s);border-color:var(--blue-b);color:var(--blue)}
+.rp-stage{position:relative;min-height:280px;height:clamp(320px,46vh,520px);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:10px;cursor:grab;user-select:none}
+.rp-stage.panning{cursor:grabbing}
+.rp-cam{position:relative;display:inline-flex;align-items:center;justify-content:center;transform-origin:center center;will-change:transform}
 .rp-rot-box{position:relative;display:inline-block;line-height:0;transform-origin:center center}
-.rp-rot-box img{display:block;max-width:100%;max-height:500px;width:auto;height:auto}
+.rp-rot-box img{display:block;max-width:100%;max-height:480px;width:auto;height:auto;pointer-events:none;-webkit-user-drag:none}
 .rp-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .rp-pin-dot{position:absolute;transform-origin:center center;width:22px;height:22px;border-radius:50%;border:2px solid #fff;color:#fff;font-size:10.5px;font-weight:800;font-family:Consolas,"Cascadia Mono",monospace;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;z-index:4;box-shadow:0 2px 6px rgba(15,23,42,.38);transition:width .12s,height .12s,box-shadow .12s,opacity .12s}
 .rp-pin-dot:hover{z-index:7;opacity:1!important;box-shadow:0 0 0 5px rgba(37,99,235,.28),0 3px 10px rgba(15,23,42,.45)}
@@ -2052,20 +2060,38 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
     <div class="card-head">
       <div>
         <h2>${hasBoth ? `1. 图纸实测对照 & ${esc(spcTitle)} 联动看板` : `1. 测量实景 & ${esc(spcTitle)} 联动看板`}</h2>
-        <div class="card-sub">点击图上 ① ② ③ 标号查看实测值气泡，下方列表与重复性 SPC 曲线同步跟随切换</div>
+        <div class="card-sub">滚轮缩放、左键拖动平移${hasBoth ? "（默认左右同步）" : ""}，点击图上 ① ② ③ 标号查看实测气泡并与下方 SPC 联动</div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
         <div class="seg" id="rp-face-seg"></div>
-        ${hasBoth ? `<div class="seg" id="rp-view-seg"><button type="button" class="active" data-v="dual">双屏对照</button><button type="button" data-v="left">仅图纸</button><button type="button" data-v="right">仅实测</button></div>` : ""}
+        ${hasBoth ? `<div class="seg" id="rp-view-seg"><button type="button" class="active" data-v="dual">双屏对照</button><button type="button" data-v="left">仅图纸</button><button type="button" data-v="right">仅实测</button></div>
+        <button type="button" class="rp-sync-btn active" id="rp-sync-btn" title="开关左右图同步缩放与拖动">🔗 同步缩放</button>` : ""}
+        <button type="button" class="rp-sync-btn" id="rp-reset-btn" title="恢复 100% 原始视野">↺ 复位</button>
       </div>
     </div>
     ${(bpInline || hasAnyShot) ? `<div class="dual-wrap${hasBoth ? "" : " single"}" id="rp-dual">
       <div class="rp-pane rp-pane-left" id="rp-pane-left" style="${bpInline ? "" : "display:none"}">
-        <div class="rp-pane-head"><span>📐 共享客户图纸 · ${esc(cs.left.name || "")}</span><button type="button" class="rp-zoom-btn" data-lb="left">全屏放大</button></div>
+        <div class="rp-pane-head">
+          <span>📐 共享客户图纸 · ${esc(cs.left.name || "")}</span>
+          <div class="rp-pane-tools">
+            <button type="button" class="rp-zbtn" data-zact="out" data-side="left" title="缩小">−</button>
+            <button type="button" class="rp-zbtn rp-zval" id="rp-zval-left" data-zact="reset" data-side="left" title="点击复位 100%">100%</button>
+            <button type="button" class="rp-zbtn" data-zact="in" data-side="left" title="放大">+</button>
+            <button type="button" class="rp-zoom-btn" data-lb="left">全屏放大</button>
+          </div>
+        </div>
         <div class="rp-stage" id="rp-stage-left"></div>
       </div>
       <div class="rp-pane rp-pane-right" id="rp-pane-right" style="${hasAnyShot ? "" : "display:none"}">
-        <div class="rp-pane-head"><span id="rp-right-head">📷 测量实景</span><button type="button" class="rp-zoom-btn" data-lb="right">全屏放大</button></div>
+        <div class="rp-pane-head">
+          <span id="rp-right-head">📷 测量实景</span>
+          <div class="rp-pane-tools">
+            <button type="button" class="rp-zbtn" data-zact="out" data-side="right" title="缩小">−</button>
+            <button type="button" class="rp-zbtn rp-zval" id="rp-zval-right" data-zact="reset" data-side="right" title="点击复位 100%">100%</button>
+            <button type="button" class="rp-zbtn" data-zact="in" data-side="right" title="放大">+</button>
+            <button type="button" class="rp-zoom-btn" data-lb="right">全屏放大</button>
+          </div>
+        </div>
         <div class="rp-stage" id="rp-stage-right"></div>
       </div>
       <div class="rp-pin-card" id="rp-pin-card" role="dialog" aria-label="设备实测值气泡"></div>
@@ -2108,13 +2134,102 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
 <script>
 const D = ${safeJson(payload)};
 const ST = { OK:{l:"OK",c:"#059669",cls:"badge-ok"}, NG:{l:"NG",c:"#dc2626",cls:"badge-ng"}, RISK:{l:"风险/偶超",c:"#b45309",cls:"badge-warn"}, UNMEAS:{l:"2D不可测",c:"#475569",cls:"badge-blue"}, PENDING:{l:"待实测",c:"#2563eb",cls:"badge-blue"} };
-let activeIdx = 0, activeViewId = (D.items[0]?.viewId) || (D.views[0]?.id) || "", activeShotId = (D.items[0]?.shotId) || "", filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), pinCardOpen = false, pinCardSide = "right";
+let activeIdx = 0, activeViewId = (D.items[0]?.viewId) || (D.views[0]?.id) || "", activeShotId = (D.items[0]?.shotId) || "", filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), pinCardOpen = false, pinCardSide = "right", syncZoom = true, suppressStageClick = false;
+const cam = { left: { tx: 0, ty: 0, scale: 1 }, right: { tx: 0, ty: 0, scale: 1 } };
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const fmt = v => (v == null || isNaN(v)) ? "—" : Number(v).toFixed(4);
 const curView = () => D.views.find(v => v.id === activeViewId) || D.views[0];
 const curShot = v => (v?.shots || []).find(s => s.id === activeShotId) || (v?.shots || [])[0] || null;
 const dispName = it => String(it.name || "").trim() === String(it.index) ? \`尺寸 \${it.name}\` : it.name;
+const isDualVisible = () => {
+  const w = $("#rp-dual");
+  return !!(w && !w.classList.contains("single") && !w.classList.contains("view-left") && !w.classList.contains("view-right") && D.blueprint.src && curShot(curView()));
+};
+
+function applyCamTransforms() {
+  ["left", "right"].forEach(side => {
+    const c = cam[side];
+    const camEl = $("#rp-cam-" + side);
+    if (camEl) camEl.style.transform = \`translate(\${c.tx.toFixed(1)}px,\${c.ty.toFixed(1)}px) scale(\${c.scale.toFixed(4)})\`;
+    const zv = $("#rp-zval-" + side);
+    if (zv) zv.textContent = Math.round(c.scale * 100) + "%";
+    const inv = (1 / Math.max(0.25, c.scale)).toFixed(4);
+    const stageEl = $("#rp-stage-" + side);
+    if (stageEl) {
+      stageEl.style.touchAction = c.scale > 1.02 ? "none" : "pan-y pinch-zoom";
+      stageEl.querySelectorAll(".rp-pin-dot").forEach(dot => {
+        const base = dot.dataset.basetf || "translate(-50%,-50%)";
+        dot.style.transform = \`\${base} scale(\${inv})\`;
+      });
+    }
+  });
+  if (pinCardOpen) renderPinCard();
+}
+
+function resetCam(side = "both") {
+  if (side === "both" || syncZoom) {
+    cam.left = { tx: 0, ty: 0, scale: 1 };
+    cam.right = { tx: 0, ty: 0, scale: 1 };
+  } else {
+    cam[side] = { tx: 0, ty: 0, scale: 1 };
+  }
+  applyCamTransforms();
+}
+
+function zoomOneAt(side, factor, vx, vy) {
+  const stage = $("#rp-stage-" + side);
+  if (!stage) return 1;
+  const c = cam[side];
+  const oldS = c.scale, newS = clamp(oldS * factor, 0.5, 8);
+  const ratio = newS / oldS;
+  if (Math.abs(ratio - 1) < 1e-4) return 1;
+  const cx = (vx != null ? vx : stage.clientWidth / 2) - stage.clientWidth / 2;
+  const cy = (vy != null ? vy : stage.clientHeight / 2) - stage.clientHeight / 2;
+  c.tx = cx - (cx - c.tx) * ratio;
+  c.ty = cy - (cy - c.ty) * ratio;
+  c.scale = newS;
+  return ratio;
+}
+
+function zoomStage(side, factor, vx, vy) {
+  const ratio = zoomOneAt(side, factor, vx, vy);
+  if (syncZoom && isDualVisible() && Math.abs(ratio - 1) > 1e-4) {
+    const other = side === "left" ? "right" : "left";
+    const oStage = $("#rp-stage-" + other);
+    if (oStage) zoomOneAt(other, ratio, oStage.clientWidth / 2, oStage.clientHeight / 2);
+  }
+  applyCamTransforms();
+}
+
+function panStage(side, dx, dy) {
+  cam[side].tx += dx;
+  cam[side].ty += dy;
+  if (syncZoom && isDualVisible()) {
+    const other = side === "left" ? "right" : "left";
+    cam[other].tx += dx;
+    cam[other].ty += dy;
+  }
+  applyCamTransforms();
+}
+
+function focusActivePinIfZoomed() {
+  const it = D.items[activeIdx];
+  if (!it) return;
+  ["left", "right"].forEach(side => {
+    const c = cam[side];
+    if (c.scale <= 1.05) return;
+    const stage = $("#rp-stage-" + side);
+    const dot = stage?.querySelector(\`.rp-pin-dot[data-idx="\${activeIdx}"]\`);
+    if (!stage || !dot) return;
+    const sr = stage.getBoundingClientRect(), dr = dot.getBoundingClientRect();
+    const dx = (sr.left + sr.width / 2) - (dr.left + dr.width / 2);
+    const dy = (sr.top + sr.height / 2) - (dr.top + dr.height / 2);
+    c.tx += dx; c.ty += dy;
+  });
+  applyCamTransforms();
+}
 
 function renderFaceSeg() {
   const seg = $("#rp-face-seg");
@@ -2126,6 +2241,7 @@ function renderFaceSeg() {
     const v = curView(); activeShotId = v?.activeShotId || v?.shots?.[0]?.id || "";
     const first = D.items.findIndex(x => x.viewId === activeViewId);
     if (first >= 0) activeIdx = first;
+    resetCam("both");
     renderAllRp();
   }));
 }
@@ -2137,18 +2253,19 @@ function renderStages() {
     $("#rp-right-head").textContent = \`📷 \${v.name} · \${sh.name}\${v.rot ? \`（已旋 \${v.rot}°）\` : ""}\${v.flipX ? "（镜像）" : ""}\`;
     renderOneStage("right", sh.src, sh.name, v.rot || 0, !!v.flipX, "#rp-stage-right");
   }
+  applyCamTransforms();
   requestAnimationFrame(renderPinCard);
 }
 
 function renderOneStage(side, src, name, rot, flip, hostSel) {
   const host = $(hostSel); if (!host || !src) return;
   const v = curView(), sh = curShot(v);
+  const inv = (1 / Math.max(0.25, cam[side].scale)).toFixed(4);
   let lineSvgs = "", dotsHtml = "";
   D.items.forEach((it, idx) => {
     const p = side === "left" ? it.leftPin : it.rightPin;
     if (!p) return;
     if (side === "right" && (it.viewId !== v.id || (it.shotId && sh && it.shotId !== sh.id))) return;
-    const st = ST[it.status] || ST.PENDING;
     const isAct = idx === activeIdx, sameFace = it.viewId === v.id;
     const isAlert = it.status === "NG" || it.status === "RISK";
     const color = isAct ? "#2563eb" : (it.status === "NG" ? "#dc2626" : (it.status === "RISK" ? "#d97706" : "#475569"));
@@ -2158,17 +2275,87 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
     if (p.type === "line") {
       lineSvgs += \`<line x1="\${p.u1*1000}" y1="\${p.v1*1000}" x2="\${p.u2*1000}" y2="\${p.v2*1000}" stroke="\${color}" stroke-width="\${isAct?5:3}" stroke-linecap="round" opacity="\${baseOp}"/>\`;
     }
-    const invTf = \`translate(-50%,-50%) scaleX(\${flip?-1:1}) rotate(\${-rot}deg)\`;
-    dotsHtml += \`<button type="button" class="rp-pin-dot\${isAct?" is-act":""}" data-side="\${side}" data-idx="\${idx}" title="#\${it.index} \${esc(dispName(it))} · 实测 \${fmt(it.actual)} \${it.unit||"mm"}" style="left:\${(u*100).toFixed(3)}%;top:\${(vv*100).toFixed(3)}%;background:\${color};opacity:\${baseOp};transform:\${invTf};">\${it.index}</button>\`;
+    const baseTf = \`translate(-50%,-50%) scaleX(\${flip?-1:1}) rotate(\${-rot}deg)\`;
+    dotsHtml += \`<button type="button" class="rp-pin-dot\${isAct?" is-act":""}" data-side="\${side}" data-idx="\${idx}" data-basetf="\${baseTf}" title="#\${it.index} \${esc(dispName(it))} · 实测 \${fmt(it.actual)} \${it.unit||"mm"}" style="left:\${(u*100).toFixed(3)}%;top:\${(vv*100).toFixed(3)}%;background:\${color};opacity:\${baseOp};transform:\${baseTf} scale(\${inv});">\${it.index}</button>\`;
   });
   const tf = (rot || flip) ? \`transform:rotate(\${rot}deg) scaleX(\${flip?-1:1});\` : "";
-  host.innerHTML = \`<div class="rp-rot-box" style="\${tf}"><img src="\${src}" alt="\${esc(name)}" onload="renderPinCard()"/><svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${lineSvgs}</svg>\${dotsHtml}</div>\`;
+  const c = cam[side];
+  host.innerHTML = \`<div class="rp-cam" id="rp-cam-\${side}" style="transform:translate(\${c.tx.toFixed(1)}px,\${c.ty.toFixed(1)}px) scale(\${c.scale.toFixed(4)})"><div class="rp-rot-box" style="\${tf}"><img src="\${src}" alt="\${esc(name)}" draggable="false" onload="applyCamTransforms()"/><svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${lineSvgs}</svg>\${dotsHtml}</div></div>\`;
   host.querySelectorAll(".rp-pin-dot").forEach(el => el.addEventListener("click", e => {
     e.stopPropagation();
     pinCardSide = el.dataset.side || side;
     pinCardOpen = true;
-    selectItem(Number(el.dataset.idx));
+    selectItem(Number(el.dataset.idx), false);
   }));
+}
+
+function bindStageInteractions(side) {
+  const stage = $("#rp-stage-" + side);
+  if (!stage) return;
+  const activePtrs = new Map();
+  let pan = null, pinch = null;
+
+  stage.addEventListener("wheel", e => {
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    zoomStage(side, e.deltaY < 0 ? 1.16 : 1 / 1.16, e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+
+  stage.addEventListener("dblclick", e => {
+    if (e.target.closest(".rp-pin-dot")) return;
+    const r = stage.getBoundingClientRect();
+    if (cam[side].scale > 1.15) resetCam(side);
+    else zoomStage(side, 2.2 / cam[side].scale, e.clientX - r.left, e.clientY - r.top);
+  });
+
+  stage.addEventListener("pointerdown", e => {
+    if (e.target.closest(".rp-pin-dot")) return;
+    if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePtrs.size === 2) {
+      pan = null;
+      const pts = [...activePtrs.values()];
+      pinch = { dist: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y), mx: (pts[0].x + pts[1].x) / 2, my: (pts[0].y + pts[1].y) / 2 };
+      try { stage.setPointerCapture(e.pointerId); } catch {}
+      return;
+    }
+    if (e.pointerType === "touch" && cam[side].scale <= 1.02) return;
+    pan = { id: e.pointerId, lx: e.clientX, ly: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
+    stage.classList.add("panning");
+    try { stage.setPointerCapture(e.pointerId); } catch {}
+  });
+
+  stage.addEventListener("pointermove", e => {
+    if (activePtrs.has(e.pointerId)) activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && activePtrs.size >= 2) {
+      const pts = [...activePtrs.values()];
+      const nd = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      if (pinch.dist > 8 && nd > 8) {
+        const r = stage.getBoundingClientRect();
+        zoomStage(side, nd / pinch.dist, (pts[0].x + pts[1].x) / 2 - r.left, (pts[0].y + pts[1].y) / 2 - r.top);
+        pinch.dist = nd;
+      }
+      return;
+    }
+    if (!pan || pan.id !== e.pointerId) return;
+    const dx = e.clientX - pan.lx, dy = e.clientY - pan.ly;
+    if (!pan.moved && Math.hypot(e.clientX - pan.sx, e.clientY - pan.sy) > 4) pan.moved = true;
+    pan.lx = e.clientX; pan.ly = e.clientY;
+    if (pan.moved) panStage(side, dx, dy);
+  });
+
+  const endPtr = e => {
+    activePtrs.delete(e.pointerId);
+    if (activePtrs.size < 2) pinch = null;
+    if (pan && pan.id === e.pointerId) {
+      if (pan.moved) { suppressStageClick = true; setTimeout(() => { suppressStageClick = false; }, 60); }
+      pan = null;
+      stage.classList.remove("panning");
+    }
+    try { stage.releasePointerCapture(e.pointerId); } catch {}
+  };
+  stage.addEventListener("pointerup", endPtr);
+  stage.addEventListener("pointercancel", endPtr);
 }
 
 function renderPinCard() {
@@ -2402,20 +2589,22 @@ function renderModel(key) {
   const m = D.models[key] || Object.values(D.models)[0]; if (!m) return;
   $("#model-body").innerHTML = \`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><strong style="font-size:15.5px;">\${esc(m.title)}</strong><span class="badge badge-blue">\${esc(m.badge)}</span></div><p style="margin:6px 0 0;font-size:13px;color:var(--text2);">\${esc(m.summary)}</p><div class="spec-grid">\${m.specs.map(([k,v]) => \`<div class="spec-c"><span>\${esc(k)}</span><strong>\${esc(v)}</strong></div>\`).join("")}</div>\`;
 }
-function selectItem(idx) {
+function selectItem(idx, autoPan = true) {
   activeIdx = Math.max(0, Math.min(D.items.length - 1, idx));
   const it = D.items[activeIdx];
+  const prevViewId = activeViewId;
   if (it) {
     activeViewId = it.viewId;
     activeShotId = it.shotId || "";
-    // 若该项存在超公差单次，切换时默认自动聚焦到首个越界红点，一眼定位问题轮次
     const ts = it.trials || [];
     if (ts.length >= 2) {
       const ootIdx = ts.findIndex(v => v > it.nom + it.up + 1e-9 || v < it.nom + it.low - 1e-9);
       trialIdx = ootIdx >= 0 ? ootIdx : ts.length - 1;
     }
   }
+  if (prevViewId && activeViewId !== prevViewId) resetCam("both");
   renderAllRp();
+  if (autoPan) requestAnimationFrame(focusActivePinIfZoomed);
 }
 function renderAllRp() { renderFaceSeg(); renderStages(); renderListAndChips(); renderSpc(); }
 
@@ -2425,14 +2614,28 @@ $("#rp-view-seg")?.addEventListener("click", e => {
   const w = $("#rp-dual"); w.classList.remove("view-left", "view-right");
   if (b.dataset.v === "left") w.classList.add("view-left");
   if (b.dataset.v === "right") w.classList.add("view-right");
-  requestAnimationFrame(renderPinCard);
+  requestAnimationFrame(applyCamTransforms);
 });
+$("#rp-sync-btn")?.addEventListener("click", e => {
+  syncZoom = !syncZoom;
+  e.currentTarget.classList.toggle("active", syncZoom);
+});
+$("#rp-reset-btn")?.addEventListener("click", () => resetCam("both"));
+document.querySelectorAll(".rp-zbtn[data-zact]").forEach(b => b.addEventListener("click", () => {
+  const act = b.dataset.zact, side = b.dataset.side || "left";
+  if (act === "in") zoomStage(side, 1.28);
+  else if (act === "out") zoomStage(side, 1 / 1.28);
+  else resetCam(side);
+}));
 $("#rp-dual")?.addEventListener("click", e => {
+  if (suppressStageClick) return;
   if (pinCardOpen && !e.target.closest(".rp-pin-dot, .rp-pin-card")) {
     pinCardOpen = false;
     $("#rp-pin-card")?.classList.remove("on");
   }
 });
+bindStageInteractions("left");
+bindStageInteractions("right");
 $("#rp-filter")?.addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (!b) return; filterMode = b.dataset.f; $("#rp-filter").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderListAndChips(); });
 $("#model-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-model]"); if (!b) return; $("#model-seg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderModel(b.dataset.model); });
 document.querySelectorAll(".rp-zoom-btn").forEach(b => b.addEventListener("click", () => {
