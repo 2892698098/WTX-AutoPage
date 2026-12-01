@@ -437,8 +437,31 @@ public partial class MainWindow : Window
                     break;
                 }
                 case "projectList":
-                    reply = Serialize(new { ok = true, items = ProjectStore.List() });
+                {
+                    var items = ProjectStore.List().Select(p => new
+                    {
+                        id = p.Id,
+                        name = p.Name,
+                        customer = p.Customer,
+                        sample = p.Sample,
+                        model = p.Model,
+                        viewNames = p.ViewNames,
+                        viewCount = p.ViewCount,
+                        itemCount = p.ItemCount,
+                        boundCount = p.BoundCount,
+                        pairedCount = p.PairedCount,
+                        maxTrials = p.MaxTrials,
+                        hasBlueprint = p.HasBlueprint,
+                        hasShot = p.HasShot,
+                        hasThumb = p.HasThumb,
+                        hasReport = p.HasReport,
+                        lastExportPath = p.LastExportPath,
+                        updatedAt = p.UpdatedAt,
+                        thumb = p.HasThumb ? ProjectStore.ReadThumb(p.Id) : ""
+                    }).ToList();
+                    reply = Serialize(new { ok = true, items });
                     break;
+                }
                 case "projectSave":
                 {
                     var meta = new ProjectSummary
@@ -447,12 +470,18 @@ public partial class MainWindow : Window
                         Name = Str(root, "name", "未命名检测报告"),
                         Customer = Str(root, "customer"),
                         Sample = Str(root, "sample"),
+                        Model = Str(root, "model"),
+                        ViewNames = Str(root, "viewNames", "正面"),
+                        ViewCount = Math.Max(1, Num(root, "viewCount")),
                         ItemCount = Num(root, "itemCount"),
+                        BoundCount = Num(root, "boundCount"),
                         PairedCount = Num(root, "pairedCount"),
+                        MaxTrials = Num(root, "maxTrials"),
                         HasBlueprint = Flag(root, "hasBlueprint"),
-                        HasShot = Flag(root, "hasShot")
+                        HasShot = Flag(root, "hasShot"),
+                        LastExportPath = Str(root, "lastExportPath")
                     };
-                    var saved = ProjectStore.Save(meta, Str(root, "payload", "{}"));
+                    var saved = ProjectStore.Save(meta, Str(root, "payload", "{}"), Str(root, "thumb"), Str(root, "reportHtml"));
                     reply = Serialize(new { ok = true, project = saved });
                     break;
                 }
@@ -462,6 +491,52 @@ public partial class MainWindow : Window
                     reply = rec == null
                         ? Serialize(new { ok = false, message = "找不到这条历史记录" })
                         : Serialize(new { ok = true, project = rec.Meta, payload = rec.Payload });
+                    break;
+                }
+                case "projectDuplicate":
+                {
+                    var dup = ProjectStore.Duplicate(Str(root, "id"));
+                    reply = dup == null
+                        ? Serialize(new { ok = false, message = "复制失败，原项目不存在" })
+                        : Serialize(new { ok = true, project = dup });
+                    break;
+                }
+                case "projectRename":
+                {
+                    var renamed = ProjectStore.Rename(Str(root, "id"), Str(root, "name"));
+                    reply = renamed == null
+                        ? Serialize(new { ok = false, message = "重命名失败" })
+                        : Serialize(new { ok = true, project = renamed });
+                    break;
+                }
+                case "projectOpenReport":
+                {
+                    string? reportFile = ProjectStore.ResolveOpenableReportPath(Str(root, "id"));
+                    if (!string.IsNullOrWhiteSpace(reportFile) && File.Exists(reportFile))
+                    {
+                        try { Process.Start(new ProcessStartInfo(reportFile) { UseShellExecute = true }); }
+                        catch { }
+                        reply = Serialize(new { ok = true, path = reportFile });
+                    }
+                    else
+                    {
+                        reply = Serialize(new { ok = false, message = "该项目尚未导出 H5 报告，请先打开并导出一次" });
+                    }
+                    break;
+                }
+                case "projectReveal":
+                {
+                    string dir = ProjectStore.DirOf(Str(root, "id"));
+                    if (Directory.Exists(dir))
+                    {
+                        try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true }); }
+                        catch { }
+                        reply = Serialize(new { ok = true, path = dir });
+                    }
+                    else
+                    {
+                        reply = Serialize(new { ok = false, message = "项目目录不存在" });
+                    }
                     break;
                 }
                 case "projectDelete":
@@ -514,6 +589,7 @@ public partial class MainWindow : Window
     {
         string html = Str(root, "html");
         string defaultName = Str(root, "fileName", "交互式检测报告.html");
+        string projectId = Str(root, "projectId");
         bool openAfter = Flag(root, "openAfter");
         if (string.IsNullOrWhiteSpace(html))
             return Serialize(new { ok = false, message = "交互报告内容为空" });
@@ -531,6 +607,8 @@ public partial class MainWindow : Window
             return Serialize(new { ok = false, cancelled = true, message = "已取消" });
 
         File.WriteAllText(dlg.FileName, html, new UTF8Encoding(false));
+        if (!string.IsNullOrWhiteSpace(projectId))
+            ProjectStore.SaveReportCopy(projectId, html, dlg.FileName);
         if (openAfter)
         {
             try { Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true }); }

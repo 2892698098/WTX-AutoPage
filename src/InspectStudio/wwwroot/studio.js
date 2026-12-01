@@ -246,28 +246,144 @@
     }
   }
 
+  function fmtRelTime(iso) {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) return "今天 " + hm;
+    const y = new Date(now); y.setDate(y.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return "昨天 " + hm;
+    return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, "0")} ${hm}`;
+  }
+
+  function setSaveStatus(kind, text) {
+    const dot = $("saveDot"), st = $("saveState");
+    if (dot) { dot.className = "save-dot" + (kind === "dirty" ? " dirty" : (kind === "idle" ? " idle" : "")); }
+    if (st) st.textContent = text;
+  }
+
+  /* ---- 本地存储兜底（浏览器预览时自动落 localStorage，桌面端走 C# ProjectStore 原子落盘） ---- */
+  const LS_HIST_KEY = "inspect_studio_hist_index_v1";
+  const lsReadIdx = () => { try { return JSON.parse(localStorage.getItem(LS_HIST_KEY) || "[]") || []; } catch { return []; } };
+  const lsWriteIdx = arr => { try { localStorage.setItem(LS_HIST_KEY, JSON.stringify(arr.slice(0, 30))); } catch {} };
+
+  function captureProjectThumb() {
+    return new Promise(resolve => {
+      const v = activeView();
+      const src = (v.right && v.right.src) || (cs.left && cs.left.src) || "";
+      if (!src) return resolve("");
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const W = 240, H = 150;
+          const cv = document.createElement("canvas");
+          cv.width = W; cv.height = H;
+          const ctx = cv.getContext("2d");
+          ctx.fillStyle = "#141922";
+          ctx.fillRect(0, 0, W, H);
+          const s = Math.min(W / Math.max(1, img.naturalWidth || img.width), H / Math.max(1, img.naturalHeight || img.height));
+          const dw = (img.naturalWidth || img.width) * s, dh = (img.naturalHeight || img.height) * s;
+          ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+          resolve(cv.toDataURL("image/jpeg", 0.72));
+        } catch { resolve(""); }
+      };
+      img.onerror = () => resolve("");
+      img.src = src;
+    });
+  }
+
+  function suggestProjectTitle() {
+    const t = (cs.title || "").trim();
+    if (t && t !== "未命名检测报告") return t;
+    if (cs.meta.customer || cs.meta.sample) return `${cs.meta.customer || ""}${cs.meta.customer && cs.meta.sample ? " · " : ""}${cs.meta.sample || "检测报告"}`.trim();
+    const bp = (cs.left.name || "").replace(/\.[^.]+$/, "").trim();
+    const tb = (activeView().tableName || "").replace(/\.[^.]+$/, "").trim();
+    if (bp || tb) return (bp || tb) + " 检测报告";
+    return "未命名检测报告";
+  }
+
+  async function saveProjectNow(force = false, opts = {}) {
+    const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length);
+    if (!anyData) return null;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+
+    const all = allItemsWithView();
+    const boundCount = all.filter(({ item }) => !!(item.leftPin || item.rightPin)).length;
+    const pairedCount = all.filter(({ item }) => !!(item.leftPin && item.rightPin)).length;
+    const maxTrials = all.reduce((m, { item }) => Math.max(m, (item.trials || []).length), 0);
+    const viewNames = cs.views.map(v => v.name).join(" + ");
+    const name = suggestProjectTitle();
+    if (cs.title === "未命名检测报告" && name !== "未命名检测报告") {
+      cs.title = name;
+      if ($("docTitleInput")) $("docTitleInput").value = name;
+    }
+    const thumb = await captureProjectThumb();
+    const payloadStr = JSON.stringify(serializeState());
+    const metaPayload = {
+      id: cs.projectId || "",
+      name,
+      customer: cs.meta.customer || "",
+      sample: cs.meta.sample || "",
+      model: cs.meta.model || "",
+      viewNames,
+      viewCount: cs.views.length,
+      itemCount: all.length,
+      boundCount,
+      pairedCount,
+      maxTrials,
+      hasBlueprint: hasBlueprint(),
+      hasShot: cs.views.some(v => !!v.right.src),
+      thumb,
+      reportHtml: opts.reportHtml || "",
+      lastExportPath: opts.lastExportPath || "",
+      payload: payloadStr
+    };
+
+    if (bridge) {
+      const res = await bridgeRequest({ type: "projectSave", ...metaPayload });
+      if (res && res.ok && res.project) {
+        cs.projectId = res.project.id;
+        const now = new Date();
+        const hm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+        setSaveStatus("saved", "已保存 " + hm);
+        refreshHistoryCountOnly();
+        return res.project;
+      }
+      setSaveStatus("dirty", "保存失败");
+      return null;
+    }
+
+    // 浏览器预览兜底
+    const id = cs.projectId || ("web_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6));
+    cs.projectId = id;
+    const entry = {
+      id, name, customer: metaPayload.customer, sample: metaPayload.sample, model: metaPayload.model,
+      viewNames, viewCount: metaPayload.viewCount, itemCount: metaPayload.itemCount,
+      boundCount, pairedCount, maxTrials, hasBlueprint: metaPayload.hasBlueprint, hasShot: metaPayload.hasShot,
+      hasThumb: !!thumb, hasReport: !!opts.reportHtml || !!lsReadIdx().find(x => x.id === id)?.hasReport,
+      updatedAt: new Date().toISOString(), thumb
+    };
+    const list = lsReadIdx().filter(x => x.id !== id);
+    list.unshift(entry);
+    lsWriteIdx(list);
+    try { localStorage.setItem("inspect_studio_pl_" + id, payloadStr); } catch {}
+    if (opts.reportHtml) { try { localStorage.setItem("inspect_studio_rp_" + id, opts.reportHtml); } catch {} }
+    const now = new Date();
+    const hm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    setSaveStatus("saved", "已保存 " + hm);
+    refreshHistoryCountOnly();
+    return entry;
+  }
+
   function scheduleAutoSave() {
     pushCollectorSync();
-    if (!bridge) return;
     const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length);
     if (!anyData) return;
+    setSaveStatus("dirty", "编辑中…");
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(async () => {
-      const all = allItemsWithView();
-      const res = await bridgeRequest({
-        type: "projectSave",
-        id: cs.projectId,
-        name: (cs.title || `${cs.meta.customer || "客户"} ${cs.meta.sample || "检测报告"}`).trim(),
-        customer: cs.meta.customer,
-        sample: cs.meta.sample,
-        itemCount: all.length,
-        pairedCount: all.filter(({ item }) => item.leftPin && item.rightPin).length,
-        hasBlueprint: hasBlueprint(),
-        hasShot: cs.views.some(v => !!v.right.src),
-        payload: JSON.stringify(serializeState())
-      });
-      if (res && res.ok && res.project) cs.projectId = res.project.id;
-    }, 2000);
+    saveTimer = setTimeout(() => { saveProjectNow(false); }, 1500);
   }
 
   if (bridge) {
@@ -1221,7 +1337,7 @@
     }, { passive: false });
 
     vp.addEventListener("pointerdown", e => {
-      if (e.target.closest(".empty-acts, .shot-float-strip")) return;
+      if (e.target.closest(".empty-acts, .recent-wrap, .shot-float-strip")) return;
       if (e.button === 2) return;
       const r = vp.getBoundingClientRect(), vx = e.clientX - r.left, vy = e.clientY - r.top;
 
@@ -1632,16 +1748,20 @@
     });
   }
 
-  function resetBlankProject() {
+  async function resetBlankProject(saveBefore = true) {
+    if (saveBefore) await saveProjectNow(true);
     cs.projectId = ""; cs.title = "未命名检测报告";
+    cs.meta = { customer: "", sample: "", model: "WTX-SC系列", engineer: "", cycle: "2.4 s / 件", fixture: "免定制工装，直接平放载物玻璃", batchCode: "", date: new Date().toISOString().slice(0, 10) };
     cs.left = { src: "", name: "", diskPath: "", w: 0, h: 0, pdfPages: 1, pdfPage: 0, _pdfB64: "", tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
     const v1 = createView("正面", "v1");
     cs.views = [v1]; cs.activeViewId = v1.id;
     cs.activeItemId = null; cs.pendingPin = null; cs.ghostPin = null; cs.onionOpacity = 0;
     $("tablePaste").value = "";
     closeAllPopovers(false);
+    setSaveStatus("idle", "就绪");
     renderAll();
-    toast("已新建空白项目");
+    refreshRecentProjects();
+    toast("已新建空白检测项目");
   }
 
   /* ========================================================================
@@ -2266,10 +2386,15 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     if (!anyData) { toast("请先收集软件截图或数据表格（或点「⚡ 双面样例」体验）"); return; }
     const html = await buildStandaloneReportHtmlAsync();
     const fileName = `${cs.meta.customer || cs.title || "JONVIS"}-${cs.meta.sample || "交互式检测报告"}.html`;
+    await saveProjectNow(true, bridge ? {} : { reportHtml: html });
     if (bridge) {
-      const res = await bridgeRequest({ type: "exportHtml", html, fileName, openAfter }, 30000);
-      if (res && res.ok) toast((openAfter ? "已导出并用浏览器打开：" : "已导出离线 H5 报告：") + res.path);
-      else if (res && !res.cancelled) toast("导出失败：" + (res.message || "未知错误"));
+      const res = await bridgeRequest({ type: "exportHtml", html, fileName, openAfter, projectId: cs.projectId || "" }, 30000);
+      if (res && res.ok) {
+        toast((openAfter ? "已导出并用浏览器打开：" : "已导出离线 H5 报告：") + res.path);
+        refreshRecentProjects();
+      } else if (res && !res.cancelled) {
+        toast("导出失败：" + (res.message || "未知错误"));
+      }
       return;
     }
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
@@ -2374,31 +2499,211 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     toast(`已将 ${v.items.length} 项图纸尺寸导入【${v.name}】`);
   }
 
-  async function openHistoryModal() {
-    const listEl = $("histList"); $("historyModal").classList.add("on");
-    if (!bridge) { listEl.innerHTML = `<div style="padding:20px;text-align:center;color:var(--ink-3);">历史项目保存在桌面应用本地目录中</div>`; return; }
-    listEl.innerHTML = `<div style="padding:16px;text-align:center;color:var(--ink-3);">正在读取…</div>`;
-    const res = await bridgeRequest({ type: "projectList" });
-    const items = (res && res.items) || [];
-    if (!items.length) { listEl.innerHTML = `<div style="padding:20px;text-align:center;color:var(--ink-3);">暂无历史项目</div>`; return; }
-    listEl.innerHTML = "";
-    items.forEach(p => {
-      const row = document.createElement("div"); row.className = "hist-item";
-      row.innerHTML = `<div style="min-width:0;"><div style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.name)}</div>
-          <div style="font-size:11px;color:var(--ink-3);margin-top:2px;">${p.itemCount} 项 · ${p.hasBlueprint ? "双屏对照" : "单图标注"} · ${(p.updatedAt || "").slice(0, 16).replace("T", " ")}</div></div>
-        <div style="display:flex;gap:5px;flex:none;"><button type="button" class="btn btn-primary btn-sm" data-a="open">打开</button><button type="button" class="btn btn-ghost btn-sm" data-a="del">删除</button></div>`;
-      row.querySelector('[data-a="open"]').addEventListener("click", async () => {
-        const ld = await bridgeRequest({ type: "projectLoad", id: p.id });
-        if (ld && ld.ok) { restoreState(JSON.parse(ld.payload || "{}"), p.id); $("historyModal").classList.remove("on"); toast("已载入：" + p.name); }
-      });
-      row.querySelector('[data-a="del"]').addEventListener("click", async () => {
-        if (!confirm(`删除「${p.name}」？`)) return;
-        await bridgeRequest({ type: "projectDelete", id: p.id });
-        if (cs.projectId === p.id) cs.projectId = "";
-        openHistoryModal();
-      });
-      listEl.appendChild(row);
+  /* ---- 历史项目仓库查询与操作（桌面走 C# ProjectStore，浏览器走 localStorage 兜底） ---- */
+  let cachedHistoryItems = [];
+  let histFilterMode = "all";
+
+  async function fetchHistoryItems() {
+    if (bridge) {
+      const res = await bridgeRequest({ type: "projectList" });
+      cachedHistoryItems = (res && res.items) || [];
+    } else {
+      cachedHistoryItems = lsReadIdx();
+    }
+    updateHistoryCountBadge();
+    return cachedHistoryItems;
+  }
+
+  function updateHistoryCountBadge() {
+    const b = $("histCountBadge");
+    if (!b) return;
+    if (cachedHistoryItems.length > 0) { b.textContent = String(cachedHistoryItems.length); b.style.display = "inline-grid"; }
+    else b.style.display = "none";
+  }
+
+  async function refreshHistoryCountOnly() {
+    await fetchHistoryItems();
+    if ($("historyModal")?.classList.contains("on")) renderHistoryModalList();
+    if ($("rightEmpty") && $("rightEmpty").style.display !== "none") renderRecentPanel(cachedHistoryItems);
+  }
+
+  async function refreshRecentProjects() {
+    const items = await fetchHistoryItems();
+    renderRecentPanel(items);
+  }
+
+  async function openProjectById(id, nameHint = "") {
+    if (cs.projectId && cs.projectId !== id) await saveProjectNow(true);
+    let payloadStr = "";
+    if (bridge) {
+      const ld = await bridgeRequest({ type: "projectLoad", id });
+      if (!ld || !ld.ok) { toast((ld && ld.message) || "打开历史项目失败"); return; }
+      payloadStr = ld.payload || "{}";
+    } else {
+      payloadStr = localStorage.getItem("inspect_studio_pl_" + id) || "";
+      if (!payloadStr) { toast("找不到该历史项目数据"); return; }
+    }
+    restoreState(JSON.parse(payloadStr), id);
+    $("historyModal")?.classList.remove("on");
+    setSaveStatus("saved", "已打开历史项目");
+    toast("已载入：" + (nameHint || cs.title));
+  }
+
+  async function openProjectReportById(id) {
+    if (bridge) {
+      const r = await bridgeRequest({ type: "projectOpenReport", id });
+      if (!r || !r.ok) toast((r && r.message) || "该项目尚未导出过 H5 报告");
+      return;
+    }
+    const html = localStorage.getItem("inspect_studio_rp_" + id);
+    if (!html) { toast("该项目尚未导出过 H5 报告"); return; }
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    window.open(url, "_blank");
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  async function duplicateProjectById(id) {
+    if (bridge) {
+      const r = await bridgeRequest({ type: "projectDuplicate", id });
+      if (r && r.ok) { toast("已复制副本：" + (r.project?.name || "")); await fetchHistoryItems(); renderHistoryModalList(); renderRecentPanel(cachedHistoryItems); }
+      else toast((r && r.message) || "复制失败");
+      return;
+    }
+    const list = lsReadIdx(), src = list.find(x => x.id === id);
+    const pl = localStorage.getItem("inspect_studio_pl_" + id);
+    if (!src || !pl) return;
+    const newId = "web_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+    const newName = src.name.endsWith("副本") ? src.name + "2" : src.name + " - 副本";
+    const copy = { ...src, id: newId, name: newName, hasReport: false, updatedAt: new Date().toISOString() };
+    try { const obj = JSON.parse(pl); obj.title = newName; localStorage.setItem("inspect_studio_pl_" + newId, JSON.stringify(obj)); } catch {}
+    list.unshift(copy); lsWriteIdx(list);
+    toast("已复制副本：" + newName);
+    await fetchHistoryItems(); renderHistoryModalList(); renderRecentPanel(cachedHistoryItems);
+  }
+
+  async function renameProjectById(id, curName) {
+    const next = prompt("重命名检测项目：", curName || "");
+    if (!next || !next.trim() || next.trim() === curName) return;
+    const clean = next.trim();
+    if (bridge) {
+      const r = await bridgeRequest({ type: "projectRename", id, name: clean });
+      if (!r || !r.ok) { toast("重命名失败"); return; }
+    } else {
+      const list = lsReadIdx();
+      const it = list.find(x => x.id === id);
+      if (it) { it.name = clean; it.updatedAt = new Date().toISOString(); lsWriteIdx(list); }
+      try { const pl = JSON.parse(localStorage.getItem("inspect_studio_pl_" + id) || "{}"); pl.title = clean; localStorage.setItem("inspect_studio_pl_" + id, JSON.stringify(pl)); } catch {}
+    }
+    if (cs.projectId === id) { cs.title = clean; $("docTitleInput").value = clean; }
+    toast("已重命名为：" + clean);
+    await fetchHistoryItems(); renderHistoryModalList(); renderRecentPanel(cachedHistoryItems);
+  }
+
+  async function deleteProjectById(id, name) {
+    if (!confirm(`删除「${name}」？该历史项目的标注数据与报告副本会一起删除。`)) return;
+    if (bridge) {
+      await bridgeRequest({ type: "projectDelete", id });
+    } else {
+      lsWriteIdx(lsReadIdx().filter(x => x.id !== id));
+      try { localStorage.removeItem("inspect_studio_pl_" + id); localStorage.removeItem("inspect_studio_rp_" + id); } catch {}
+    }
+    if (cs.projectId === id) { cs.projectId = ""; setSaveStatus("idle", "未保存"); }
+    await fetchHistoryItems(); renderHistoryModalList(); renderRecentPanel(cachedHistoryItems);
+    toast("已删除历史项目");
+  }
+
+  function buildProjectCardEl(p, compact = false) {
+    const row = document.createElement("div");
+    const isCur = !!(cs.projectId && p.id === cs.projectId);
+    row.className = "recent-item" + (isCur ? " is-cur" : "");
+    const bound = p.boundCount ?? p.pairedCount ?? 0;
+    const total = p.itemCount || 0;
+    const pct = total > 0 ? Math.min(100, Math.round((bound / total) * 100)) : 0;
+    const modeTxt = p.hasBlueprint ? "双屏对照" : "单图标注";
+    const subParts = [p.customer, p.sample, p.model].filter(Boolean);
+    const metaParts = [
+      p.viewNames || "正面",
+      total > 0 ? `已标 ${bound}/${total}` : "暂无数据表",
+      p.maxTrials >= 2 ? `${p.maxTrials}次` : "",
+      modeTxt,
+      fmtRelTime(p.updatedAt)
+    ].filter(Boolean);
+
+    row.innerHTML = `
+      <div class="ri-thumb">${p.thumb ? `<img src="${esc(p.thumb)}" alt=""/>` : `<span class="ph">${p.hasBlueprint ? "双屏" : "单图"}</span>`}</div>
+      <div class="ri-body">
+        <div class="ri-name-row">
+          <span class="ri-name">${esc(p.name || "未命名检测报告")}</span>
+          ${isCur ? `<span class="ri-cur-tag">当前</span>` : ""}
+          ${compact ? "" : `<button type="button" class="ri-ren" data-act="rename" title="重命名">✎</button>`}
+        </div>
+        ${!compact && subParts.length ? `<div class="ri-sub">${esc(subParts.join(" · "))}</div>` : ""}
+        <div class="ri-meta">
+          ${total > 0 ? `<span class="ri-bar${pct >= 100 ? " done" : ""}"><i style="width:${pct}%"></i></span>` : ""}
+          <span>${esc(metaParts.join(" · "))}</span>
+        </div>
+      </div>
+      <div class="ri-acts">
+        <button type="button" class="btn btn-primary btn-sm" data-act="open">${isCur ? "当前编辑" : "继续编辑"}</button>
+        <div class="ri-more">
+          <button type="button" class="btn btn-outline btn-sm" data-act="report"${p.hasReport ? "" : " disabled"} title="${p.hasReport ? "直接打开已导出的离线 H5 报告" : "尚未导出过 H5 报告"}">打开报告</button>
+          ${compact ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-act="dup" title="复制为新项目副本">复制</button>`}
+          ${bridge ? `<button type="button" class="btn btn-ghost btn-sm" data-act="reveal" title="在资源管理器中打开项目目录">位置</button>` : ""}
+          <button type="button" class="btn btn-ghost btn-sm" data-act="del" title="删除此历史记录">删除</button>
+        </div>
+      </div>`;
+
+    row.addEventListener("click", async e => {
+      const btn = e.target.closest("[data-act]");
+      const act = btn ? btn.dataset.act : "open";
+      if (btn && btn.disabled) return;
+      e.stopPropagation();
+      if (act === "open") { await openProjectById(p.id, p.name); return; }
+      if (act === "report") { await openProjectReportById(p.id); return; }
+      if (act === "dup") { await duplicateProjectById(p.id); return; }
+      if (act === "rename") { await renameProjectById(p.id, p.name); return; }
+      if (act === "reveal") { await bridgeRequest({ type: "projectReveal", id: p.id }); return; }
+      if (act === "del") { await deleteProjectById(p.id, p.name); return; }
     });
+    return row;
+  }
+
+  function renderRecentPanel(items) {
+    const wrap = $("recentWrap"), list = $("recentList");
+    if (!wrap || !list) return;
+    if (!items || !items.length) { wrap.style.display = "none"; return; }
+    wrap.style.display = "block";
+    list.innerHTML = "";
+    items.slice(0, 5).forEach(p => list.appendChild(buildProjectCardEl(p, true)));
+  }
+
+  function renderHistoryModalList() {
+    const listEl = $("histList");
+    if (!listEl) return;
+    const kw = ($("histSearch")?.value || "").trim().toLowerCase();
+    const filtered = cachedHistoryItems.filter(p => {
+      if (histFilterMode === "report" && !p.hasReport) return false;
+      if (histFilterMode === "dual" && !p.hasBlueprint) return false;
+      if (histFilterMode === "single" && p.hasBlueprint) return false;
+      if (!kw) return true;
+      return `${p.name} ${p.customer} ${p.sample} ${p.model} ${p.viewNames}`.toLowerCase().includes(kw);
+    });
+    if ($("histTotalPill")) $("histTotalPill").textContent = `${filtered.length} / ${cachedHistoryItems.length} 个项目`;
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="recent-empty">${cachedHistoryItems.length ? "没有匹配的历史项目" : "还没有历史检测项目 · 拖入截图或表格后会自动保存在这里"}</div>`;
+      return;
+    }
+    listEl.innerHTML = "";
+    filtered.forEach(p => listEl.appendChild(buildProjectCardEl(p, false)));
+  }
+
+  async function openHistoryModal() {
+    const listEl = $("histList");
+    $("historyModal").classList.add("on");
+    listEl.innerHTML = `<div class="recent-empty">正在读取历史项目…</div>`;
+    await fetchHistoryItems();
+    renderHistoryModalList();
+    setTimeout(() => $("histSearch")?.focus(), 20);
   }
 
   function openShotMenu(anchorEl) {
@@ -2471,6 +2776,25 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
 
     $("btnHistory").addEventListener("click", openHistoryModal);
     $("histClose").addEventListener("click", () => $("historyModal").classList.remove("on"));
+    $("histRefresh").addEventListener("click", async () => { await fetchHistoryItems(); renderHistoryModalList(); toast("已刷新历史项目"); });
+    $("histNewBlank").addEventListener("click", async () => { $("historyModal").classList.remove("on"); await resetBlankProject(true); });
+    $("histSearch").addEventListener("input", renderHistoryModalList);
+    $("histFilterSeg").addEventListener("click", e => {
+      const b = e.target.closest("button[data-hf]"); if (!b) return;
+      histFilterMode = b.dataset.hf;
+      $("histFilterSeg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+      renderHistoryModalList();
+    });
+    $("btnRecentRefresh").addEventListener("click", async () => { await refreshRecentProjects(); toast("已刷新最近编辑"); });
+    $("btnRecentAll").addEventListener("click", openHistoryModal);
+    $("savePill").addEventListener("click", async () => {
+      const r = await saveProjectNow(true);
+      if (r) toast("已手动保存：" + r.name);
+      else toast("当前尚未添加截图、图纸或表格，暂无需保存");
+    });
+    ["historyModal", "metaModal", "reviewModal"].forEach(mid => {
+      $(mid).addEventListener("click", e => { if (e.target.id === mid) $(mid).classList.remove("on"); });
+    });
     $("btnFloating").addEventListener("click", async () => {
       if (!bridge) { toast("48px 超薄桌面悬浮条需在桌面应用中运行"); return; }
       const r = await bridgeRequest({ type: "toggleFloating" });
@@ -2682,23 +3006,33 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
       }
     });
     document.addEventListener("keydown", e => {
-      if (e.key === "Escape") closeAllPopovers(true);
+      if (e.key === "Escape") {
+        closeAllPopovers(true);
+        ["historyModal", "metaModal", "reviewModal"].forEach(mid => $(mid)?.classList.remove("on"));
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        saveProjectNow(true).then(r => { if (r) toast("已保存：" + r.name); });
+      }
     });
 
     bindViewport("left");
     bindViewport("right");
     window.addEventListener("resize", () => requestAnimationFrame(updateTransforms));
+    window.addEventListener("beforeunload", () => { if (saveTimer) saveProjectNow(true); });
   }
 
   async function boot() {
     wireAll();
+    setSaveStatus("idle", "就绪");
     renderAll();
     if (bridge) {
       const r = await bridgeRequest({ type: "ocrStatus" });
       if (r && r.ok) cs.ocrStatus = { available: !!r.available, bundled: !!r.bundled, engineLabel: r.engineLabel, message: r.message };
     }
     setOcrBusy(false);
-    window.InspectStudio = { cs, loadTwoFaceDemo, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, exportHtmlReport };
+    refreshRecentProjects();
+    window.InspectStudio = { cs, loadTwoFaceDemo, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, exportHtmlReport, saveProjectNow, openHistoryModal, refreshRecentProjects };
   }
 
   boot();
