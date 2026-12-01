@@ -57,8 +57,6 @@
           <button type="button" data-tool="line">📏 线段</button>
         </div>
         <button type="button" class="tbtn on dual-only" id="btnSync" title="开关左右同步缩放与平移">🔗 同步缩放</button>
-        <button type="button" class="tbtn on dual-only" id="btnBridge" title="绘制跨屏 Bezier 弧线">➰ 跨屏连线</button>
-        <button type="button" class="tbtn dual-only" id="btnBridgeAll" title="同时连接全部配对项">全连</button>
         <button type="button" class="tbtn dual-only" id="btnAutoAlign" title="本面绑定 ≥2 组点后自动旋转比例对齐并开启右图预测点">🧲 两点对齐 (0/2)</button>
       </div>
 
@@ -165,9 +163,6 @@
           <div class="shot-float-strip" id="shotFloatStrip"></div>
         </div>
       </div>
-
-      <!-- 跨屏 Bezier 连线层 -->
-      <svg class="bridge-svg" id="bridgeSvg"></svg>
     </div>
 
     <!-- B. 交互式 H5 报告实时预览 -->
@@ -238,7 +233,8 @@
     <button type="button" class="ib" id="bpPopClose" style="width:22px;height:22px;font-size:12px;">✕</button>
   </div>
   <div class="pop-search-wrap">
-    <input type="text" id="bpSearch" placeholder="搜编号/名称 · ↑↓选择 · Enter 绑首项" autocomplete="off"/>
+    <input type="text" id="bpSearch" placeholder="搜编号/名称 · ↑↓选择 · Enter 绑下一未标项" autocomplete="off"/>
+    <button type="button" class="mini-btn" id="bpOnlyUnbound" title="切换仅显示未绑定项（默认按 #1 #2 #3 顺序显示不跳位）">仅未标</button>
   </div>
   <div class="pop-status-bar" id="bpStatusBar" title="可选：在绑定时顺手标记现场边界状态">
     <button type="button" class="st-chip on" data-st="AUTO">自动判定</button>

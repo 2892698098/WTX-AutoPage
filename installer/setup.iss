@@ -5,7 +5,7 @@
 
 #define AppName "检测对照与交互报告"
 #define AppExe "InspectStudio.exe"
-#define AppVersion "1.1.0"
+#define AppVersion "1.1.1"
 #define AppPublisher "JONVIS 匠选"
 #define AppId "{{D4B92E71-5C83-4F18-9A64-8E2D71B3C509}"
 

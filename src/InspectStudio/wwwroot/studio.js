@@ -105,8 +105,6 @@
     views: [],
     activeViewId: "",
     syncView: true,
-    showBridge: true,
-    bridgeAll: false,
     onionOpacity: 0,
     activeItemId: null,
     hoverItemId: null,
@@ -114,6 +112,7 @@
     pendingPin: null,         // { leftPin, rightPin, shotId, anchorX, anchorY, rebindItemId }
     ghostPin: null,           // { u, v } 双屏点完左图后的右图预测点
     bindScope: "cur",         // "cur" | "all"
+    bindOnlyUnbound: false,   // 默认按 #1 #2 #3 表序稳定显示不跳位
     bindStatusOverride: "AUTO",
     bindKbdIdx: 0,
     bindRenderedIds: [],
@@ -497,8 +496,9 @@
      4. 表格解析（支持 10×36 宽表、空行/空列跳过、角度 °、单轮超差预警）
      ======================================================================== */
   function splitDelimitedRows(raw) {
-    const text = String(raw || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
-    if (!text) return [];
+    // 关键：严禁对整段文本调用 .trim()，否则第一行前面的 \t 空列会被吞掉导致表头整体左移！
+    const text = String(raw || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    if (!text.trim()) return [];
     const lines = text.split("\n").filter(l => l.trim().length > 0);
     const hasTab = lines.slice(0, 10).some(l => l.includes("\t"));
     return lines.map(line => {
@@ -603,6 +603,17 @@
         for (let c = 0; c < stdRow.length; c++) { if (toNum(stdRow[c]) !== null) { startCol = c; break; } }
       }
 
+      // 动态校准表头行与标准值行的列起点（即使手动复制 Excel 漏选首行左侧空列也不会错位）
+      let nameStartCol = startCol;
+      if (nameRow && nameRow !== stdRow) {
+        let lblCol = -1;
+        for (let c = 0; c < nameRow.length; c++) {
+          if (/^(内容|项目|名称|特征|尺寸|Item|Name|Feature)$/i.test(nameRow[c])) lblCol = c;
+          else if (lblCol < 0 && /^(序号|No\.?|Index)$/i.test(nameRow[c])) lblCol = c;
+        }
+        if (lblCol >= 0) nameStartCol = lblCol + 1;
+      }
+
       const trialRows = [];
       for (let r = Math.max(stdRowIdx, upRowIdx, lowRowIdx) + 1; r < rows.length; r++) {
         const row = rows[r];
@@ -614,7 +625,8 @@
 
       for (let c = startCol; c < stdRow.length; c++) {
         const nom = toNum(stdRow[c]);
-        const rawName = (nameRow[c] || "").trim();
+        const nameCol = nameStartCol + (c - startCol);
+        const rawName = (nameRow[nameCol] || "").trim();
         if (!rawName && nom === null) continue;
         const up = toNum(upRow[c]) ?? 0.05;
         let low = toNum(lowRow[c]);
@@ -883,67 +895,75 @@
     $("bpSearch").value = "";
     $("bpCustomRow").style.display = "none";
     cs.bindStatusOverride = "AUTO";
-    cs.bindKbdIdx = 0;
+    cs.bindKbdIdx = -1; // -1 表示自动定位到下一个未标项（#1 标完后自动高亮 #2，但不打乱列表顺序）
     document.querySelectorAll("#bpStatusBar .st-chip").forEach(b => b.classList.toggle("on", b.dataset.st === "AUTO"));
     document.querySelectorAll("#bpScopeSeg button").forEach(b => b.classList.toggle("on", b.dataset.s === cs.bindScope));
-    renderBindPopoverList();
+    $("bpOnlyUnbound")?.classList.toggle("on", !!cs.bindOnlyUnbound);
+    renderBindPopoverList(true);
     positionPopoverNear($("bindPopover"), clientX, clientY);
     setTimeout(() => $("bpSearch").focus(), 20);
   }
 
-  function renderBindPopoverList() {
+  function renderBindPopoverList(scrollToActive = false) {
     const listEl = $("bpPopList");
     const kw = ($("bpSearch").value || "").trim().toLowerCase();
     const curV = activeView();
     const all = allItemsWithView();
     const source = cs.bindScope === "all" ? all : all.filter(x => x.view.id === curV.id);
 
+    const isBound = it => !!(it.rightPin || it.leftPin);
     const filtered = source.filter(({ view, item }) => {
+      if (cs.bindOnlyUnbound && isBound(item)) return false;
       if (!kw) return true;
       return `${item.globalIndex} ${item.index} ${item.name} ${view.name} ${item.nom}`.toLowerCase().includes(kw);
     });
 
-    const isBound = it => !!(it.rightPin || it.leftPin);
-    const unbound = filtered.filter(x => !isBound(x.item));
-    const bound = filtered.filter(x => isBound(x.item));
-    const ordered = [...unbound, ...bound];
+    // 关键：保持 #1 #2 #3 自然表格顺序，不把已标项移到末尾，避免行位漂移导致点第2行误绑成 #3！
+    const ordered = filtered;
+    const unboundCount = source.filter(x => !isBound(x.item)).length;
+    const firstUnboundIdx = ordered.findIndex(x => !isBound(x.item));
+
     cs.bindRenderedIds = ordered.map(x => x.item.id);
-    if (cs.bindKbdIdx >= ordered.length) cs.bindKbdIdx = 0;
+    if (cs.bindKbdIdx < 0 || cs.bindKbdIdx >= ordered.length) {
+      cs.bindKbdIdx = firstUnboundIdx >= 0 ? firstUnboundIdx : 0;
+    }
 
     if (!ordered.length) {
       listEl.innerHTML = `<div style="padding:18px 10px;text-align:center;color:var(--ink-3);font-size:11.5px;line-height:1.6;">
-        ${source.length ? "没有匹配的尺寸" : `【${esc(curV.name)}】尚未导入表格数据`}<br/>
+        ${source.length ? (cs.bindOnlyUnbound ? "当前所有尺寸均已绑定！可点右上角「仅未标」取消筛选" : "没有匹配的尺寸") : `【${esc(curV.name)}】尚未导入表格数据`}<br/>
         点左下角 <b>＋ 自定义项</b> 立即建项，或点 <b>📊 导入/粘贴表</b>
       </div>`;
       return;
     }
 
-    let html = "";
-    const renderGroup = (title, arr, startOffset) => {
-      if (!arr.length) return;
-      html += `<div class="pop-grp-lbl">${title}（${arr.length}）</div>`;
-      arr.forEach(({ view, item }, idx) => {
-        const flatIdx = startOffset + idx;
-        const st = STATUS_META[item.status] || STATUS_META.PENDING;
-        const u = item.unit || "mm";
-        const bnd = isBound(item);
-        const faceBadge = cs.bindScope === "all" ? `<span style="font-size:10px;color:var(--ink-3);">[${esc(view.name)}]</span>` : "";
-        html += `<button type="button" class="pop-item${bnd ? " is-bound" : ""}${flatIdx === cs.bindKbdIdx ? " kbd-on" : ""}" data-id="${item.id}" data-fi="${flatIdx}">
-          <div class="pop-item-l">
-            <div class="pop-item-name"><span class="pop-num">#${item.globalIndex}</span>${faceBadge}<span>${esc(item.name)}</span></div>
-            <div class="pop-item-sub">标 ${fmtNum(item.nom, 3)} · 测 ${fmtNum(item.actual, 3)} ${u}${item.trials?.length >= 2 ? ` · R ${fmtNum(item.range, 4)}` : ""}${item.outOfTolCount ? ` · ⚠️${item.outOfTolCount}超` : ""}</div>
+    let html = `<div class="pop-grp-lbl">按表序固定排列 · 待标 ${unboundCount} / 共 ${source.length} 项（回车直接绑高亮项）</div>`;
+    ordered.forEach(({ view, item }, flatIdx) => {
+      const st = STATUS_META[item.status] || STATUS_META.PENDING;
+      const u = item.unit || "mm";
+      const bnd = isBound(item);
+      const isNextUnbound = !bnd && flatIdx === firstUnboundIdx;
+      const faceBadge = cs.bindScope === "all" ? `<span style="font-size:10px;color:var(--ink-3);">[${esc(view.name)}]</span>` : "";
+      const dispName = String(item.name || "").trim() === String(item.globalIndex) ? `尺寸 ${item.name}` : item.name;
+      html += `<button type="button" class="pop-item${bnd ? " is-bound" : ""}${flatIdx === cs.bindKbdIdx ? " kbd-on" : ""}" data-id="${item.id}" data-fi="${flatIdx}">
+        <div class="pop-item-l">
+          <div class="pop-item-name">
+            <span class="pop-num">#${item.globalIndex}</span>${faceBadge}<span>${esc(dispName)}</span>
+            ${isNextUnbound ? `<span class="pop-next-tag">下一项 · Enter</span>` : ""}
           </div>
-          <span class="pop-badge ${item.status}">${bnd ? "已绑" : st.label}</span>
-        </button>`;
-      });
-    };
-    renderGroup("未绑定（优先推荐）", unbound, 0);
-    renderGroup("已绑定（点击迁移标点）", bound, unbound.length);
+          <div class="pop-item-sub">标 ${fmtNum(item.nom, 3)} · 实测 ${fmtNum(item.actual, 3)} ${u}${item.trials?.length >= 2 ? ` · R ${fmtNum(item.range, 4)}` : ""}${item.outOfTolCount ? ` · ⚠️${item.outOfTolCount}超` : ""}</div>
+        </div>
+        <span class="pop-badge ${bnd ? "bound-ok" : item.status}">${bnd ? "✓ 已标" : st.label}</span>
+      </button>`;
+    });
     listEl.innerHTML = html;
 
     listEl.querySelectorAll(".pop-item").forEach(btn => {
       btn.addEventListener("click", () => commitBindToItem(btn.dataset.id));
     });
+    if (scrollToActive) {
+      const actEl = listEl.querySelector(`.pop-item[data-fi="${cs.bindKbdIdx}"]`);
+      if (actEl) actEl.scrollIntoView({ block: "nearest" });
+    }
   }
 
   function commitBindToItem(itemId) {
@@ -1039,7 +1059,6 @@
     updateOnion();
     renderPanePins("left");
     renderPanePins("right");
-    drawBridges();
   }
 
   function renderPanePins(side) {
@@ -1078,7 +1097,7 @@
       const r = isAct ? 13 : (isHov ? 12 : 10.5);
       html += `<g class="pin-node" data-side="${side}" data-id="${item.id}" opacity="${op}">${lineHtml}
         <g transform="translate(${px.toFixed(2)},${py.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
-          <circle r="${r + 7}" fill="${col}" opacity="${isAct || isHov ? 0.35 : 0.14}"/>
+          <circle class="${isAct || isHov ? "active-ring" : ""}" r="${r + 7}" fill="${col}" opacity="${isAct || isHov ? 0.36 : 0.14}"/>
           <circle r="${r}" fill="${col}" stroke="#fff" stroke-width="2.2"/>
           <text y="4" text-anchor="middle" fill="#fff" font-size="${isAct ? 11.5 : 10.5}" font-weight="800" font-family="Consolas,monospace">${item.globalIndex}</text>
         </g></g>`;
@@ -1115,35 +1134,6 @@
     // 实时画线预览
     if (dragState && dragState.kind === "drawLine" && dragState.side === side) {
       html += `<line x1="${dragState.u1 * p.w}" y1="${dragState.v1 * p.h}" x2="${dragState.u2 * p.w}" y2="${dragState.v2 * p.h}" stroke="#cc5a35" stroke-width="${2.8 * invS}" stroke-dasharray="${6 * invS} ${4 * invS}"/>`;
-    }
-    svg.innerHTML = html;
-  }
-
-  function drawBridges() {
-    const svg = $("bridgeSvg"), stage = $("compareStage"), v = activeView();
-    if (!cs.showBridge || !cs.left.w || !v.right.w) { svg.innerHTML = ""; return; }
-    const stR = stage.getBoundingClientRect();
-    const lR = $("leftViewport").getBoundingClientRect(), rR = $("rightViewport").getBoundingClientRect();
-    const list = cs.bridgeAll
-      ? v.items.filter(it => it.leftPin && it.rightPin && (!it.shotId || it.shotId === v.activeShotId))
-      : v.items.filter(it => it.leftPin && it.rightPin && (!it.shotId || it.shotId === v.activeShotId) && (it.id === cs.hoverItemId || it.id === cs.activeItemId));
-    let html = "";
-    for (const it of list) {
-      const lu = it.leftPin.type === "line" ? (it.leftPin.u1 + it.leftPin.u2) / 2 : it.leftPin.u;
-      const lv = it.leftPin.type === "line" ? (it.leftPin.v1 + it.leftPin.v2) / 2 : it.leftPin.v;
-      const ru = it.rightPin.type === "line" ? (it.rightPin.u1 + it.rightPin.u2) / 2 : it.rightPin.u;
-      const rv = it.rightPin.type === "line" ? (it.rightPin.v1 + it.rightPin.v2) / 2 : it.rightPin.v;
-      const lp = imgToViewport("left", lu, lv), rp = imgToViewport("right", ru, rv);
-      if (!lp || !rp || lp.x < 0 || lp.x > lR.width || lp.y < 0 || lp.y > lR.height || rp.x < 0 || rp.x > rR.width || rp.y < 0 || rp.y > rR.height) continue;
-      const x1 = lR.left - stR.left + lp.x, y1 = lR.top - stR.top + lp.y;
-      const x2 = rR.left - stR.left + rp.x, y2 = rR.top - stR.top + rp.y;
-      const foc = (it.id === cs.activeItemId || it.id === cs.hoverItemId);
-      const col = foc ? "#cc5a35" : "#4f7a5c";
-      const dx = Math.max(70, Math.abs(x2 - x1) * 0.34);
-      const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-      html += `<path d="${d}" fill="none" stroke="rgba(255,255,255,.78)" stroke-width="${foc ? 5 : 3}" opacity="${foc ? 0.8 : 0.45}"/>
-        <path d="${d}" fill="none" stroke="${col}" stroke-width="${foc ? 2.4 : 1.5}" stroke-dasharray="${foc ? "7 4" : "4 4"}"/>
-        <circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="${foc ? 4.5 : 3}" fill="${col}"/><circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${foc ? 4.5 : 3}" fill="${col}"/>`;
     }
     svg.innerHTML = html;
   }
@@ -1279,7 +1269,7 @@
 
     vp.addEventListener("pointermove", e => {
       const pinEl = e.target.closest(".pin-node"), nh = pinEl ? pinEl.dataset.id : null;
-      if (!dragState && nh !== cs.hoverItemId) { cs.hoverItemId = nh; renderPanePins("left"); renderPanePins("right"); drawBridges(); }
+      if (!dragState && nh !== cs.hoverItemId) { cs.hoverItemId = nh; renderPanePins("left"); renderPanePins("right"); }
       if (!dragState || dragState.side !== side) return;
       const r = vp.getBoundingClientRect(), vx = e.clientX - r.left, vy = e.clientY - r.top;
 
@@ -1382,8 +1372,6 @@
   function renderControls() {
     const v = activeView(), bpOk = hasBlueprint();
     $("btnSync").classList.toggle("on", cs.syncView);
-    $("btnBridge").classList.toggle("on", cs.showBridge);
-    $("btnBridgeAll").classList.toggle("on", cs.bridgeAll);
     $("btnFlipX").classList.toggle("on", v.right.flipX);
 
     const paired = v.items.filter(x => x.leftPin && x.rightPin).length;
@@ -1780,9 +1768,40 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .rp-rot-box{position:relative;display:inline-block;line-height:0;transform-origin:center center}
 .rp-rot-box img{display:block;max-width:100%;max-height:390px;width:auto;height:auto}
 .rp-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-.rp-pin{pointer-events:auto;cursor:pointer}
-.rp-bridge{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:8;overflow:visible}
+.rp-pin-dot{position:absolute;transform-origin:center center;width:24px;height:24px;border-radius:50%;border:2px solid #fff;color:#fff;font-size:11px;font-weight:800;font-family:Consolas,"Cascadia Mono",monospace;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;z-index:4;box-shadow:0 2px 7px rgba(15,23,42,.42);transition:width .12s,height .12s,box-shadow .12s}
+.rp-pin-dot:hover{z-index:7;box-shadow:0 0 0 5px rgba(37,99,235,.28),0 3px 10px rgba(15,23,42,.45)}
+.rp-pin-dot.is-act{width:28px;height:28px;font-size:12.5px;z-index:8;box-shadow:0 0 0 6px rgba(37,99,235,.32),0 3px 12px rgba(15,23,42,.48)}
 .rp-zoom-btn{border:1px solid rgba(255,255,255,.25);background:rgba(15,23,42,.75);color:#fff;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;cursor:pointer}
+.rp-pin-card{position:absolute;z-index:25;width:342px;max-width:calc(100% - 16px);background:rgba(255,255,255,.98);backdrop-filter:blur(10px);border:1px solid #cbd5e1;border-top:3px solid var(--blue-b);border-radius:12px;padding:10px 12px;box-shadow:0 14px 36px rgba(15,23,42,.28);display:none;color:var(--text)}
+.rp-pin-card.on{display:block}
+.rp-pin-card.is-ok{border-top-color:var(--ok)}.rp-pin-card.is-ng{border-top-color:var(--ng)}.rp-pin-card.is-warn{border-top-color:var(--warn)}
+.rpc-head{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px}
+.rpc-title{font-size:13px;font-weight:800;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rpc-x{width:22px;height:22px;border-radius:6px;border:1px solid var(--bd);background:var(--sub);color:var(--muted);font-weight:700;cursor:pointer;flex-shrink:0;display:inline-grid;place-items:center;padding:0}
+.rpc-x:hover{color:var(--text);background:#e2e8f0}
+.rpc-hero{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--sub);border:1px solid var(--bd);border-radius:9px;padding:8px 10px;margin-bottom:8px}
+.rpc-hero-lbl{font-size:10.5px;color:var(--muted);font-weight:700}
+.rpc-hero-val{font-size:20px;font-weight:800;line-height:1.15;margin-top:2px}
+.rpc-dev{font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:#fff;border:1px solid var(--bd);color:var(--text2);white-space:nowrap}
+.rpc-dev.bad{background:var(--ng-s);border-color:var(--ng-l);color:var(--ng)}
+.rpc-mini{display:grid;grid-template-columns:0.82fr 1.38fr 1fr;gap:5px;margin-bottom:7px}
+.rpc-m{background:var(--sub);border:1px solid var(--bd);border-radius:7px;padding:5px 6px;min-width:0}
+.rpc-m span{display:block;font-size:9.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rpc-m strong{display:block;font-size:11px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rpc-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:7px}
+.rpc-ch{font-size:10.5px;padding:2px 6px;border-radius:5px;background:var(--sub);border:1px solid var(--bd);color:var(--text2)}
+.rpc-ch.oot{background:var(--ng-s);border-color:var(--ng-l);color:var(--ng);font-weight:700}
+.rpc-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;border-top:1px dashed var(--bd);font-size:11px;color:var(--muted)}
+.rpc-link{border:none;background:var(--blue-s);color:var(--blue);font-size:11px;font-weight:700;padding:4px 9px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.rpc-link:hover{background:var(--blue-b);color:#fff}
+.dm-c.hl-actual{background:linear-gradient(135deg,#fff 45%,var(--blue-s) 100%);border-color:var(--blue-l)}
+.dm-c.hl-actual strong{font-size:16px}
+.trials-fold{margin-top:8px;border-top:1px dashed var(--bds);padding-top:6px}
+.trials-fold summary{cursor:pointer;font-size:11.5px;font-weight:700;color:var(--blue);user-select:none}
+.trials-pills{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px;margin-top:6px;max-height:140px;overflow-y:auto}
+.tpill{font-size:11px;padding:3px 6px;border-radius:6px;background:#fff;border:1px solid var(--bd);display:flex;justify-content:space-between;gap:4px;cursor:pointer}
+.tpill:hover{border-color:var(--blue-b);background:var(--blue-s)}
+.tpill.oot{background:var(--ng-s);border-color:var(--ng-l);color:var(--ng);font-weight:700}
 .quick-chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}.quick-chips::-webkit-scrollbar{display:none}
 .qchip{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--bds);background:#fff;color:var(--text2);font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;flex-shrink:0}
 .qchip .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}.qchip.is-ng .dot{background:var(--ng)}.qchip.is-warn .dot{background:var(--warn)}
@@ -1833,9 +1852,12 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
 @media(max-width:860px){
   .nav-links{display:none}.mobile-nav{display:grid}.dim-list{grid-template-columns:1fr}
   .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .dual-wrap{grid-template-columns:1fr}.rp-bridge{display:none}
+  .dual-wrap{grid-template-columns:1fr}
   .spc-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
   .dm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.spec-grid{grid-template-columns:1fr}
+}
+@media(max-width:600px){
+  .rp-pin-card{left:8px!important;right:8px!important;top:auto!important;bottom:8px!important;width:auto!important;max-width:none}
 }
 @media(max-width:520px){
   .wrap{padding:0 6px 28px;margin:8px auto}.card{padding:11px 10px;border-radius:12px}.spc-box{padding:9px 8px}
@@ -1883,12 +1905,11 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
     <div class="card-head">
       <div>
         <h2>${hasBoth ? "1. 客户图纸 ↔ 多面实测双向联动看板" : "1. 多面测量实景与特征点位联动看板"}</h2>
-        <div class="card-sub">点击下方任意特征会自动切换到对应的「正面 / 侧面」实景截图并同步高亮标号</div>
+        <div class="card-sub">点击图上的 ① ② ③ 标号，直接在图上弹出设备实测数值卡片（多测量面自动切换同步高亮）</div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
         <div class="seg" id="rp-face-seg"></div>
-        ${hasBoth ? `<div class="seg" id="rp-view-seg"><button type="button" class="active" data-v="dual">双屏对照</button><button type="button" data-v="left">仅图纸</button><button type="button" data-v="right">仅实测</button></div>
-        <button type="button" class="badge badge-blue" id="rp-bridge-toggle" style="cursor:pointer;">➰ 连线：开</button>` : ""}
+        ${hasBoth ? `<div class="seg" id="rp-view-seg"><button type="button" class="active" data-v="dual">双屏对照</button><button type="button" data-v="left">仅图纸</button><button type="button" data-v="right">仅实测</button></div>` : ""}
       </div>
     </div>
     ${(bpInline || hasAnyShot) ? `<div class="dual-wrap${hasBoth ? "" : " single"}" id="rp-dual">
@@ -1900,7 +1921,7 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
         <div class="rp-pane-head"><span id="rp-right-head">📷 测量实景</span><button type="button" class="rp-zoom-btn" data-lb="right">全屏放大</button></div>
         <div class="rp-stage" id="rp-stage-right"></div>
       </div>
-      <svg class="rp-bridge" id="rp-bridge"></svg>
+      <div class="rp-pin-card" id="rp-pin-card" role="dialog" aria-label="设备实测数值卡片"></div>
     </div>` : ""}
     <div class="quick-chips" id="rp-qchips"></div>
     <div class="detail-box" id="rp-detail"></div>
@@ -1945,12 +1966,13 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
 <script>
 const D = ${safeJson(payload)};
 const ST = { OK:{l:"OK",c:"#059669",cls:"badge-ok"}, NG:{l:"NG",c:"#dc2626",cls:"badge-ng"}, RISK:{l:"风险/偶超",c:"#b45309",cls:"badge-warn"}, UNMEAS:{l:"2D不可测",c:"#475569",cls:"badge-blue"}, PENDING:{l:"待实测",c:"#2563eb",cls:"badge-blue"} };
-let activeIdx = 0, activeViewId = (D.items[0]?.viewId) || (D.views[0]?.id) || "", activeShotId = (D.items[0]?.shotId) || "", filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), showBridge = true;
+let activeIdx = 0, activeViewId = (D.items[0]?.viewId) || (D.views[0]?.id) || "", activeShotId = (D.items[0]?.shotId) || "", filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), pinCardOpen = false, pinCardSide = "right";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt = v => (v == null || isNaN(v)) ? "—" : Number(v).toFixed(4);
 const curView = () => D.views.find(v => v.id === activeViewId) || D.views[0];
 const curShot = v => (v?.shots || []).find(s => s.id === activeShotId) || (v?.shots || [])[0] || null;
+const dispName = it => String(it.name || "").trim() === String(it.index) ? \`尺寸 \${it.name}\` : it.name;
 
 function renderFaceSeg() {
   const seg = $("#rp-face-seg");
@@ -1973,47 +1995,115 @@ function renderStages() {
     $("#rp-right-head").textContent = \`📷 \${v.name} · \${sh.name}\${v.rot ? \`（已旋 \${v.rot}°）\` : ""}\${v.flipX ? "（镜像）" : ""}\`;
     renderOneStage("right", sh.src, sh.name, v.rot || 0, !!v.flipX, "#rp-stage-right");
   }
-  requestAnimationFrame(drawBridge);
+  requestAnimationFrame(renderPinCard);
 }
 
 function renderOneStage(side, src, name, rot, flip, hostSel) {
   const host = $(hostSel); if (!host || !src) return;
   const v = curView(), sh = curShot(v);
-  const pins = D.items.map((it, idx) => {
+  let lineSvgs = "", dotsHtml = "";
+  D.items.forEach((it, idx) => {
     const p = side === "left" ? it.leftPin : it.rightPin;
-    if (!p) return "";
-    if (side === "right" && (it.viewId !== v.id || (it.shotId && sh && it.shotId !== sh.id))) return "";
+    if (!p) return;
+    if (side === "right" && (it.viewId !== v.id || (it.shotId && sh && it.shotId !== sh.id))) return;
     const st = ST[it.status] || ST.PENDING;
     const isAct = idx === activeIdx, sameFace = it.viewId === v.id;
     const color = isAct ? "#2563eb" : st.c;
-    const cx = p.type === "line" ? ((p.u1 + p.u2) / 2) * 1000 : p.u * 1000;
-    const cy = p.type === "line" ? ((p.v1 + p.v2) / 2) * 1000 : p.v * 1000;
-    const lineSvg = p.type === "line" ? \`<line x1="\${p.u1*1000}" y1="\${p.v1*1000}" x2="\${p.u2*1000}" y2="\${p.v2*1000}" stroke="\${color}" stroke-width="\${isAct?5:3}" stroke-linecap="round"/>\` : "";
-    const inv = \`translate(\${cx},\${cy}) scale(\${flip?-1:1},1) rotate(\${-rot})\`;
-    return \`<g class="rp-pin" data-idx="\${idx}" opacity="\${sameFace?1:0.35}">\${lineSvg}
-      <g transform="\${inv}"><circle r="\${isAct?26:19}" fill="\${color}" opacity="\${isAct?0.28:0.15}"/>
-      <circle r="\${isAct?16:13}" fill="\${color}" stroke="#fff" stroke-width="2.5"/>
-      <text y="4.5" text-anchor="middle" fill="#fff" font-size="\${isAct?13:11}" font-weight="800" font-family="Consolas,monospace">\${it.index}</text></g></g>\`;
-  }).join("");
+    const u = p.type === "line" ? (p.u1 + p.u2) / 2 : p.u;
+    const vv = p.type === "line" ? (p.v1 + p.v2) / 2 : p.v;
+    if (p.type === "line") {
+      lineSvgs += \`<line x1="\${p.u1*1000}" y1="\${p.v1*1000}" x2="\${p.u2*1000}" y2="\${p.v2*1000}" stroke="\${color}" stroke-width="\${isAct?5:3}" stroke-linecap="round" opacity="\${sameFace?1:0.35}"/>\`;
+    }
+    const invTf = \`translate(-50%,-50%) scaleX(\${flip?-1:1}) rotate(\${-rot}deg)\`;
+    dotsHtml += \`<button type="button" class="rp-pin-dot\${isAct?" is-act":""}" data-side="\${side}" data-idx="\${idx}" title="#\${it.index} \${esc(dispName(it))} · 实测 \${fmt(it.actual)} \${it.unit||"mm"}" style="left:\${(u*100).toFixed(3)}%;top:\${(vv*100).toFixed(3)}%;background:\${color};opacity:\${sameFace?1:0.36};transform:\${invTf};">\${it.index}</button>\`;
+  });
   const tf = (rot || flip) ? \`transform:rotate(\${rot}deg) scaleX(\${flip?-1:1});\` : "";
-  host.innerHTML = \`<div class="rp-rot-box" style="\${tf}"><img src="\${src}" alt="\${esc(name)}" onload="drawBridge()"/><svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${pins}</svg></div>\`;
-  host.querySelectorAll(".rp-pin").forEach(el => el.addEventListener("click", () => selectItem(Number(el.dataset.idx))));
+  host.innerHTML = \`<div class="rp-rot-box" style="\${tf}"><img src="\${src}" alt="\${esc(name)}" onload="renderPinCard()"/><svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${lineSvgs}</svg>\${dotsHtml}</div>\`;
+  host.querySelectorAll(".rp-pin-dot").forEach(el => el.addEventListener("click", e => {
+    e.stopPropagation();
+    pinCardSide = el.dataset.side || side;
+    pinCardOpen = true;
+    selectItem(Number(el.dataset.idx));
+  }));
 }
 
-function drawBridge() {
-  const svg = $("#rp-bridge"), wrap = $("#rp-dual");
-  if (!svg || !wrap) return;
-  if (!showBridge || wrap.classList.contains("single") || wrap.classList.contains("view-left") || wrap.classList.contains("view-right") || window.innerWidth <= 860) { svg.innerHTML = ""; return; }
-  const wr = wrap.getBoundingClientRect();
-  const lEl = document.querySelector(\`#rp-stage-left .rp-pin[data-idx="\${activeIdx}"] circle:nth-of-type(2)\`);
-  const rEl = document.querySelector(\`#rp-stage-right .rp-pin[data-idx="\${activeIdx}"] circle:nth-of-type(2)\`);
-  if (!lEl || !rEl) { svg.innerHTML = ""; return; }
-  const lr = lEl.getBoundingClientRect(), rr = rEl.getBoundingClientRect();
-  const x1 = lr.left + lr.width / 2 - wr.left, y1 = lr.top + lr.height / 2 - wr.top;
-  const x2 = rr.left + rr.width / 2 - wr.left, y2 = rr.top + rr.height / 2 - wr.top;
-  const dx = Math.max(60, Math.abs(x2 - x1) * 0.36);
-  const d = \`M \${x1} \${y1} C \${x1+dx} \${y1}, \${x2-dx} \${y2}, \${x2} \${y2}\`;
-  svg.innerHTML = \`<path d="\${d}" fill="none" stroke="#fff" stroke-width="5" opacity=".75"/><path d="\${d}" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="6 4"/><circle cx="\${x1}" cy="\${y1}" r="5" fill="#2563eb"/><circle cx="\${x2}" cy="\${y2}" r="5" fill="#2563eb"/>\`;
+function renderPinCard() {
+  const card = $("#rp-pin-card"), wrap = $("#rp-dual");
+  if (!card || !wrap) return;
+  const it = D.items[activeIdx];
+  if (!pinCardOpen || !it) { card.classList.remove("on"); return; }
+
+  const st = ST[it.status] || ST.PENDING, u = it.unit || "mm";
+  const dev = (it.actual != null && it.nom != null) ? (it.actual - it.nom) : null;
+  const devBad = dev != null && (dev > it.up + 1e-9 || dev < it.low - 1e-9);
+  const trials = it.trials || [];
+  const usl = it.nom + it.up, lsl = it.nom + it.low;
+
+  // 精选实测值芯片（优先展示前3次 + 任意超差轮次 + 最后1次，让客户点圆点瞬间看到真实设备读数）
+  let sampleChips = "";
+  if (trials.length >= 2) {
+    const picks = [];
+    const addPick = i => { if (i >= 0 && i < trials.length && !picks.includes(i)) picks.push(i); };
+    addPick(0); addPick(1); addPick(2);
+    trials.forEach((v, i) => { if (v > usl + 1e-9 || v < lsl - 1e-9) addPick(i); });
+    addPick(trials.length - 1);
+    picks.sort((a, b) => a - b);
+    sampleChips = \`<div class="rpc-chips">\` + picks.slice(0, 6).map(i => {
+      const v = trials[i], oot = v > usl + 1e-9 || v < lsl - 1e-9;
+      return \`<span class="rpc-ch mono\${oot?" oot":""}">#\${i+1}: \${v.toFixed(4)}\${oot?" ⚠️":""}</span>\`;
+    }).join("") + (trials.length > picks.slice(0, 6).length ? \`<span class="rpc-ch">共 \${trials.length} 次…</span>\` : "") + \`</div>\`;
+  }
+
+  const cls = it.status === "OK" ? "is-ok" : (it.status === "NG" ? "is-ng" : (it.status === "RISK" ? "is-warn" : ""));
+  card.className = "rp-pin-card on " + cls;
+  card.innerHTML = \`
+    <div class="rpc-head">
+      <div class="rpc-title"><span class="dim-num" style="background:\${st.c};color:#fff;">\${it.index}</span><span>\${esc(dispName(it))}</span>\${D.views.length>1?\`<span class="face-tag">\${esc(it.viewName)}</span>\`:""}</div>
+      <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;"><span class="badge \${st.cls}">\${st.l}</span><button type="button" class="rpc-x" id="rpc-close" title="关闭">✕</button></div>
+    </div>
+    <div class="rpc-hero">
+      <div>
+        <div class="rpc-hero-lbl">\${trials.length>=2?\`设备实测均值（\${trials.length}次）\`:"设备实测值"}</div>
+        <div class="rpc-hero-val mono" style="color:\${st.c}">\${fmt(it.actual)} <small style="font-size:12px;font-weight:700;">\${u}</small></div>
+      </div>
+      \${dev!=null?\`<span class="rpc-dev mono\${devBad?" bad":""}">偏差 \${dev>=0?"+":""}\${dev.toFixed(4)} \${u}</span>\`:""}
+    </div>
+    <div class="rpc-mini">
+      <div class="rpc-m"><span>标称 / 公差</span><strong class="mono">\${fmt(it.nom)}</strong></div>
+      <div class="rpc-m"><span>\${trials.length>=2?"实测最小~最大":"公差范围"}</span><strong class="mono">\${trials.length>=2?\`\${fmt(it.min)}~\${fmt(it.max)}\`:\`\${it.low>=0?"+":""}\${it.low}/+\${Math.abs(it.up)}\`}</strong></div>
+      <div class="rpc-m"><span>\${trials.length>=2?"极差 / 占比":"检测结论"}</span><strong class="mono" style="color:\${it.outOfTolCount?"var(--ng)":"var(--text)"}">\${trials.length>=2?(it.outOfTolCount?\`⚠️\${it.outOfTolCount}次超差\`:\`\${fmt(it.range)} (\${it.tolUsagePct??"—"}%)\`):st.l}</strong></div>
+    </div>
+    \${sampleChips}
+    <div class="rpc-foot">
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">公差 \${it.low>=0?"+":""}\${it.low} / +\${Math.abs(it.up)} \${u}</span>
+      <button type="button" class="rpc-link" id="rpc-go-spc">\${trials.length>=2?\`看 \${trials.length} 次曲线 ↓\`:"看偏差总览 ↓"}</button>
+    </div>\`;
+
+  $("#rpc-close")?.addEventListener("click", e => { e.stopPropagation(); pinCardOpen = false; card.classList.remove("on"); });
+  $("#rpc-go-spc")?.addEventListener("click", e => {
+    e.stopPropagation();
+    pinCardOpen = false; card.classList.remove("on");
+    document.getElementById("sec-spc")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  // 桌面端智能贴靠在所点击标点旁边（自动防遮挡、不出界）
+  if (wrap.clientWidth > 600) {
+    const wr = wrap.getBoundingClientRect();
+    const prefSel = pinCardSide === "left" ? \`#rp-stage-left .rp-pin-dot[data-idx="\${activeIdx}"]\` : \`#rp-stage-right .rp-pin-dot[data-idx="\${activeIdx}"]\`;
+    const altSel = pinCardSide === "left" ? \`#rp-stage-right .rp-pin-dot[data-idx="\${activeIdx}"]\` : \`#rp-stage-left .rp-pin-dot[data-idx="\${activeIdx}"]\`;
+    const pinEl = document.querySelector(prefSel) || document.querySelector(altSel);
+    const cw = card.offsetWidth || 342, ch = card.offsetHeight || 200;
+    let left = Math.max(8, (wr.width - cw) / 2), top = 12;
+    if (pinEl) {
+      const pr = pinEl.getBoundingClientRect();
+      const px = pr.left + pr.width / 2 - wr.left;
+      const py = pr.top + pr.height / 2 - wr.top;
+      left = (px + 22 + cw <= wr.width - 8) ? (px + 22) : Math.max(8, px - cw - 22);
+      top = Math.max(8, Math.min(wr.height - ch - 8, py - ch / 2));
+    }
+    card.style.left = left + "px";
+    card.style.top = top + "px";
+  }
 }
 
 function tolGaugeSvg(it) {
@@ -2026,30 +2116,41 @@ function tolGaugeSvg(it) {
 
 function renderDetailAndList() {
   const it = D.items[activeIdx];
-  const chipsHtml = D.items.map((x, i) => \`<button type="button" class="qchip \${x.status==="NG"?"is-ng":(x.status==="RISK"?"is-warn":"")} \${i===activeIdx?"active":""}" data-i="\${i}"><span class="dot"></span>#\${x.index} \${D.views.length>1?"["+esc(x.viewName)+"] ":""}\${esc(x.name)}</button>\`).join("");
+  const chipsHtml = D.items.map((x, i) => \`<button type="button" class="qchip \${x.status==="NG"?"is-ng":(x.status==="RISK"?"is-warn":"")} \${i===activeIdx?"active":""}" data-i="\${i}"><span class="dot"></span>#\${x.index} \${D.views.length>1?"["+esc(x.viewName)+"] ":""}\${esc(dispName(x))}</button>\`).join("");
   $("#rp-qchips").innerHTML = chipsHtml; $("#spc-chips").innerHTML = chipsHtml;
-  document.querySelectorAll("#rp-qchips .qchip, #spc-chips .qchip").forEach(b => b.addEventListener("click", () => selectItem(Number(b.dataset.i))));
+  document.querySelectorAll("#rp-qchips .qchip").forEach(b => b.addEventListener("click", () => { pinCardOpen = true; selectItem(Number(b.dataset.i)); }));
+  document.querySelectorAll("#spc-chips .qchip").forEach(b => b.addEventListener("click", () => selectItem(Number(b.dataset.i))));
 
   if (it) {
     const st = ST[it.status] || ST.PENDING, u = it.unit || "mm";
     const dev = (it.actual != null && it.nom != null) ? (it.actual - it.nom) : null;
+    const trials = it.trials || [], usl = it.nom + it.up, lsl = it.nom + it.low;
+    const trialsFold = trials.length >= 2 ? \`<details class="trials-fold"><summary>展开本项全部 \${trials.length} 次设备实测值（点击某次可在下方 SPC 曲线聚焦）</summary><div class="trials-pills">\` +
+      trials.map((v, ti) => {
+        const oot = v > usl + 1e-9 || v < lsl - 1e-9;
+        return \`<div class="tpill mono\${oot?" oot":""}" data-ti="\${ti}"><span>#\${ti+1}</span><b>\${v.toFixed(4)}</b></div>\`;
+      }).join("") + \`</div></details>\` : "";
     const db = $("#rp-detail");
     db.className = "detail-box" + (it.status === "NG" ? " is-ng" : (it.status === "RISK" ? " is-warn" : ""));
-    db.innerHTML = \`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><strong style="font-size:15px;">#\${it.index} \${esc(it.name)} <span class="face-tag">\${esc(it.viewName)}</span></strong><span class="badge \${st.cls}">\${st.l}</span></div>
+    db.innerHTML = \`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><strong style="font-size:15px;">#\${it.index} \${esc(dispName(it))} <span class="face-tag">\${esc(it.viewName)}</span></strong><span class="badge \${st.cls}">\${st.l}</span></div>
       <div class="dm-grid">
-        <div class="dm-c"><span>标准值</span><strong class="mono">\${fmt(it.nom)} \${u}</strong></div>
-        <div class="dm-c"><span>公差范围</span><strong class="mono">\${it.low>=0?"+":""}\${it.low} / +\${Math.abs(it.up)} \${u}</strong></div>
-        <div class="dm-c"><span>\${it.trials.length>=2?it.trials.length+"次均值":"实测值"}</span><strong class="mono" style="color:\${st.c}">\${fmt(it.actual)} \${u}</strong></div>
-        <div class="dm-c"><span>\${it.trials.length>=2?"极差 / 占公差":"相对偏差"}</span><strong class="mono">\${it.trials.length>=2 ? fmt(it.range)+" ("+(it.tolUsagePct??"—")+"%)" : (dev==null?"—":(dev>=0?"+":"")+dev.toFixed(4)+" "+u)}</strong></div>
-      </div><div style="font-size:12.5px;color:var(--text2);border-top:1px dashed var(--bds);padding-top:6px;">\${esc(it.note)}</div>\`;
+        <div class="dm-c hl-actual"><span>\${trials.length>=2?trials.length+"次设备实测均值":"设备实测值"}</span><strong class="mono" style="color:\${st.c}">\${fmt(it.actual)} \${u}</strong></div>
+        <div class="dm-c"><span>标准值 / 公差</span><strong class="mono">\${fmt(it.nom)} (\${it.low>=0?"+":""}\${it.low}/+\${Math.abs(it.up)})</strong></div>
+        <div class="dm-c"><span>\${trials.length>=2?"实测最小 ~ 最大":"相对偏差"}</span><strong class="mono">\${trials.length>=2?\`\${fmt(it.min)} ~ \${fmt(it.max)}\`:(dev==null?"—":(dev>=0?"+":"")+dev.toFixed(4)+" "+u)}</strong></div>
+        <div class="dm-c"><span>\${trials.length>=2?"极差 / 占公差":"实测状态"}</span><strong class="mono">\${trials.length>=2 ? fmt(it.range)+" ("+(it.tolUsagePct??"—")+"%)" : st.l}</strong></div>
+      </div><div style="font-size:12.5px;color:var(--text2);border-top:1px dashed var(--bds);padding-top:6px;">\${esc(it.note)}</div>\${trialsFold}\`;
+    db.querySelectorAll(".tpill[data-ti]").forEach(el => el.addEventListener("click", () => {
+      trialIdx = Number(el.dataset.ti); renderSpc(); highlightRawRow();
+      document.getElementById("sec-spc")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }));
   }
   const list = $("#rp-dim-list");
   const filtered = D.items.map((x, i) => ({ x, i })).filter(({ x }) => filterMode === "ALL" ? true : (filterMode === "OK" ? x.status === "OK" : x.status !== "OK"));
   list.innerHTML = filtered.map(({ x, i }) => {
     const st = ST[x.status] || ST.PENDING;
     return \`<div class="dim-row \${i===activeIdx?"active":""} \${x.status==="NG"?"is-ng":""}" data-i="\${i}">
-      <div class="dim-top"><span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;"><span class="dim-num">\${x.index}</span>\${D.views.length>1?\`<span class="face-tag">\${esc(x.viewName)}</span>\`:""}\${esc(x.name)}</span><span class="badge \${st.cls}">\${st.l}</span></div>
-      <div class="dim-bot"><span class="mono">标 \${fmt(x.nom)} · 测 <strong>\${fmt(x.actual)}</strong> \${x.unit||"mm"}\${x.trials.length>=2 ? " · R "+fmt(x.range) : ""}</span>\${tolGaugeSvg(x)}</div></div>\`;
+      <div class="dim-top"><span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;"><span class="dim-num">\${x.index}</span>\${D.views.length>1?\`<span class="face-tag">\${esc(x.viewName)}</span>\`:""}\${esc(dispName(x))}</span><span class="badge \${st.cls}">\${st.l}</span></div>
+      <div class="dim-bot"><span class="mono">实测 <strong style="color:\${st.c}">\${fmt(x.actual)}</strong> \${x.unit||"mm"} · 标 \${fmt(x.nom)}\${x.trials.length>=2 ? " · R "+fmt(x.range) : ""}</span>\${tolGaugeSvg(x)}</div></div>\`;
   }).join("") || '<div style="color:var(--muted);font-size:12.5px;padding:12px;">暂无检测项</div>';
   list.querySelectorAll(".dim-row").forEach(el => el.addEventListener("click", () => selectItem(Number(el.dataset.i))));
 }
@@ -2150,9 +2251,14 @@ $("#rp-view-seg")?.addEventListener("click", e => {
   const w = $("#rp-dual"); w.classList.remove("view-left", "view-right");
   if (b.dataset.v === "left") w.classList.add("view-left");
   if (b.dataset.v === "right") w.classList.add("view-right");
-  requestAnimationFrame(drawBridge);
+  requestAnimationFrame(renderPinCard);
 });
-$("#rp-bridge-toggle")?.addEventListener("click", e => { showBridge = !showBridge; e.target.textContent = showBridge ? "➰ 连线：开" : "➰ 连线：关"; drawBridge(); });
+$("#rp-dual")?.addEventListener("click", e => {
+  if (pinCardOpen && !e.target.closest(".rp-pin-dot, .rp-pin-card")) {
+    pinCardOpen = false;
+    $("#rp-pin-card")?.classList.remove("on");
+  }
+});
 $("#rp-filter")?.addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (!b) return; filterMode = b.dataset.f; $("#rp-filter").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderDetailAndList(); });
 $("#spc-scale-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-scale]"); if (!b) return; spcScale = b.dataset.scale; $("#spc-scale-seg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderSpc(); });
 $("#model-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-model]"); if (!b) return; $("#model-seg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderModel(b.dataset.model); });
@@ -2173,7 +2279,7 @@ document.querySelectorAll('.nav-links a[href^="#"], .mobile-nav a[href^="#"]').f
     document.querySelectorAll('.nav-links a, .mobile-nav a').forEach(x => x.classList.toggle("active", x.getAttribute("href") === href));
   });
 });
-window.addEventListener("resize", () => { renderSpc(); drawBridge(); });
+window.addEventListener("resize", () => { renderSpc(); renderPinCard(); });
 renderAllRp(); renderRawTable(); renderModel(D.model);
 </script>
 </body>
@@ -2216,7 +2322,7 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
         right: { src: v.right.src, name: v.right.name, w: v.right.w, h: v.right.h, rot: v.right.rot, flipX: v.right.flipX },
         align: v.align, tableName: v.tableName, rawTableText: v.rawTableText, maxTrials: v.maxTrials, items: v.items
       })),
-      syncView: cs.syncView, showBridge: cs.showBridge, bridgeAll: cs.bridgeAll
+      syncView: cs.syncView
     };
   }
 
@@ -2452,21 +2558,27 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     $("bpPopClose").addEventListener("click", () => closeAllPopovers(true));
     $("bpScopeSeg").addEventListener("click", e => {
       const b = e.target.closest("button[data-s]"); if (!b) return;
-      cs.bindScope = b.dataset.s; cs.bindKbdIdx = 0;
+      cs.bindScope = b.dataset.s; cs.bindKbdIdx = -1;
       document.querySelectorAll("#bpScopeSeg button").forEach(x => x.classList.toggle("on", x === b));
-      renderBindPopoverList();
+      renderBindPopoverList(true);
+    });
+    $("bpOnlyUnbound").addEventListener("click", () => {
+      cs.bindOnlyUnbound = !cs.bindOnlyUnbound;
+      cs.bindKbdIdx = -1;
+      $("bpOnlyUnbound").classList.toggle("on", cs.bindOnlyUnbound);
+      renderBindPopoverList(true);
     });
     $("bpStatusBar").addEventListener("click", e => {
       const b = e.target.closest("button[data-st]"); if (!b) return;
       cs.bindStatusOverride = b.dataset.st;
       document.querySelectorAll("#bpStatusBar .st-chip").forEach(x => x.classList.toggle("on", x === b));
     });
-    $("bpSearch").addEventListener("input", () => { cs.bindKbdIdx = 0; renderBindPopoverList(); });
+    $("bpSearch").addEventListener("input", () => { cs.bindKbdIdx = -1; renderBindPopoverList(true); });
     $("bpSearch").addEventListener("keydown", e => {
       const n = cs.bindRenderedIds.length;
       if (e.key === "Escape") { e.preventDefault(); closeAllPopovers(true); return; }
-      if (e.key === "ArrowDown" && n) { e.preventDefault(); cs.bindKbdIdx = (cs.bindKbdIdx + 1) % n; renderBindPopoverList(); return; }
-      if (e.key === "ArrowUp" && n) { e.preventDefault(); cs.bindKbdIdx = (cs.bindKbdIdx - 1 + n) % n; renderBindPopoverList(); return; }
+      if (e.key === "ArrowDown" && n) { e.preventDefault(); cs.bindKbdIdx = (cs.bindKbdIdx + 1) % n; renderBindPopoverList(true); return; }
+      if (e.key === "ArrowUp" && n) { e.preventDefault(); cs.bindKbdIdx = (cs.bindKbdIdx - 1 + n) % n; renderBindPopoverList(true); return; }
       if (e.key === "Enter" && n) { e.preventDefault(); commitBindToItem(cs.bindRenderedIds[cs.bindKbdIdx]); }
     });
     $("bpToggleCustom").addEventListener("click", () => {
@@ -2529,8 +2641,6 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     $("toolSeg").addEventListener("click", e => { const b = e.target.closest("button[data-tool]"); if (!b) return; cs.pinTool = b.dataset.tool; renderControls(); });
     $("previewDevices").addEventListener("click", e => { const b = e.target.closest("button[data-dev]"); if (!b) return; cs.previewDevice = b.dataset.dev; renderControls(); });
     $("btnSync").addEventListener("click", () => { cs.syncView = !cs.syncView; renderControls(); });
-    $("btnBridge").addEventListener("click", () => { cs.showBridge = !cs.showBridge; renderControls(); drawBridges(); });
-    $("btnBridgeAll").addEventListener("click", () => { cs.bridgeAll = !cs.bridgeAll; if (cs.bridgeAll) cs.showBridge = true; renderControls(); drawBridges(); });
     $("btnAutoAlign").addEventListener("click", () => computeTwoPointAlignment(true));
     $("btnFitView").addEventListener("click", () => { if (cs.left.w) fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
 
