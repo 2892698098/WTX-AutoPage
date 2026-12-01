@@ -1917,11 +1917,15 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .rp-zval{min-width:42px;font-family:Consolas,"Cascadia Mono",monospace;font-size:10.5px}
 .rp-sync-btn{border:1px solid var(--bds);background:#fff;color:var(--text2);padding:4px 9px;border-radius:8px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap}
 .rp-sync-btn.active{background:var(--blue-s);border-color:var(--blue-b);color:var(--blue)}
-.rp-stage{position:relative;min-height:280px;height:clamp(320px,46vh,520px);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:10px;cursor:grab;user-select:none}
+.rp-sync-btn.wheel-on{background:#1d4ed8;border-color:#1d4ed8;color:#fff;box-shadow:0 2px 8px rgba(37,99,235,.32)}
+.rp-stage{position:relative;min-height:300px;height:clamp(360px,50vh,580px);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:10px;cursor:grab;user-select:none;transition:box-shadow .15s}
+.rp-stage.wheel-armed{box-shadow:inset 0 0 0 2px #3b82f6}
 .rp-stage.panning{cursor:grabbing}
-.rp-cam{position:relative;display:inline-flex;align-items:center;justify-content:center;transform-origin:center center;will-change:transform}
-.rp-rot-box{position:relative;display:inline-block;line-height:0;transform-origin:center center}
-.rp-rot-box img{display:block;max-width:100%;max-height:480px;width:auto;height:auto;pointer-events:none;-webkit-user-drag:none}
+.rp-cam{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.rp-rot-box{position:relative;display:block;flex:none;line-height:0;transform-origin:center center}
+.rp-rot-box img{display:block;width:100%;height:100%;max-width:none;max-height:none;pointer-events:none;-webkit-user-drag:none;image-rendering:-webkit-optimize-contrast}
+.rp-wheel-tip{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:22;background:rgba(15,23,42,.90);color:#f8fafc;font-size:11.5px;font-weight:600;padding:6px 13px;border-radius:99px;pointer-events:none;opacity:0;transition:opacity .18s;white-space:nowrap;box-shadow:0 8px 22px rgba(2,6,23,.36);border:1px solid rgba(148,163,184,.28)}
+.rp-wheel-tip.on{opacity:1}
 .rp-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .rp-pin-dot{position:absolute;transform-origin:center center;width:22px;height:22px;border-radius:50%;border:2px solid #fff;color:#fff;font-size:10.5px;font-weight:800;font-family:Consolas,"Cascadia Mono",monospace;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;z-index:4;box-shadow:0 2px 6px rgba(15,23,42,.38);transition:width .12s,height .12s,box-shadow .12s,opacity .12s}
 .rp-pin-dot:hover{z-index:7;opacity:1!important;box-shadow:0 0 0 5px rgba(37,99,235,.28),0 3px 10px rgba(15,23,42,.45)}
@@ -1971,8 +1975,8 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .dim-row.active.is-warn .dim-val{color:#fcd34d}.dim-row.active.is-ng .dim-val{color:#fca5a5}
 .dim-ok-quiet{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:99px;background:#f1f5f9;color:#64748b}
 .dim-row.active .dim-ok-quiet{background:rgba(16,185,129,.22);color:#6ee7b7}
-.dim-bot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;font-size:11px;color:var(--muted)}
-.dim-row.active .dim-bot{color:#94a3b8}
+.dim-bot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;font-size:11.5px;color:#475569}
+.dim-row.active .dim-bot{color:#cbd5e1}
 .spc-panel{background:var(--sub);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;min-width:0}
 .spc-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--bd);border-left:4px solid var(--blue-b);border-radius:10px;padding:9px 12px;margin-bottom:10px}
 .spc-head.is-ng{border-left-color:var(--ng);background:#fffafb}.spc-head.is-warn{border-left-color:var(--warn);background:#fffdf5}
@@ -2004,9 +2008,9 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .hero-pill.bad{background:rgba(239,68,68,.28);color:#fecaca}
 /* 次级参考指标条（低饱和中性色，绝不喧宾夺主） */
 .spc-sub-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
-.sub-m{background:rgba(255,255,255,.7);border:1px solid var(--bd);border-radius:8px;padding:6px 9px;min-width:0;display:flex;justify-content:space-between;align-items:baseline;gap:6px}
-.sub-m span{font-size:10.5px;color:var(--muted);white-space:nowrap}
-.sub-m strong{font-size:12px;font-weight:700;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub-m{background:#fff;border:1px solid var(--bd);border-radius:8px;padding:6px 10px;min-width:0;display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.sub-m span{font-size:11px;color:#475569;font-weight:600;white-space:nowrap}
+.sub-m strong{font-size:12.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .spc-note{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:12px}
 details.raw-block{margin-top:10px;border:1px solid var(--bd);border-radius:10px;background:#fff;padding:8px 11px}
 details.raw-block summary{cursor:pointer;font-weight:700;font-size:12px;color:var(--blue)}
@@ -2021,9 +2025,16 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
 .spec-c{background:var(--sub);border:1px solid var(--bd);border-radius:9px;padding:9px 11px}
 .spec-c span{display:block;font-size:11px;color:var(--muted)}.spec-c strong{display:block;font-size:13px;margin-top:2px}
 .caveat-list{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--text2);line-height:1.7}
-.lb{position:fixed;inset:0;background:rgba(2,6,23,.88);z-index:100;display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px}
-.lb.on{display:flex}.lb img{max-width:94vw;max-height:82vh;object-fit:contain;border-radius:8px}
-.lb-bar{color:#fff;margin-top:10px;display:flex;align-items:center;gap:12px;font-size:13px}
+.lb{position:fixed;inset:0;background:rgba(2,6,23,.94);z-index:100;display:none;flex-direction:column}
+.lb.on{display:flex}
+.lb-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;background:rgba(15,23,42,.92);border-bottom:1px solid rgba(148,163,184,.2);color:#f8fafc;font-size:13px;flex-wrap:wrap}
+.lb-top-r{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.lb-tip{font-size:11.5px;color:#94a3b8;margin-right:4px}
+.lb-stage{flex:1;min-height:0;width:100%;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;cursor:grab;user-select:none;touch-action:none}
+.lb-stage.panning{cursor:grabbing}
+.lb-cam{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.lb-box{position:relative;display:block;flex:none;line-height:0;transform-origin:center center}
+.lb-box img{display:block;width:100%;height:100%;max-width:none;max-height:none;pointer-events:none;-webkit-user-drag:none;image-rendering:-webkit-optimize-contrast}
 @media(max-width:1080px){
   .fused-grid{grid-template-columns:1fr}
   .spc-panel{order:-1}
@@ -2035,7 +2046,7 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
   .nav-links{display:none}.mobile-nav{display:grid}
   .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .dual-wrap{grid-template-columns:1fr}
-  .rp-stage{min-height:220px;max-height:360px}.rp-rot-box img{max-height:330px}
+  .rp-stage{min-height:240px;height:clamp(260px,42vh,380px)}
   .spc-heroes{grid-template-columns:1fr}.spc-sub-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
   .spec-grid{grid-template-columns:1fr}
 }
@@ -2047,7 +2058,7 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
   .topbar{padding:7px 10px}.topbar h1{font-size:14px}.hero-val{font-size:21px}
 }
 @media print{
-  .topbar,.mobile-nav,.seg,.pbtn,.rp-zoom-btn,.mobile-chips,.rp-pin-card,.spc-hint{display:none!important}
+  .topbar,.mobile-nav,.seg,.pbtn,.rp-zoom-btn,.rp-zbtn,.rp-sync-btn,.rp-wheel-tip,.mobile-chips,.rp-pin-card,.spc-hint{display:none!important}
   body{background:#fff}.card{box-shadow:none;break-inside:avoid;border:1px solid #cbd5e1}
   .dim-list{max-height:none;overflow:visible}
 }
@@ -2087,12 +2098,13 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
     <div class="card-head">
       <div>
         <h2>${hasBoth ? `1. 图纸实测对照 & ${esc(spcTitle)} 联动看板` : `1. 测量实景 & ${esc(spcTitle)} 联动看板`}</h2>
-        <div class="card-sub">滚轮缩放、左键拖动平移${hasBoth ? "（默认左右同步）" : ""}，点击图上 ① ② ③ 标号查看实测气泡并与下方 SPC 联动</div>
+        <div class="card-sub">普通滚轮正常翻页，按住 Ctrl + 滚轮缩放（或点右侧「滚轮缩放」直接缩放）${hasBoth ? " · 默认左右同步" : ""} · 点击 ① ② ③ 标号联动 SPC</div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
         <div class="seg" id="rp-face-seg"></div>
         ${hasBoth ? `<div class="seg" id="rp-view-seg"><button type="button" class="active" data-v="dual">双屏对照</button><button type="button" data-v="left">仅图纸</button><button type="button" data-v="right">仅实测</button></div>
         <button type="button" class="rp-sync-btn active" id="rp-sync-btn" title="开关左右图同步缩放与拖动">🔗 同步缩放</button>` : ""}
+        <button type="button" class="rp-sync-btn" id="rp-wheel-btn" title="关闭时普通滚轮正常翻页、按住 Ctrl+滚轮缩放；开启后在图上直接滚轮缩放（Esc 退出）">🖱 滚轮缩放</button>
         <button type="button" class="rp-sync-btn" id="rp-reset-btn" title="恢复 100% 原始视野">↺ 复位</button>
       </div>
     </div>
@@ -2121,6 +2133,7 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
         </div>
         <div class="rp-stage" id="rp-stage-right"></div>
       </div>
+      <div class="rp-wheel-tip" id="rp-wheel-tip">按住 Ctrl + 滚轮缩放图片，或点击右上「🖱 滚轮缩放」直接缩放</div>
       <div class="rp-pin-card" id="rp-pin-card" role="dialog" aria-label="设备实测值气泡"></div>
     </div>` : ""}
     <div class="mobile-chips" id="rp-qchips"></div>
@@ -2156,13 +2169,28 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
     </ul>
   </section>
 </main>
-<div class="lb" id="lb"><img id="lb-img" alt="全屏预览"/><div class="lb-bar"><span id="lb-cap"></span><button type="button" class="pbtn" id="lb-close">关闭</button></div></div>
+<div class="lb" id="lb" role="dialog" aria-label="高清全屏看图">
+  <div class="lb-top">
+    <strong id="lb-cap" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></strong>
+    <div class="lb-top-r">
+      <span class="lb-tip">滚轮直接缩放 · 左键拖拽平移 · 双击切换 250% · Esc 关闭</span>
+      <button type="button" class="rp-zbtn" id="lb-zout" title="缩小">−</button>
+      <button type="button" class="rp-zbtn rp-zval" id="lb-zval" title="点击复位 100%">100%</button>
+      <button type="button" class="rp-zbtn" id="lb-zin" title="放大">+</button>
+      <button type="button" class="pbtn" id="lb-close">关闭</button>
+    </div>
+  </div>
+  <div class="lb-stage" id="lb-stage">
+    <div class="lb-cam" id="lb-cam"><div class="lb-box" id="lb-box"><img id="lb-img" alt="高清全屏预览" draggable="false"/></div></div>
+  </div>
+</div>
 
 <script>
 const D = ${safeJson(payload)};
 const ST = { OK:{l:"OK",c:"#059669",cls:"badge-ok"}, NG:{l:"NG",c:"#dc2626",cls:"badge-ng"}, RISK:{l:"风险/偶超",c:"#b45309",cls:"badge-warn"}, UNMEAS:{l:"2D不可测",c:"#475569",cls:"badge-blue"}, PENDING:{l:"待实测",c:"#2563eb",cls:"badge-blue"} };
-let activeIdx = 0, activeViewId = (D.items[0]?.viewId) || (D.views[0]?.id) || "", activeShotId = (D.items[0]?.shotId) || "", filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), pinCardOpen = false, pinCardSide = "right", syncZoom = true, suppressStageClick = false;
-const cam = { left: { tx: 0, ty: 0, scale: 1 }, right: { tx: 0, ty: 0, scale: 1 } };
+let activeIdx = 0, activeViewId = (D.items[0]?.viewId) || (D.views[0]?.id) || "", activeShotId = (D.items[0]?.shotId) || "", filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), pinCardOpen = false, pinCardSide = "right", syncZoom = true, wheelZoomLock = false, suppressStageClick = false, wheelTipTimer = null, lastWheelTipAt = 0;
+const cam = { left: { tx: 0, ty: 0, scale: 1, baseW: 0, baseH: 0, rot: 0, flip: false }, right: { tx: 0, ty: 0, scale: 1, baseW: 0, baseH: 0, rot: 0, flip: false } };
+const lbCam = { tx: 0, ty: 0, scale: 1, baseW: 0, baseH: 0, rot: 0, flip: false };
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -2175,32 +2203,76 @@ const isDualVisible = () => {
   return !!(w && !w.classList.contains("single") && !w.classList.contains("view-left") && !w.classList.contains("view-right") && D.blueprint.src && curShot(curView()));
 };
 
+function calcFitSize(nw, nh, availW, availH, rot) {
+  const w = Math.max(1, nw || 1000), h = Math.max(1, nh || 700);
+  const rad = (Math.abs(rot || 0) * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+  const bboxW = w * cos + h * sin, bboxH = w * sin + h * cos;
+  const fit = Math.min(Math.max(120, availW) / Math.max(1, bboxW), Math.max(120, availH) / Math.max(1, bboxH));
+  return { baseW: w * fit, baseH: h * fit };
+}
+
+function measureStageBase(side) {
+  const stage = $("#rp-stage-" + side), img = $("#rp-img-" + side);
+  if (!stage || !img || !stage.clientWidth || !stage.clientHeight) return;
+  const nw = img.naturalWidth, nh = img.naturalHeight;
+  if (!nw || !nh) return;
+  const c = cam[side];
+  const fitted = calcFitSize(nw, nh, stage.clientWidth - 20, stage.clientHeight - 20, c.rot);
+  c.baseW = fitted.baseW;
+  c.baseH = fitted.baseH;
+  applyCamTransforms();
+}
+
 function applyCamTransforms() {
   ["left", "right"].forEach(side => {
     const c = cam[side];
     const camEl = $("#rp-cam-" + side);
-    if (camEl) camEl.style.transform = \`translate(\${c.tx.toFixed(1)}px,\${c.ty.toFixed(1)}px) scale(\${c.scale.toFixed(4)})\`;
+    const rotEl = $("#rp-rot-" + side);
+    if (rotEl && c.baseW > 0 && c.baseH > 0) {
+      rotEl.style.width = (c.baseW * c.scale).toFixed(2) + "px";
+      rotEl.style.height = (c.baseH * c.scale).toFixed(2) + "px";
+    }
+    if (camEl) camEl.style.transform = \`translate3d(\${c.tx.toFixed(1)}px,\${c.ty.toFixed(1)}px,0)\`;
     const zv = $("#rp-zval-" + side);
     if (zv) zv.textContent = Math.round(c.scale * 100) + "%";
-    const inv = (1 / Math.max(0.25, c.scale)).toFixed(4);
     const stageEl = $("#rp-stage-" + side);
     if (stageEl) {
       stageEl.style.touchAction = c.scale > 1.02 ? "none" : "pan-y pinch-zoom";
-      stageEl.querySelectorAll(".rp-pin-dot").forEach(dot => {
-        const base = dot.dataset.basetf || "translate(-50%,-50%)";
-        dot.style.transform = \`\${base} scale(\${inv})\`;
-      });
+      stageEl.classList.toggle("wheel-armed", wheelZoomLock);
     }
   });
   if (pinCardOpen) renderPinCard();
 }
 
+function showWheelTip() {
+  const tip = $("#rp-wheel-tip");
+  if (!tip) return;
+  const now = Date.now();
+  if (now - lastWheelTipAt < 5500) return;
+  lastWheelTipAt = now;
+  tip.classList.add("on");
+  clearTimeout(wheelTipTimer);
+  wheelTipTimer = setTimeout(() => tip.classList.remove("on"), 2200);
+}
+
+function setWheelZoomLock(on) {
+  wheelZoomLock = !!on;
+  const btn = $("#rp-wheel-btn");
+  if (btn) {
+    btn.classList.toggle("wheel-on", wheelZoomLock);
+    btn.textContent = wheelZoomLock ? "🖱 滚轮缩放中 (Esc退出)" : "🖱 滚轮缩放";
+  }
+  if (wheelZoomLock) $("#rp-wheel-tip")?.classList.remove("on");
+  applyCamTransforms();
+}
+
 function resetCam(side = "both") {
   if (side === "both" || syncZoom) {
-    cam.left = { tx: 0, ty: 0, scale: 1 };
-    cam.right = { tx: 0, ty: 0, scale: 1 };
+    cam.left.tx = 0; cam.left.ty = 0; cam.left.scale = 1;
+    cam.right.tx = 0; cam.right.ty = 0; cam.right.scale = 1;
   } else {
-    cam[side] = { tx: 0, ty: 0, scale: 1 };
+    cam[side].tx = 0; cam[side].ty = 0; cam[side].scale = 1;
   }
   applyCamTransforms();
 }
@@ -2293,7 +2365,8 @@ function renderStages() {
 function renderOneStage(side, src, name, rot, flip, hostSel) {
   const host = $(hostSel); if (!host || !src) return;
   const v = curView(), sh = curShot(v);
-  const inv = (1 / Math.max(0.25, cam[side].scale)).toFixed(4);
+  cam[side].rot = rot || 0;
+  cam[side].flip = !!flip;
   let lineSvgs = "", dotsHtml = "";
   D.items.forEach((it, idx) => {
     const p = side === "left" ? it.leftPin : it.rightPin;
@@ -2306,14 +2379,21 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
     const u = p.type === "line" ? (p.u1 + p.u2) / 2 : p.u;
     const vv = p.type === "line" ? (p.v1 + p.v2) / 2 : p.v;
     if (p.type === "line") {
-      lineSvgs += \`<line x1="\${p.u1*1000}" y1="\${p.v1*1000}" x2="\${p.u2*1000}" y2="\${p.v2*1000}" stroke="\${color}" stroke-width="\${isAct?5:3}" stroke-linecap="round" opacity="\${baseOp}"/>\`;
+      lineSvgs += \`<line x1="\${p.u1*1000}" y1="\${p.v1*1000}" x2="\${p.u2*1000}" y2="\${p.v2*1000}" stroke="\${color}" stroke-width="\${isAct?3.5:2.2}" vector-effect="non-scaling-stroke" stroke-linecap="round" opacity="\${baseOp}"/>\`;
     }
     const baseTf = \`translate(-50%,-50%) scaleX(\${flip?-1:1}) rotate(\${-rot}deg)\`;
-    dotsHtml += \`<button type="button" class="rp-pin-dot\${isAct?" is-act":""}" data-side="\${side}" data-idx="\${idx}" data-basetf="\${baseTf}" title="#\${it.index} \${esc(dispName(it))} · 实测 \${fmt(it.actual)} \${it.unit||"mm"}" style="left:\${(u*100).toFixed(3)}%;top:\${(vv*100).toFixed(3)}%;background:\${color};opacity:\${baseOp};transform:\${baseTf} scale(\${inv});">\${it.index}</button>\`;
+    dotsHtml += \`<button type="button" class="rp-pin-dot\${isAct?" is-act":""}" data-side="\${side}" data-idx="\${idx}" title="#\${it.index} \${esc(dispName(it))} · 实测 \${fmt(it.actual)} \${it.unit||"mm"}" style="left:\${(u*100).toFixed(3)}%;top:\${(vv*100).toFixed(3)}%;background:\${color};opacity:\${baseOp};transform:\${baseTf};">\${it.index}</button>\`;
   });
   const tf = (rot || flip) ? \`transform:rotate(\${rot}deg) scaleX(\${flip?-1:1});\` : "";
   const c = cam[side];
-  host.innerHTML = \`<div class="rp-cam" id="rp-cam-\${side}" style="transform:translate(\${c.tx.toFixed(1)}px,\${c.ty.toFixed(1)}px) scale(\${c.scale.toFixed(4)})"><div class="rp-rot-box" style="\${tf}"><img src="\${src}" alt="\${esc(name)}" draggable="false" onload="applyCamTransforms()"/><svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${lineSvgs}</svg>\${dotsHtml}</div></div>\`;
+  if (c._src !== src) { c._src = src; c.baseW = 0; c.baseH = 0; }
+  const szStyle = (c.baseW > 0 && c.baseH > 0) ? \`width:\${(c.baseW*c.scale).toFixed(2)}px;height:\${(c.baseH*c.scale).toFixed(2)}px;\` : "";
+  host.innerHTML = \`<div class="rp-cam" id="rp-cam-\${side}" style="transform:translate3d(\${c.tx.toFixed(1)}px,\${c.ty.toFixed(1)}px,0)"><div class="rp-rot-box" id="rp-rot-\${side}" style="\${szStyle}\${tf}"><img id="rp-img-\${side}" src="\${src}" alt="\${esc(name)}" draggable="false"/><svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${lineSvgs}</svg>\${dotsHtml}</div></div>\`;
+  const imgEl = $("#rp-img-" + side);
+  if (imgEl) {
+    imgEl.addEventListener("load", () => measureStageBase(side));
+    if (imgEl.complete && imgEl.naturalWidth) measureStageBase(side);
+  }
   host.querySelectorAll(".rp-pin-dot").forEach(el => el.addEventListener("click", e => {
     e.stopPropagation();
     pinCardSide = el.dataset.side || side;
@@ -2329,9 +2409,15 @@ function bindStageInteractions(side) {
   let pan = null, pinch = null;
 
   stage.addEventListener("wheel", e => {
+    const allowZoom = wheelZoomLock || e.ctrlKey || e.metaKey;
+    if (!allowZoom) {
+      showWheelTip();
+      return; // 普通滚轮正常翻页，绝不抢占下滑
+    }
     e.preventDefault();
     const r = stage.getBoundingClientRect();
-    zoomStage(side, e.deltaY < 0 ? 1.16 : 1 / 1.16, e.clientX - r.left, e.clientY - r.top);
+    const step = Math.abs(e.deltaY) < 40 ? 1.08 : 1.16;
+    zoomStage(side, e.deltaY < 0 ? step : 1 / step, e.clientX - r.left, e.clientY - r.top);
   }, { passive: false });
 
   stage.addEventListener("dblclick", e => {
@@ -2508,36 +2594,36 @@ function renderSpc() {
   }
 
   trialIdx = Math.max(0, Math.min(trials.length - 1, trialIdx));
-  const isP = window.innerWidth <= 560, W = isP ? 360 : 820, H = isP ? 168 : 206;
-  const padL = isP ? 54 : 68, padR = 16, padT = 26, padB = 24, plotW = W - padL - padR, plotH = H - padT - padB;
+  const isP = window.innerWidth <= 560, W = isP ? 360 : 820, H = isP ? 174 : 212;
+  const padL = isP ? 60 : 78, plotL = padL + 8, padR = 16, padT = 26, padB = 24, plotW = W - plotL - padR, plotH = H - padT - padB;
   const usl = it.nom + it.up, lsl = it.nom + it.low, dMin = Math.min(...trials), dMax = Math.max(...trials);
   let yMin, yMax;
   if (spcScale === "tol") { const lo = Math.min(lsl, dMin), hi = Math.max(usl, dMax), pad = Math.max((hi - lo) * 0.14, 0.002); yMin = lo - pad; yMax = hi + pad; }
   else { const sp = Math.max(dMax - dMin, 0.002); yMin = dMin - sp * 0.35; yMax = dMax + sp * 0.35; }
-  const mapX = i => padL + (trials.length === 1 ? plotW / 2 : (i / (trials.length - 1)) * plotW);
+  const mapX = i => plotL + (trials.length === 1 ? plotW / 2 : (i / (trials.length - 1)) * plotW);
   const mapY = v => padT + (1 - (v - yMin) / Math.max(1e-9, yMax - yMin)) * plotH;
   const yU = mapY(usl), yL = mapY(lsl), yN = mapY(it.nom), yM = mapY(it.mean);
   const pts = trials.map((v, i) => \`\${mapX(i).toFixed(1)},\${mapY(v).toFixed(1)}\`).join(" ");
   const curX = mapX(trialIdx), curY = mapY(trials[trialIdx]);
-  const tipX = Math.max(padL + 46, Math.min(W - padR - 46, curX));
+  const tipX = Math.max(plotL + 46, Math.min(W - padR - 46, curX));
   const tolBand = spcScale === "tol"
-    ? \`<rect x="\${padL}" y="\${Math.min(yU,yL)}" width="\${plotW}" height="\${Math.abs(yL-yU)}" fill="#ecfdf5"/>
-       <line x1="\${padL}" y1="\${yU}" x2="\${W-padR}" y2="\${yU}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5 3"/>
-       <line x1="\${padL}" y1="\${yL}" x2="\${W-padR}" y2="\${yL}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5 3"/>
-       <text x="\${padL-5}" y="\${yU+4}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#dc2626">U \${usl.toFixed(4)}</text>
-       <text x="\${padL-5}" y="\${yL+4}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#dc2626">L \${lsl.toFixed(4)}</text>
+    ? \`<rect x="\${padL}" y="\${Math.min(yU,yL)}" width="\${W-padL-padR}" height="\${Math.abs(yL-yU)}" fill="#ecfdf5"/>
+       <line x1="\${padL}" y1="\${yU}" x2="\${W-padR}" y2="\${yU}" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="5 3"/>
+       <line x1="\${padL}" y1="\${yL}" x2="\${W-padR}" y2="\${yL}" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="5 3"/>
+       <text x="\${padL-6}" y="\${yU+4}" text-anchor="end" font-size="\${isP?9.5:11.5}" font-weight="700" fill="#dc2626">U \${usl.toFixed(4)}</text>
+       <text x="\${padL-6}" y="\${yL+4}" text-anchor="end" font-size="\${isP?9.5:11.5}" font-weight="700" fill="#dc2626">L \${lsl.toFixed(4)}</text>
        <line x1="\${padL}" y1="\${yN}" x2="\${W-padR}" y2="\${yN}" stroke="#94a3b8" stroke-dasharray="4 4"/>
-       <text x="\${padL-5}" y="\${yN+4}" text-anchor="end" font-size="\${isP?9:10.5}" fill="#64748b">\${it.nom.toFixed(4)}</text>\`
-    : \`<line x1="\${padL}" y1="\${yM}" x2="\${W-padR}" y2="\${yM}" stroke="#2563eb" stroke-dasharray="4 4" opacity=".6"/>
-       <text x="\${padL-5}" y="\${mapY(dMax)+4}" text-anchor="end" font-size="\${isP?9.5:11}" fill="#475569">\${dMax.toFixed(4)}</text>
-       <text x="\${padL-5}" y="\${yM+4}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#2563eb">\${it.mean.toFixed(4)}</text>
-       <text x="\${padL-5}" y="\${mapY(dMin)+4}" text-anchor="end" font-size="\${isP?9.5:11}" fill="#475569">\${dMin.toFixed(4)}</text>\`;
+       <text x="\${padL-6}" y="\${yN+4}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="600" fill="#475569">\${it.nom.toFixed(4)}</text>\`
+    : \`<line x1="\${padL}" y1="\${yM}" x2="\${W-padR}" y2="\${yM}" stroke="#2563eb" stroke-dasharray="4 4" opacity=".65"/>
+       <text x="\${padL-6}" y="\${mapY(dMax)+4}" text-anchor="end" font-size="\${isP?9.5:11.5}" font-weight="600" fill="#475569">\${dMax.toFixed(4)}</text>
+       <text x="\${padL-6}" y="\${yM+4}" text-anchor="end" font-size="\${isP?9.5:11.5}" font-weight="700" fill="#2563eb">\${it.mean.toFixed(4)}</text>
+       <text x="\${padL-6}" y="\${mapY(dMin)+4}" text-anchor="end" font-size="\${isP?9.5:11.5}" font-weight="600" fill="#475569">\${dMin.toFixed(4)}</text>\`;
   const xTicks = [0, Math.floor((trials.length - 1) / 4), Math.floor((trials.length - 1) / 2), Math.floor((trials.length - 1) * 3 / 4), trials.length - 1]
-    .filter((v, i, a) => a.indexOf(v) === i).map(i => \`<text x="\${mapX(i)}" y="\${H-5}" text-anchor="middle" font-size="\${isP?9.5:11}" fill="#64748b">#\${i+1}</text>\`).join("");
+    .filter((v, i, a) => a.indexOf(v) === i).map(i => \`<text x="\${mapX(i)}" y="\${H-5}" text-anchor="middle" font-size="\${isP?9.5:11.5}" font-weight="600" fill="#475569">#\${i+1}</text>\`).join("");
   const dots = trials.map((v, i) => {
     const act = i === trialIdx, oot = v > usl + 1e-9 || v < lsl - 1e-9;
-    const halo = oot ? \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="8" fill="rgba(220,38,38,.18)"/>\` : "";
-    return halo + \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="\${act?5.8:(oot?4.4:3)}" fill="\${act?(oot?"#dc2626":"#0f172a"):(oot?"#dc2626":"#2563eb")}" stroke="#fff" stroke-width="1.6" style="cursor:pointer" data-t="\${i}"/>\`;
+    const halo = oot ? \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="8.5" fill="rgba(220,38,38,.20)"/>\` : "";
+    return halo + \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="\${act?6.2:(oot?4.8:3.4)}" fill="\${act?(oot?"#dc2626":"#0f172a"):(oot?"#dc2626":"#2563eb")}" stroke="#fff" stroke-width="1.6" style="cursor:pointer" data-t="\${i}"/>\`;
   }).join("");
   const curOot = trials[trialIdx] > usl + 1e-9 || trials[trialIdx] < lsl - 1e-9;
   const pct = it.tolUsagePct ?? 0;
@@ -2563,7 +2649,7 @@ function renderSpc() {
       <svg class="spc-svg" id="spc-svg" viewBox="0 0 \${W} \${H}">
         \${tolBand}
         <line x1="\${curX.toFixed(1)}" y1="\${padT}" x2="\${curX.toFixed(1)}" y2="\${H-padB}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3 3"/>
-        <polyline fill="none" stroke="#2563eb" stroke-width="2" points="\${pts}"/>
+        <polyline fill="none" stroke="#2563eb" stroke-width="2.2" points="\${pts}"/>
         \${dots}
         <g transform="translate(\${tipX},16)"><rect x="-48" y="-13" width="96" height="20" rx="6" fill="\${curOot?"#dc2626":"#0f172a"}"/><text y="1" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="700" font-family="Consolas,monospace">#\${trialIdx+1}: \${trials[trialIdx].toFixed(4)}</text></g>
         \${xTicks}
@@ -2594,7 +2680,7 @@ function renderSpc() {
     const r = svgEl.getBoundingClientRect();
     if (!r.width) return;
     const svgX = ((cx - r.left) / r.width) * W;
-    const ratio = Math.max(0, Math.min(1, (svgX - padL) / Math.max(1, plotW)));
+    const ratio = Math.max(0, Math.min(1, (svgX - plotL) / Math.max(1, plotW)));
     const next = Math.round(ratio * (trials.length - 1));
     if (next !== trialIdx) { trialIdx = next; renderSpc(); highlightRawRow(); }
   };
@@ -2647,12 +2733,13 @@ $("#rp-view-seg")?.addEventListener("click", e => {
   const w = $("#rp-dual"); w.classList.remove("view-left", "view-right");
   if (b.dataset.v === "left") w.classList.add("view-left");
   if (b.dataset.v === "right") w.classList.add("view-right");
-  requestAnimationFrame(applyCamTransforms);
+  requestAnimationFrame(() => { measureStageBase("left"); measureStageBase("right"); });
 });
 $("#rp-sync-btn")?.addEventListener("click", e => {
   syncZoom = !syncZoom;
   e.currentTarget.classList.toggle("active", syncZoom);
 });
+$("#rp-wheel-btn")?.addEventListener("click", () => setWheelZoomLock(!wheelZoomLock));
 $("#rp-reset-btn")?.addEventListener("click", () => resetCam("both"));
 document.querySelectorAll(".rp-zbtn[data-zact]").forEach(b => b.addEventListener("click", () => {
   const act = b.dataset.zact, side = b.dataset.side || "left";
@@ -2671,15 +2758,93 @@ bindStageInteractions("left");
 bindStageInteractions("right");
 $("#rp-filter")?.addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (!b) return; filterMode = b.dataset.f; $("#rp-filter").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderListAndChips(); });
 $("#model-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-model]"); if (!b) return; $("#model-seg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderModel(b.dataset.model); });
+
+/* 高清全屏看图器（无翻页冲突，滚轮直接缩放至 1000% + 左键拖拽） */
+function lbApply() {
+  const box = $("#lb-box"), camEl = $("#lb-cam"), zv = $("#lb-zval");
+  if (box && lbCam.baseW > 0 && lbCam.baseH > 0) {
+    box.style.width = (lbCam.baseW * lbCam.scale).toFixed(2) + "px";
+    box.style.height = (lbCam.baseH * lbCam.scale).toFixed(2) + "px";
+    box.style.transform = (lbCam.rot || lbCam.flip) ? \`rotate(\${lbCam.rot}deg) scaleX(\${lbCam.flip?-1:1})\` : "";
+  }
+  if (camEl) camEl.style.transform = \`translate3d(\${lbCam.tx.toFixed(1)}px,\${lbCam.ty.toFixed(1)}px,0)\`;
+  if (zv) zv.textContent = Math.round(lbCam.scale * 100) + "%";
+}
+function lbMeasureBase() {
+  const st = $("#lb-stage"), img = $("#lb-img");
+  if (!st || !img || !st.clientWidth || !st.clientHeight || !img.naturalWidth) return;
+  const f = calcFitSize(img.naturalWidth, img.naturalHeight, st.clientWidth - 28, st.clientHeight - 28, lbCam.rot);
+  lbCam.baseW = f.baseW; lbCam.baseH = f.baseH;
+  lbApply();
+}
+function lbZoomAt(factor, vx, vy) {
+  const st = $("#lb-stage"); if (!st) return;
+  const oldS = lbCam.scale, newS = clamp(oldS * factor, 0.5, 10), ratio = newS / oldS;
+  if (Math.abs(ratio - 1) < 1e-4) return;
+  const cx = (vx != null ? vx : st.clientWidth / 2) - st.clientWidth / 2;
+  const cy = (vy != null ? vy : st.clientHeight / 2) - st.clientHeight / 2;
+  lbCam.tx = cx - (cx - lbCam.tx) * ratio;
+  lbCam.ty = cy - (cy - lbCam.ty) * ratio;
+  lbCam.scale = newS;
+  lbApply();
+}
+function lbReset() { lbCam.tx = 0; lbCam.ty = 0; lbCam.scale = 1; lbApply(); }
+$("#lb-img")?.addEventListener("load", lbMeasureBase);
+$("#lb-zin")?.addEventListener("click", () => lbZoomAt(1.3));
+$("#lb-zout")?.addEventListener("click", () => lbZoomAt(1 / 1.3));
+$("#lb-zval")?.addEventListener("click", lbReset);
+(() => {
+  const st = $("#lb-stage"); if (!st) return;
+  let pan = null;
+  st.addEventListener("wheel", e => {
+    e.preventDefault();
+    const r = st.getBoundingClientRect();
+    const step = Math.abs(e.deltaY) < 40 ? 1.08 : 1.18;
+    lbZoomAt(e.deltaY < 0 ? step : 1 / step, e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  st.addEventListener("dblclick", e => {
+    const r = st.getBoundingClientRect();
+    if (lbCam.scale > 1.15) lbReset();
+    else lbZoomAt(2.5 / lbCam.scale, e.clientX - r.left, e.clientY - r.top);
+  });
+  st.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
+    pan = { id: e.pointerId, lx: e.clientX, ly: e.clientY };
+    st.classList.add("panning");
+    try { st.setPointerCapture(e.pointerId); } catch {}
+  });
+  st.addEventListener("pointermove", e => {
+    if (!pan || pan.id !== e.pointerId) return;
+    lbCam.tx += e.clientX - pan.lx; lbCam.ty += e.clientY - pan.ly;
+    pan.lx = e.clientX; pan.ly = e.clientY;
+    lbApply();
+  });
+  const endLb = e => {
+    if (pan && pan.id === e.pointerId) { pan = null; st.classList.remove("panning"); }
+    try { st.releasePointerCapture(e.pointerId); } catch {}
+  };
+  st.addEventListener("pointerup", endLb);
+  st.addEventListener("pointercancel", endLb);
+})();
 document.querySelectorAll(".rp-zoom-btn").forEach(b => b.addEventListener("click", () => {
-  const v = curView(), sh = curShot(v);
-  const src = b.dataset.lb === "left" ? D.blueprint.src : sh?.src;
+  const v = curView(), sh = curShot(v), isLeft = b.dataset.lb === "left";
+  const src = isLeft ? D.blueprint.src : sh?.src;
   if (!src) return;
-  $("#lb-img").src = src; $("#lb-cap").textContent = b.dataset.lb === "left" ? D.blueprint.name : \`\${v.name} · \${sh.name}\`;
+  lbCam.rot = isLeft ? 0 : (v?.rot || 0);
+  lbCam.flip = isLeft ? false : !!(v?.flipX);
+  lbCam.tx = 0; lbCam.ty = 0; lbCam.scale = 1; lbCam.baseW = 0; lbCam.baseH = 0;
+  const img = $("#lb-img");
+  img.src = src;
+  $("#lb-cap").textContent = isLeft ? ("📐 " + D.blueprint.name) : \`📷 \${v.name} · \${sh.name}\`;
   $("#lb").classList.add("on");
+  requestAnimationFrame(lbMeasureBase);
 }));
 $("#lb-close").addEventListener("click", () => $("#lb").classList.remove("on"));
-$("#lb").addEventListener("click", e => { if (e.target.id === "lb") $("#lb").classList.remove("on"); });
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if ($("#lb")?.classList.contains("on")) { $("#lb").classList.remove("on"); return; }
+  if (wheelZoomLock) setWheelZoomLock(false);
+});
 document.querySelectorAll('.nav-links a[href^="#"], .mobile-nav a[href^="#"]').forEach(a => {
   a.addEventListener("click", e => {
     e.preventDefault(); const href = a.getAttribute("href") || "";
@@ -2688,7 +2853,11 @@ document.querySelectorAll('.nav-links a[href^="#"], .mobile-nav a[href^="#"]').f
     document.querySelectorAll('.nav-links a, .mobile-nav a').forEach(x => x.classList.toggle("active", x.getAttribute("href") === href));
   });
 });
-window.addEventListener("resize", () => { renderSpc(); renderPinCard(); });
+window.addEventListener("resize", () => {
+  measureStageBase("left"); measureStageBase("right");
+  if ($("#lb")?.classList.contains("on")) lbMeasureBase();
+  renderSpc(); renderPinCard();
+});
 renderAllRp(); renderRawTable(); renderModel(D.model);
 </script>
 </body>

@@ -42,9 +42,11 @@ def load_drawing_bgr(path: str, pdf_zoom: float = 2.5) -> Tuple[np.ndarray, Dict
         page = doc[0]
         meta["pdf_pages"] = len(doc)
         meta["is_vector_pdf"] = len(page.get_text().strip()) > 20
-        pix = page.get_pixmap(matrix=pymupdf.Matrix(pdf_zoom, pdf_zoom))
+        max_pt = max(1.0, float(max(page.rect.width, page.rect.height)))
+        zoom = min(3.8, max(float(pdf_zoom), 3000.0 / max_pt))
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
         arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
-        img = cv2.cvtColor(arr, cv2.COLOR_RGBA2BGR if pix.n == 4 else cv2.COLOR_RGB2BGR)
+        img = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
         doc.close()
     else:
         raw = np.fromfile(path, dtype=np.uint8)
@@ -65,6 +67,34 @@ def _bgr_to_webp_uri(bgr: np.ndarray, max_w: int = 240, quality: int = 80) -> st
     buf = io.BytesIO()
     Image.fromarray(rgb).save(buf, format="WEBP", quality=quality)
     return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _bgr_to_crisp_webp_uri(
+    bgr: np.ndarray,
+    max_edge: int = 3200,
+    prefer_lossless: bool = False,
+    lossless_max_bytes: int = 980_000,
+) -> Tuple[str, int, int]:
+    """Encode full engineering drawing crisply: up to 3200px, lossless WebP for vector CAD when compact."""
+    h, w = bgr.shape[:2]
+    longest = max(h, w)
+    if longest > max_edge:
+        scale = max_edge / float(longest)
+        nw = max(1, int(round(w * scale)))
+        nh = max(1, int(round(h * scale)))
+        bgr = cv2.resize(bgr, (nw, nh), interpolation=cv2.INTER_AREA)
+        h, w = nh, nw
+    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+    pil_img = Image.fromarray(rgb)
+    if prefer_lossless:
+        buf_ll = io.BytesIO()
+        pil_img.save(buf_ll, format="WEBP", lossless=True, method=2)
+        raw_ll = buf_ll.getvalue()
+        if len(raw_ll) <= lossless_max_bytes:
+            return "data:image/webp;base64," + base64.b64encode(raw_ll).decode("ascii"), int(w), int(h)
+    buf = io.BytesIO()
+    pil_img.save(buf, format="WEBP", quality=92, method=4)
+    return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode("ascii"), int(w), int(h)
 
 
 def _clean_num_str(s: str) -> Optional[float]:
@@ -625,11 +655,11 @@ def parse_drawing(path: str) -> Dict[str, Any]:
         result = _parse_general_fallback(img)
 
     elapsed = round(time.perf_counter() - t0, 2)
-    # Embed a clean compressed full-drawing WebP so the Studio can drop it directly into the stage!
-    preview_w = min(1200, img.shape[1])
+    # Embed high-resolution crisp WebP (up to 3200px; lossless for vector CAD when compact)
+    preview_uri, preview_w, preview_h = _bgr_to_crisp_webp_uri(
+        img, max_edge=3200, prefer_lossless=bool(meta.get("is_vector_pdf"))
+    )
     scale_ratio = preview_w / float(img.shape[1])
-    preview_h = max(1, int(img.shape[0] * scale_ratio))
-    preview_uri = _bgr_to_webp_uri(img, max_w=preview_w, quality=84)
 
     # Rescale hotspot coords to preview image dimensions so viewBox matches 1:1
     for it in result["items"]:

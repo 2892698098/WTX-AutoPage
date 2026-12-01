@@ -36,9 +36,11 @@ def render_page_only(path: str, page_index: int = 0) -> dict:
         meta["pdf_pages"] = total_pages
         meta["pdf_page"] = idx
         meta["is_vector_pdf"] = len(page.get_text().strip()) > 20
-        pix = page.get_pixmap(matrix=pymupdf.Matrix(2.2, 2.2))
+        max_pt = max(1.0, float(max(page.rect.width, page.rect.height)))
+        zoom = min(4.2, max(2.4, 3200.0 / max_pt))
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
         arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
-        img = cv2.cvtColor(arr, cv2.COLOR_RGBA2BGR if pix.n == 4 else cv2.COLOR_RGB2BGR)
+        img = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
         doc.close()
     else:
         raw = np.fromfile(path, dtype=np.uint8)
@@ -49,9 +51,9 @@ def render_page_only(path: str, page_index: int = 0) -> dict:
     h, w = img.shape[:2]
     meta["width"] = int(w)
     meta["height"] = int(h)
-    preview_w = min(1400, w)
-    preview_h = max(1, int(h * preview_w / float(w)))
-    preview_uri = dp._bgr_to_webp_uri(img, max_w=preview_w, quality=86)
+    preview_uri, preview_w, preview_h = dp._bgr_to_crisp_webp_uri(
+        img, max_edge=3200, prefer_lossless=bool(meta.get("is_vector_pdf"))
+    )
     return {
         "ok": True,
         "mode": "render_only",
@@ -71,7 +73,10 @@ def parse_page(path: str, page_index: int = 0) -> dict:
         # Render requested page to a temp PNG then run parse_drawing
         doc = pymupdf.open(path)
         idx = max(0, min(len(doc) - 1, int(page_index)))
-        pix = doc[idx].get_pixmap(matrix=pymupdf.Matrix(2.5, 2.5))
+        pg = doc[idx]
+        max_pt = max(1.0, float(max(pg.rect.width, pg.rect.height)))
+        zoom = min(3.8, max(2.5, 3000.0 / max_pt))
+        pix = pg.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
         tmp_png = path + f".page{idx}.png"
         pix.save(tmp_png)
         doc.close()
