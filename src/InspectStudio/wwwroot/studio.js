@@ -1,13 +1,16 @@
 /* ==========================================================================
-   InspectStudio v1.0 — 独立检测对照与横竖屏交互式 H5 报告工作台引擎
-   - 与桌面置顶「素材收集进度悬浮窗」双向实时同步（①软件截图 / ②客户图纸[可为空] / ③数据表格）
-   - 无客户图纸时自动进入「单屏实景标点模式」，有图纸时自动展开「左右双屏对照台」
-   - 内置纯本地离线 RapidOCR + PyMuPDF 识图、OpenXml .xlsx / GBK CSV 宽表解析、角度 ° 识别与单轮超差预警
-   - 导出 100% 离线单文件横竖屏交互式 H5 报告（默认公差全景 USL/LSL 绿带 SPC + 红点超差高亮）
+   InspectStudio v1.1 — 全屏画布优先 · 多测量面(正面/侧面) · 原地弹框绑定尺寸
+   核心交互：
+   1. 零左侧常驻表单，100% 全屏画布（无图纸 = 全屏单图标注；有图纸 = 全屏左右双屏对比）
+   2. 多测量面/工位管理（正面 / 侧面 / 反面 / +新增面）：每面独立截图素材库、独立数据表、独立旋转与两点对齐，共享客户图纸
+   3. 每标一个点（单图直接点；双屏选一：先左图再右图）→ 原地防遮挡弹出「绑定表格尺寸」浮窗（未绑置顶、回车秒绑、支持本面/全部面过滤、自定义项与边界状态）
+   4. 点击已标圆点弹出紧凑编辑泡（改状态、补备注、换绑尺寸、删点）；支持拖拽微调
+   5. 导出合并全部测量面的单文件离线横竖屏交互式 H5（点任意特征自动切换对应测量面截图 + 默认公差全景 SPC + 超差红点 + 角度 °）
    ========================================================================== */
 (function () {
   "use strict";
 
+  const FACE_PRESETS = ["正面", "侧面", "反面", "顶面", "底面"];
   const MODELS_DB = {
     "WTX-SC系列": {
       short: "WTX-SC 闪测仪",
@@ -61,57 +64,67 @@
   const bridge = window.chrome && window.chrome.webview;
   let reqSeq = 0;
   const pendingReq = {};
-  let toastTimer = null;
-  let previewTimer = null;
-  let saveTimer = null;
-  let dragState = null;
+  let toastTimer = null, previewTimer = null, saveTimer = null, dragState = null;
+
+  function createView(name, id) {
+    return {
+      id: id || ("v" + (++cs.seq) + "_" + Math.random().toString(36).slice(2, 5)),
+      name: name || "正面",
+      shots: [],            // [{ id, src, name, w, h }]
+      activeShotId: "",
+      right: { src: "", name: "", w: 0, h: 0, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false },
+      leftCam: null,        // 记住切回本面时客户图纸的缩放偏移 { tx, ty, scale }
+      align: null,          // 本面独立两点自动对齐参数
+      tableName: "",
+      rawTableText: "",
+      maxTrials: 0,
+      items: [],            // 本面检测项清单
+      smartZeroIds: []
+    };
+  }
 
   const cs = {
+    seq: 0,
     projectId: "",
     title: "未命名检测报告",
     subTab: "stage",          // "stage" | "preview"
-    previewDevice: "portrait",// "portrait" | "landscape" | "desktop"
+    interactMode: "pin",      // "pin" | "pan"
+    pinTool: "point",         // "point" | "line"
+    previewDevice: "portrait",
+    drawerOpen: false,
+    drawerScope: "cur",       // "cur" | "all"
     ocrStatus: { available: false, bundled: false, engineLabel: "检测中…", message: "" },
     ocrBusy: false,
     meta: {
-      customer: "",
-      sample: "",
-      model: "WTX-SC系列",
-      engineer: "",
-      cycle: "2.4 s / 件",
-      fixture: "免定制工装，直接平放载物玻璃",
-      batchCode: "",
-      date: new Date().toISOString().slice(0, 10)
+      customer: "", sample: "", model: "WTX-SC系列", engineer: "",
+      cycle: "2.4 s / 件", fixture: "免定制工装，直接平放载物玻璃",
+      batchCode: "", date: new Date().toISOString().slice(0, 10)
     },
-    left: {
-      src: "", name: "", diskPath: "", w: 0, h: 0, pdfPages: 1, pdfPage: 0, _pdfB64: "",
-      tx: 0, ty: 0, scale: 1, rot: 0, flipX: false
-    },
-    right: {
-      src: "", name: "", w: 0, h: 0,
-      tx: 0, ty: 0, scale: 1, rot: 0, flipX: false
-    },
-    shots: [],                // 截图素材库 [{ id, src, name }]
-    activeShotId: "",
+    // 全项目共享客户图纸（可为空）
+    left: { src: "", name: "", diskPath: "", w: 0, h: 0, pdfPages: 1, pdfPage: 0, _pdfB64: "", tx: 0, ty: 0, scale: 1, rot: 0, flipX: false },
+    views: [],
+    activeViewId: "",
     syncView: true,
     showBridge: true,
     bridgeAll: false,
     onionOpacity: 0,
-    pinMode: false,
-    pinTool: "point",
-    pinTargetSide: "right",
-    activeId: null,
-    hoverId: null,
-    align: null,
-    ghostPin: null,
-    items: [],
-    rawTableText: "",
-    tableFileName: "",
-    maxTrials: 0,
-    smartZeroIds: [],
-    lastOcrResult: null,
-    seq: 0
+    activeItemId: null,
+    hoverItemId: null,
+    // 原地标点待绑定状态（单图直接落右图；双屏选一：先落 leftPin，再落 rightPin 后弹绑定框）
+    pendingPin: null,         // { leftPin, rightPin, shotId, anchorX, anchorY, rebindItemId }
+    ghostPin: null,           // { u, v } 双屏点完左图后的右图预测点
+    bindScope: "cur",         // "cur" | "all"
+    bindStatusOverride: "AUTO",
+    bindKbdIdx: 0,
+    bindRenderedIds: [],
+    editPinItemId: null,
+    lastOcrResult: null
   };
+
+  // 初始化默认第一个测量面「正面」
+  const initView = createView("正面", "v1");
+  cs.views.push(initView);
+  cs.activeViewId = initView.id;
 
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -120,8 +133,31 @@
   const fmtNum = (v, d = 4) => (v == null || isNaN(v)) ? "—" : Number(v).toFixed(d);
   const detectUnit = name => /角度|夹角|倾角|angle|deg|°/i.test(String(name || "")) ? "°" : "mm";
   const nextItemId = () => "it" + (++cs.seq) + "_" + Math.random().toString(36).slice(2, 6);
+  const activeView = () => cs.views.find(v => v.id === cs.activeViewId) || cs.views[0];
+  const hasBlueprint = () => !!(cs.left.src && cs.left.w);
 
-  function toast(msg, ms = 2800) {
+  function allItemsWithView() {
+    const out = [];
+    let gIdx = 0;
+    for (const v of cs.views) {
+      for (const it of v.items) {
+        gIdx++;
+        it.globalIndex = gIdx;
+        out.push({ view: v, item: it });
+      }
+    }
+    return out;
+  }
+
+  function findItemById(id) {
+    for (const v of cs.views) {
+      const it = v.items.find(x => x.id === id);
+      if (it) return { view: v, item: it };
+    }
+    return null;
+  }
+
+  function toast(msg, ms = 2600) {
     const el = $("toast");
     if (!el) return;
     el.textContent = msg;
@@ -131,7 +167,7 @@
   }
 
   /* ========================================================================
-     1. WebView2 桥接 & 悬浮窗实时进度同步
+     1. WebView2 桥接 & 悬浮进度条实时同步（多测量面）
      ======================================================================== */
   function bridgeRequest(msg, timeoutMs = 30000) {
     return new Promise(resolve => {
@@ -157,44 +193,56 @@
   }
 
   function pushCollectorSync() {
-    const shotReady = !!(cs.right.src && cs.right.w);
-    const bpReady = !!(cs.left.src && cs.left.w);
-    const tableReady = cs.items.length > 0;
-    const pairedCount = cs.items.filter(x => x.leftPin && x.rightPin).length;
+    const v = activeView();
+    const shotOk = !!(v.right.src && v.right.w);
+    const bpOk = hasBlueprint();
+    const tblOk = v.items.length > 0;
+    const sc = Math.max(v.shots.length, shotOk ? 1 : 0);
 
-    const shotInfo = shotReady ? `${cs.right.name} (${cs.right.w}×${cs.right.h})` : "";
-    const bpInfo = bpReady ? `${cs.left.name}${cs.left.pdfPages > 1 ? ` · ${cs.left.pdfPages}页` : ""}` : "";
-    const tableInfo = tableReady
-      ? (cs.maxTrials >= 2 ? `${cs.items.length} 项 × ${cs.maxTrials} 次实测` : `${cs.items.length} 项尺寸`)
-      : "";
+    // 顶部 3 胶囊实时状态
+    const cpShot = $("cpShot"), cpBp = $("cpBp"), cpTable = $("cpTable");
+    cpShot.classList.toggle("done", shotOk);
+    cpShot.querySelector("span").textContent = shotOk ? `① 截图 ×${sc} ✓` : "① 截图 0";
+    cpBp.classList.toggle("done", bpOk);
+    cpBp.querySelector("span").textContent = bpOk ? "② 图纸 ✓" : "② 图纸(可空)";
+    cpTable.classList.toggle("done", tblOk);
+    cpTable.querySelector("span").textContent = tblOk
+      ? (v.maxTrials >= 2 ? `③ ${v.items.length}项×${v.maxTrials}次 ✓` : `③ ${v.items.length}项 ✓`)
+      : "③ 数据表";
 
-    // 同步顶部 3 胶囊
-    const cpShot = $("cpShot"), cpBp = $("cpBp"), cpTable = $("cpTable"), cpReady = $("cpReady");
-    cpShot?.classList.toggle("done", shotReady);
-    cpBp?.classList.toggle("done", bpReady);
-    cpTable?.classList.toggle("done", tableReady);
-    const sc = Math.max(cs.shots.length, shotReady ? 1 : 0);
-    if (cpShot) cpShot.querySelector("span").textContent = shotReady ? `① 截图 ×${sc} ✓` : "① 软件截图";
-    if (cpBp) cpBp.querySelector("span").textContent = bpReady ? "② 客户图纸 ✓" : "② 客户图纸(选填)";
-    if (cpTable) cpTable.querySelector("span").textContent = tableReady ? `③ 表格(${cs.items.length}项) ✓` : "③ 数据表格";
+    // 全局统计与绑定进度
+    const all = allItemsWithView();
+    const boundCnt = all.filter(({ item }) => item.rightPin || item.leftPin).length;
+    $("bindProgressTxt").textContent = `${boundCnt}/${all.length}`;
 
-    const reqDone = (shotReady ? 1 : 0) + (tableReady ? 1 : 0);
-    if (cpReady) {
-      cpReady.classList.toggle("ok", reqDone === 2);
-      cpReady.textContent = reqDone === 2 ? (bpReady ? "✓ 3/3 齐全" : "✓ 2/2 就绪") : `${reqDone}/2 必填`;
-    }
-    $("btnExportH5")?.classList.toggle("ready", reqDone === 2);
+    const anyViewReady = cs.views.some(x => (x.right.src && x.right.w) && x.items.length > 0);
+    $("btnExportH5").classList.toggle("ready", anyViewReady);
 
-    // 同步桌面悬浮进度条（含素材库截图张数）
+    // 同步桌面超薄悬浮进度条
     if (bridge) {
       bridgeRequest({
         type: "collectorSync",
-        shotReady, shotCount: cs.shots.length, shotInfo,
-        blueprintReady: bpReady, blueprintInfo: bpInfo,
-        tableReady, tableInfo,
-        itemCount: cs.items.length,
-        maxTrials: cs.maxTrials,
-        pairedCount
+        activeViewId: v.id,
+        activeViewName: v.name,
+        views: cs.views.map(x => ({
+          id: x.id,
+          name: x.name,
+          shotCount: Math.max(x.shots.length, x.right.src ? 1 : 0),
+          itemCount: x.items.length,
+          maxTrials: x.maxTrials,
+          ready: !!(x.right.src && x.items.length > 0)
+        })),
+        shotReady: shotOk,
+        shotCount: sc,
+        shotInfo: shotOk ? `${v.right.name} (${v.right.w}×${v.right.h})` : "",
+        blueprintReady: bpOk,
+        blueprintInfo: bpOk ? `${cs.left.name}${cs.left.pdfPages > 1 ? ` · ${cs.left.pdfPages}页` : ""}` : "",
+        tableReady: tblOk,
+        tableInfo: tblOk ? `${v.tableName || "实测表"} (${v.items.length}项${v.maxTrials >= 2 ? `×${v.maxTrials}次` : ""})` : "",
+        itemCount: v.items.length,
+        maxTrials: v.maxTrials,
+        totalItemsAllViews: all.length,
+        anyViewReady
       }, 5000);
     }
   }
@@ -202,20 +250,21 @@
   function scheduleAutoSave() {
     pushCollectorSync();
     if (!bridge) return;
-    if (!cs.right.src && !cs.left.src && !cs.items.length) return;
+    const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length);
+    if (!anyData) return;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
-      const name = (cs.title || `${cs.meta.customer || "客户"} ${cs.meta.sample || "检测报告"}`).trim();
+      const all = allItemsWithView();
       const res = await bridgeRequest({
         type: "projectSave",
         id: cs.projectId,
-        name,
+        name: (cs.title || `${cs.meta.customer || "客户"} ${cs.meta.sample || "检测报告"}`).trim(),
         customer: cs.meta.customer,
         sample: cs.meta.sample,
-        itemCount: cs.items.length,
-        pairedCount: cs.items.filter(x => x.leftPin && x.rightPin).length,
-        hasBlueprint: !!cs.left.src,
-        hasShot: !!cs.right.src,
+        itemCount: all.length,
+        pairedCount: all.filter(({ item }) => item.leftPin && item.rightPin).length,
+        hasBlueprint: hasBlueprint(),
+        hasShot: cs.views.some(v => !!v.right.src),
         payload: JSON.stringify(serializeState())
       });
       if (res && res.ok && res.project) cs.projectId = res.project.id;
@@ -232,20 +281,24 @@
         return;
       }
       if (m.event === "shotReady" && m.src) {
-        loadImageToPane("right", m.src, m.fileName || "测量软件截图.png");
-        toast("已从悬浮窗收集「① 软件截图」");
+        addShotToActiveView(m.src, m.fileName || `${activeView().name}截图.png`);
+        toast(`已存入【${activeView().name}】截图素材库`);
       } else if (m.event === "blueprintReady") {
         if (!m.ok) { toast("图纸载入失败：" + (m.message || "未知原因")); return; }
         cs.left.diskPath = m.path || "";
         cs.left.pdfPages = m.pdfPages || 1;
         cs.left.pdfPage = 0;
         cs.left._pdfB64 = "";
-        if (m.src) loadImageToPane("left", m.src, m.fileName || "客户图纸");
-        toast("已收集「② 客户图纸」· 已自动展开双屏对照");
+        if (m.src) loadBlueprintImage(m.src, m.fileName || "客户图纸");
+        toast("已载入共享客户图纸 · 自动展开全屏双屏对比");
       } else if (m.event === "clearBlueprint") {
         clearBlueprint();
       } else if (m.event === "tableImported" && m.text) {
-        applyImportedTableText(m.text, m.fileName || "悬浮窗数据表");
+        applyImportedTableText(m.text, m.fileName || "悬浮条表格");
+      } else if (m.event === "switchView" && m.viewId) {
+        switchActiveView(m.viewId);
+      } else if (m.event === "addNextView") {
+        addAndSwitchNextView();
       } else if (m.event === "triggerExportH5") {
         exportHtmlReport(!!m.openAfter);
       }
@@ -253,38 +306,113 @@
   }
 
   /* ========================================================================
-     2. 坐标变换与 2D Procrustes 两点自动对齐
+     2. 多测量面切换（正面 / 侧面 / 反面）
      ======================================================================== */
+  function switchActiveView(viewId) {
+    if (cs.activeViewId === viewId) return;
+    const prev = activeView();
+    if (prev && hasBlueprint()) {
+      prev.leftCam = { tx: cs.left.tx, ty: cs.left.ty, scale: cs.left.scale };
+    }
+    const next = cs.views.find(v => v.id === viewId);
+    if (!next) return;
+    closeAllPopovers();
+    cs.pendingPin = null;
+    cs.ghostPin = null;
+    cs.activeViewId = next.id;
+    cs.activeItemId = next.items[0]?.id || null;
+    if (hasBlueprint() && next.leftCam) {
+      cs.left.tx = next.leftCam.tx; cs.left.ty = next.leftCam.ty; cs.left.scale = next.leftCam.scale;
+    }
+    $("tablePaste").value = next.rawTableText || "";
+    renderAll();
+    requestAnimationFrame(() => {
+      if (next.right.w && next.right.scale === 1 && next.right.tx === 0) fitPane("right");
+      if (hasBlueprint() && !next.leftCam) fitPane("left");
+      updateTransforms();
+    });
+  }
+
+  function addAndSwitchNextView(customName) {
+    const used = new Set(cs.views.map(v => v.name));
+    const nextName = customName || FACE_PRESETS.find(n => !used.has(n)) || `测量面 ${cs.views.length + 1}`;
+    const v = createView(nextName);
+    cs.views.push(v);
+    switchActiveView(v.id);
+    scheduleAutoSave();
+    toast(`已新建并切到【${v.name}】· 原有测量面数据已安全保留`);
+    return v;
+  }
+
+  function deleteView(viewId) {
+    if (cs.views.length <= 1) { toast("至少保留一个测量面"); return; }
+    const target = cs.views.find(v => v.id === viewId);
+    if (!target) return;
+    if ((target.items.length || target.shots.length) && !confirm(`删除测量面「${target.name}」及其截图与表格数据？`)) return;
+    cs.views = cs.views.filter(v => v.id !== viewId);
+    if (cs.activeViewId === viewId) switchActiveView(cs.views[0].id);
+    else renderAll();
+    scheduleAutoSave();
+  }
+
+  function renderFaceTabs() {
+    const host = $("faceTabs");
+    host.innerHTML = "";
+    cs.views.forEach(v => {
+      const isOn = v.id === cs.activeViewId;
+      const ready = !!(v.right.src && v.items.length > 0);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ftab" + (isOn ? " on" : "") + (ready ? " ready" : "");
+      btn.title = `点击切到【${v.name}】· 双击重命名`;
+      btn.innerHTML = `<i class="fdot"></i><span class="fname">${esc(v.name)}</span><span class="fcnt">${v.items.length}项</span>${cs.views.length > 1 ? `<span class="fdel" title="删除此测量面">×</span>` : ""}`;
+      btn.addEventListener("click", e => {
+        if (e.target.closest(".fdel")) { e.stopPropagation(); deleteView(v.id); return; }
+        switchActiveView(v.id);
+      });
+      btn.addEventListener("dblclick", e => {
+        e.stopPropagation();
+        const nn = prompt("重命名测量面（如 正面 / 侧面 / 局部放大）：", v.name);
+        if (nn && nn.trim()) { v.name = nn.trim(); renderAll(); scheduleAutoSave(); }
+      });
+      host.appendChild(btn);
+    });
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "ftab-add";
+    addBtn.textContent = "＋ 下一面";
+    addBtn.title = "新增测量面（如测完正面后新建「侧面」继续导入第二张截图和表格）";
+    addBtn.addEventListener("click", () => addAndSwitchNextView());
+    host.appendChild(addBtn);
+  }
+
+  /* ========================================================================
+     3. 坐标变换与每面独立 2D Procrustes 两点自动对齐
+     ======================================================================== */
+  function getPaneObj(side) { return side === "left" ? cs.left : activeView().right; }
+
   function imgToViewport(side, u, v) {
-    const p = cs[side];
+    const p = getPaneObj(side);
     const vp = $(side === "left" ? "leftViewport" : "rightViewport");
     if (!p.w || !p.h || !vp) return null;
     const dx = u * p.w - p.w / 2, dy = v * p.h - p.h / 2;
-    const x1 = p.flipX ? -dx : dx, y1 = dy;
-    const rad = (p.rot || 0) * Math.PI / 180;
-    const c = Math.cos(rad), s = Math.sin(rad);
-    return {
-      x: vp.clientWidth / 2 + p.tx + (x1 * c - y1 * s) * p.scale,
-      y: vp.clientHeight / 2 + p.ty + (x1 * s + y1 * c) * p.scale
-    };
+    const x1 = p.flipX ? -dx : dx;
+    const rad = (p.rot || 0) * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
+    return { x: vp.clientWidth / 2 + p.tx + (x1 * c - dy * s) * p.scale, y: vp.clientHeight / 2 + p.ty + (x1 * s + dy * c) * p.scale };
   }
 
   function viewportToImgUV(side, vx, vy) {
-    const p = cs[side];
+    const p = getPaneObj(side);
     const vp = $(side === "left" ? "leftViewport" : "rightViewport");
     if (!p.w || !p.h || !vp) return null;
-    const x2 = (vx - vp.clientWidth / 2 - p.tx) / p.scale;
-    const y2 = (vy - vp.clientHeight / 2 - p.ty) / p.scale;
-    const rad = (p.rot || 0) * Math.PI / 180;
-    const c = Math.cos(rad), s = Math.sin(rad);
-    const x1 = x2 * c + y2 * s;
-    const y1 = -x2 * s + y2 * c;
-    const dx = p.flipX ? -x1 : x1;
-    return { u: clamp((dx + p.w / 2) / p.w, 0, 1), v: clamp((y1 + p.h / 2) / p.h, 0, 1) };
+    const x2 = (vx - vp.clientWidth / 2 - p.tx) / p.scale, y2 = (vy - vp.clientHeight / 2 - p.ty) / p.scale;
+    const rad = (p.rot || 0) * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
+    const x1 = x2 * c + y2 * s, y1 = -x2 * s + y2 * c;
+    return { u: clamp(((p.flipX ? -x1 : x1) + p.w / 2) / p.w, 0, 1), v: clamp((y1 + p.h / 2) / p.h, 0, 1) };
   }
 
   function fitPane(side) {
-    const p = cs[side];
+    const p = getPaneObj(side);
     const vp = $(side === "left" ? "leftViewport" : "rightViewport");
     if (!p.w || !p.h || !vp || vp.clientWidth < 20) return;
     const vw = Math.max(120, vp.clientWidth - 28), vh = Math.max(120, vp.clientHeight - 28);
@@ -296,22 +424,22 @@
   }
 
   function focusPin(side, pin) {
-    if (!pin || !cs[side].w) return;
-    const p = cs[side];
+    const p = getPaneObj(side);
+    if (!pin || !p.w) return;
     const u = pin.type === "line" ? (pin.u1 + pin.u2) / 2 : pin.u;
     const v = pin.type === "line" ? (pin.v1 + pin.v2) / 2 : pin.v;
-    const dx = u * p.w - p.w / 2, dy = v * p.h - p.h / 2;
-    const x1 = p.flipX ? -dx : dx;
+    const dx = u * p.w - p.w / 2, dy = v * p.h - p.h / 2, x1 = p.flipX ? -dx : dx;
     const rad = (p.rot || 0) * Math.PI / 180;
     p.tx = -(x1 * Math.cos(rad) - dy * Math.sin(rad)) * p.scale;
     p.ty = -(x1 * Math.sin(rad) + dy * Math.cos(rad)) * p.scale;
   }
 
   function computeTwoPointAlignment(applyToView = true) {
-    if (!cs.left.w || !cs.right.w) { toast("请先载入客户图纸与软件截图"); return null; }
-    const pairs = cs.items.filter(it => it.leftPin && it.rightPin);
-    if (pairs.length < 2) { toast(`需至少 2 组双屏配对点（当前 ${pairs.length} 组）`); return null; }
-    const flipSign = cs.right.flipX ? -1 : 1;
+    const v = activeView();
+    if (!cs.left.w || !v.right.w) { toast("请先同时载入客户图纸与本面测量截图"); return null; }
+    const pairs = v.items.filter(it => it.leftPin && it.rightPin && (!it.shotId || it.shotId === v.activeShotId));
+    if (pairs.length < 2) { toast(`【${v.name}】需至少 2 组双屏配对点（当前 ${pairs.length} 组）`); return null; }
+    const flipSign = v.right.flipX ? -1 : 1;
     const ptsL = [], ptsR = [];
     for (const it of pairs) {
       const lu = it.leftPin.type === "line" ? (it.leftPin.u1 + it.leftPin.u2) / 2 : it.leftPin.u;
@@ -319,60 +447,54 @@
       const ru = it.rightPin.type === "line" ? (it.rightPin.u1 + it.rightPin.u2) / 2 : it.rightPin.u;
       const rv = it.rightPin.type === "line" ? (it.rightPin.v1 + it.rightPin.v2) / 2 : it.rightPin.v;
       ptsL.push({ x: lu * cs.left.w - cs.left.w / 2, y: lv * cs.left.h - cs.left.h / 2 });
-      ptsR.push({ x: flipSign * (ru * cs.right.w - cs.right.w / 2), y: rv * cs.right.h - cs.right.h / 2 });
+      ptsR.push({ x: flipSign * (ru * v.right.w - v.right.w / 2), y: rv * v.right.h - v.right.h / 2 });
     }
     let cLx = 0, cLy = 0, cRx = 0, cRy = 0;
     for (let i = 0; i < ptsL.length; i++) { cLx += ptsL[i].x; cLy += ptsL[i].y; cRx += ptsR[i].x; cRy += ptsR[i].y; }
     cLx /= ptsL.length; cLy /= ptsL.length; cRx /= ptsR.length; cRy /= ptsR.length;
-
     let numA = 0, numB = 0, denom = 0;
     for (let i = 0; i < ptsL.length; i++) {
-      const lx = ptsL[i].x - cLx, ly = ptsL[i].y - cLy;
-      const rx = ptsR[i].x - cRx, ry = ptsR[i].y - cRy;
-      numA += rx * lx + ry * ly;
-      numB += rx * ly - ry * lx;
-      denom += rx * rx + ry * ry;
+      const lx = ptsL[i].x - cLx, ly = ptsL[i].y - cLy, rx = ptsR[i].x - cRx, ry = ptsR[i].y - cRy;
+      numA += rx * lx + ry * ly; numB += rx * ly - ry * lx; denom += rx * rx + ry * ry;
     }
-    if (denom < 1e-4) { toast("两组配对点间距过近，请选距离更远的两个特征"); return null; }
-    const a = numA / denom, b = numB / denom;
-    const scaleRtoL = Math.hypot(a, b);
+    if (denom < 1e-4) { toast("配对点距离过近，请绑定间距更远的两组点"); return null; }
+    const a = numA / denom, b = numB / denom, scaleRtoL = Math.hypot(a, b);
     const rotDeg = Number((Math.atan2(b, a) * 180 / Math.PI).toFixed(1));
-    cs.align = { a, b, cLx, cLy, cRx, cRy, scaleRtoL, scaleLtoR: 1 / Math.max(1e-6, scaleRtoL), rotDeg, flipX: !!cs.right.flipX, pairs: pairs.length };
+    v.align = { a, b, cLx, cLy, cRx, cRy, scaleRtoL, scaleLtoR: 1 / Math.max(1e-6, scaleRtoL), rotDeg, flipX: !!v.right.flipX, pairs: pairs.length };
 
     if (applyToView) {
-      cs.right.rot = rotDeg;
-      cs.right.scale = clamp(cs.left.scale * scaleRtoL, 0.08, 12);
+      v.right.rot = rotDeg;
+      v.right.scale = clamp(cs.left.scale * scaleRtoL, 0.08, 12);
       const lxS = cs.left.tx + cLx * cs.left.scale, lyS = cs.left.ty + cLy * cs.left.scale;
       const rad = rotDeg * Math.PI / 180;
-      cs.right.tx = lxS - (cRx * Math.cos(rad) - cRy * Math.sin(rad)) * cs.right.scale;
-      cs.right.ty = lyS - (cRx * Math.sin(rad) + cRy * Math.cos(rad)) * cs.right.scale;
+      v.right.tx = lxS - (cRx * Math.cos(rad) - cRy * Math.sin(rad)) * v.right.scale;
+      v.right.ty = lyS - (cRx * Math.sin(rad) + cRy * Math.cos(rad)) * v.right.scale;
       cs.syncView = true;
-      updateTransforms();
-      renderControls();
-      toast(`两点自动对齐完成（旋转 ${rotDeg}° · 同步视角已开）`);
+      updateTransforms(); renderControls();
+      toast(`【${v.name}】两点自动对齐完成（旋转 ${rotDeg}° · 后续点左图将自动预测右图位置）`);
       scheduleAutoSave();
     }
-    return cs.align;
+    return v.align;
   }
 
   function predictRightUV(leftPin) {
-    if (!cs.align || !leftPin || !cs.left.w || !cs.right.w || !!cs.align.flipX !== !!cs.right.flipX) return null;
+    const v = activeView();
+    if (!v.align || !leftPin || !cs.left.w || !v.right.w || !!v.align.flipX !== !!v.right.flipX) return null;
     const lu = leftPin.type === "line" ? (leftPin.u1 + leftPin.u2) / 2 : leftPin.u;
     const lv = leftPin.type === "line" ? (leftPin.v1 + leftPin.v2) / 2 : leftPin.v;
-    const dx = lu * cs.left.w - cs.left.w / 2 - cs.align.cLx;
-    const dy = lv * cs.left.h - cs.left.h / 2 - cs.align.cLy;
-    const d2 = cs.align.a * cs.align.a + cs.align.b * cs.align.b;
+    const dx = lu * cs.left.w - cs.left.w / 2 - v.align.cLx, dy = lv * cs.left.h - cs.left.h / 2 - v.align.cLy;
+    const d2 = v.align.a * v.align.a + v.align.b * v.align.b;
     if (d2 < 1e-8) return null;
-    const rx = (cs.align.a * dx + cs.align.b * dy) / d2 + cs.align.cRx;
-    const ry = (-cs.align.b * dx + cs.align.a * dy) / d2 + cs.align.cRy;
-    const u = ((cs.right.flipX ? -rx : rx) + cs.right.w / 2) / cs.right.w;
-    const v = (ry + cs.right.h / 2) / cs.right.h;
-    if (u < -0.08 || u > 1.08 || v < -0.08 || v > 1.08) return null;
-    return { u: clamp(u, 0, 1), v: clamp(v, 0, 1) };
+    const rx = (v.align.a * dx + v.align.b * dy) / d2 + v.align.cRx;
+    const ry = (-v.align.b * dx + v.align.a * dy) / d2 + v.align.cRy;
+    const u = ((v.right.flipX ? -rx : rx) + v.right.w / 2) / v.right.w;
+    const vy = (ry + v.right.h / 2) / v.right.h;
+    if (u < -0.08 || u > 1.08 || vy < -0.08 || vy > 1.08) return null;
+    return { u: clamp(u, 0, 1), v: clamp(vy, 0, 1) };
   }
 
   /* ========================================================================
-     3. 数据表解析（支持 10×36 宽表、空行/空列过滤、角度 ° 自动识别、单轮超差检测）
+     4. 表格解析（支持 10×36 宽表、空行/空列跳过、角度 °、单轮超差预警）
      ======================================================================== */
   function splitDelimitedRows(raw) {
     const text = String(raw || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
@@ -381,8 +503,7 @@
     const hasTab = lines.slice(0, 10).some(l => l.includes("\t"));
     return lines.map(line => {
       if (hasTab) return line.split("\t").map(c => c.trim());
-      const out = [];
-      let cur = "", inQ = false;
+      const out = []; let cur = "", inQ = false;
       for (let i = 0; i < line.length; i++) {
         const ch = line[i];
         if (ch === '"') { if (inQ && line[i + 1] === '"') { cur += '"'; i++; } else inQ = !inQ; }
@@ -401,19 +522,16 @@
     return Number.isFinite(n) ? n : null;
   }
 
-  function buildMeasuredItem({ index, name, nom, up, low, actual, trials, forcedStatus, note, view }) {
+  function buildMeasuredItem({ index, name, nom, up, low, actual, trials, forcedStatus, note }) {
     const cleanName = String(name || `尺寸 ${index}`).trim();
     const unit = detectUnit(cleanName);
     const tList = Array.isArray(trials) ? trials.filter(x => Number.isFinite(x)) : [];
     let mean = actual, min = actual, max = actual, range = 0, sigma6 = 0;
     if (tList.length >= 1) {
       mean = tList.reduce((a, b) => a + b, 0) / tList.length;
-      min = Math.min(...tList);
-      max = Math.max(...tList);
-      range = max - min;
+      min = Math.min(...tList); max = Math.max(...tList); range = max - min;
       if (tList.length >= 2) {
-        const variance = tList.reduce((s, v) => s + (v - mean) ** 2, 0) / (tList.length - 1);
-        sigma6 = 6 * Math.sqrt(variance);
+        sigma6 = 6 * Math.sqrt(tList.reduce((s, v) => s + (v - mean) ** 2, 0) / (tList.length - 1));
       }
     }
     const tolUp = up ?? 0.05, tolLow = low ?? -0.05;
@@ -430,37 +548,33 @@
     else if (refVal !== null && nom !== null) {
       const dev = refVal - nom;
       const inTol = dev <= tolUp + 1e-9 && dev >= tolLow - 1e-9;
-      if (!inTol) status = "NG";
-      else if (outTrials.length > 0) status = "RISK";
-      else status = "OK";
-    } else if (forcedStatus === "OK" || forcedStatus === "NG") {
-      status = forcedStatus;
-    }
+      status = !inTol ? "NG" : (outTrials.length > 0 ? "RISK" : "OK");
+    } else if (forcedStatus === "OK" || forcedStatus === "NG") status = forcedStatus;
 
     const ootStr = outTrials.length
-      ? `；但第 ${outTrials.slice(0, 6).map(x => "#" + x.i).join("、")}${outTrials.length > 6 ? " 等" : ""} 共 ${outTrials.length} 次超公差`
+      ? `；第 ${outTrials.slice(0, 6).map(x => "#" + x.i).join("、")}${outTrials.length > 6 ? " 等" : ""} 共 ${outTrials.length} 次超公差`
       : "";
     const autoNote = note || (
       nom === 0 && refVal !== null && Math.abs(refVal) > 0.01
-        ? "表列标准值为 0（疑似编程未填名义值导致的假 NG），建议核对客户图纸名义尺寸。"
+        ? "表列标准值为 0（疑似编程未填名义值导致的假 NG），建议核对图纸。"
         : (tList.length >= 2
-          ? `${tList.length} 次实测均值 ${mean.toFixed(4)} ${unit}，极差 ${range.toFixed(4)} ${unit}（占公差带 ${tolUsagePct.toFixed(1)}%）${ootStr}。`
-          : (refVal !== null ? `单次实测 ${refVal.toFixed(4)} ${unit}，相对名义偏差 ${(refVal - nom >= 0 ? "+" : "") + (refVal - nom).toFixed(4)} ${unit}。` : "已由图纸导入，待绑定实测数据。"))
+          ? `${tList.length} 次均值 ${mean.toFixed(4)} ${unit}，极差 ${range.toFixed(4)} ${unit}（占公差 ${tolUsagePct.toFixed(1)}%）${ootStr}。`
+          : (refVal !== null ? `实测 ${refVal.toFixed(4)} ${unit}，偏差 ${(refVal - nom >= 0 ? "+" : "") + (refVal - nom).toFixed(4)} ${unit}。` : "待绑定实测数据。"))
     );
 
     return {
-      id: nextItemId(), index, name: cleanName, unit, view: view || "主视图",
+      id: nextItemId(), index, globalIndex: index, name: cleanName, unit,
       nom: round(nom, 4) ?? 0, up: round(tolUp, 4), low: round(tolLow, 4),
       actual: round(refVal, 4), mean: round(mean, 4), min: round(min, 4), max: round(max, 4),
       range: round(range, 4), sigma6: round(sigma6, 4),
       tolUsagePct: tolUsagePct == null ? null : round(tolUsagePct, 1),
       outOfTolCount: outTrials.length,
       trials: tList.map(v => round(v, 4)),
-      status, note: autoNote, leftPin: null, rightPin: null
+      status, note: autoNote, leftPin: null, rightPin: null, shotId: ""
     };
   }
 
-  function parseTableText(rawText, mergeExistingPins = true) {
+  function parseTableIntoView(view, rawText, mergePins = true) {
     const rows = splitDelimitedRows(rawText);
     if (rows.length < 2) return { ok: false, message: "表格有效行少于 2 行" };
 
@@ -494,9 +608,7 @@
         const row = rows[r];
         if (/最大值|最小值|极差|均值|平均|Max|Min|Range|Avg|Mean/i.test(row.join("|"))) continue;
         let numCnt = 0;
-        for (let c = startCol; c < Math.min(row.length, stdRow.length); c++) {
-          if (toNum(row[c]) !== null) numCnt++;
-        }
+        for (let c = startCol; c < Math.min(row.length, stdRow.length); c++) { if (toNum(row[c]) !== null) numCnt++; }
         if (numCnt >= 1) trialRows.push(row);
       }
 
@@ -509,15 +621,11 @@
         if (low === null) low = -Math.abs(up);
         if (low > 0) low = -low;
         const trials = [];
-        for (const tr of trialRows) {
-          const v = toNum(tr[c]);
-          if (v !== null) trials.push(v);
-        }
+        for (const tr of trialRows) { const val = toNum(tr[c]); if (val !== null) trials.push(val); }
         maxTrials = Math.max(maxTrials, trials.length);
         parsedItems.push(buildMeasuredItem({
           index: parsedItems.length + 1, name: rawName || `尺寸 ${parsedItems.length + 1}`,
-          nom: nom ?? (trials[0] ?? 0), up, low,
-          actual: trials.length ? trials[trials.length - 1] : null, trials
+          nom: nom ?? (trials[0] ?? 0), up, low, actual: trials.length ? trials[trials.length - 1] : null, trials
         }));
       }
     } else {
@@ -531,8 +639,7 @@
       let cSt = findCol(/判定|结论|状态|ok|status|result/i);
       let cNote = findCol(/说明|备注|风险|note|remark/i);
       const hasHdr = (cName >= 0 || cNom >= 0 || cAct >= 0);
-      if (cName < 0) cName = 0;
-      if (cNom < 0) cNom = 1;
+      if (cName < 0) cName = 0; if (cNom < 0) cNom = 1;
       if (cUp < 0 && rows[0].length >= 4) cUp = 2;
       if (cLow < 0 && rows[0].length >= 5) cLow = 3;
       if (cAct < 0 && rows[0].length >= 3) cAct = Math.min(rows[0].length - 1, cLow >= 0 ? 4 : 2);
@@ -541,38 +648,35 @@
         const row = rows[r];
         const name = (row[cName] || `尺寸 ${parsedItems.length + 1}`).trim();
         const nom = toNum(row[cNom]);
-        let up = cUp >= 0 ? toNum(row[cUp]) : null;
-        let low = cLow >= 0 ? toNum(row[cLow]) : null;
+        let up = cUp >= 0 ? toNum(row[cUp]) : null, low = cLow >= 0 ? toNum(row[cLow]) : null;
         if (hasHdr && cUp >= 0 && /max|上限/i.test(hdr[cUp]) && nom !== null && up !== null && up > nom * 0.5 && up !== 0) up = round(up - nom, 4);
         if (hasHdr && cLow >= 0 && /min|下限/i.test(hdr[cLow]) && nom !== null && low !== null && low >= 0 && low <= nom) low = round(low - nom, 4);
         up = up ?? 0.05; low = low ?? -Math.abs(up); if (low > 0) low = -low;
         const actual = cAct >= 0 ? toNum(row[cAct]) : null;
-        const rawSt = cSt >= 0 ? (row[cSt] || "").trim().toUpperCase() : "";
-        const note = cNote >= 0 ? (row[cNote] || "").trim() : "";
         const trials = actual !== null ? [actual] : [];
         maxTrials = Math.max(maxTrials, trials.length);
         parsedItems.push(buildMeasuredItem({
-          index: parsedItems.length + 1, name, nom: nom ?? actual ?? 0, up, low, actual, trials, forcedStatus: rawSt, note
+          index: parsedItems.length + 1, name, nom: nom ?? actual ?? 0, up, low, actual, trials,
+          forcedStatus: cSt >= 0 ? (row[cSt] || "").trim().toUpperCase() : "",
+          note: cNote >= 0 ? (row[cNote] || "").trim() : ""
         }));
       }
     }
 
     if (!parsedItems.length) return { ok: false, message: "未从表格中识别到尺寸列" };
-    if (mergeExistingPins && cs.items.length) {
+    if (mergePins && view.items.length) {
       parsedItems.forEach((it, idx) => {
-        const prev = cs.items.find(x => x.name === it.name) || cs.items[idx];
+        const prev = view.items.find(x => x.name === it.name) || view.items[idx];
         if (prev) {
           if (prev.leftPin) it.leftPin = prev.leftPin;
-          if (prev.rightPin) it.rightPin = prev.rightPin;
-          if (prev.view) it.view = prev.view;
+          if (prev.rightPin) { it.rightPin = prev.rightPin; it.shotId = prev.shotId || view.activeShotId; }
         }
       });
     }
-    cs.items = parsedItems;
-    cs.maxTrials = maxTrials;
-    cs.rawTableText = rawText;
-    cs.smartZeroIds = parsedItems.filter(it => it.nom === 0 && it.actual !== null && Math.abs(it.actual) > 0.01).map(it => it.id);
-    if (!cs.activeId || !cs.items.some(x => x.id === cs.activeId)) cs.activeId = cs.items[0]?.id || null;
+    view.items = parsedItems;
+    view.maxTrials = maxTrials;
+    view.rawTableText = rawText;
+    view.smartZeroIds = parsedItems.filter(it => it.nom === 0 && it.actual !== null && Math.abs(it.actual) > 0.01).map(it => it.id);
     return { ok: true, count: parsedItems.length, maxTrials };
   }
 
@@ -580,92 +684,87 @@
     const tolSpan = Math.max(1e-6, (it.up ?? 0.05) - (it.low ?? -0.05));
     if (it.trials && it.trials.length >= 2) {
       const mean = it.trials.reduce((a, b) => a + b, 0) / it.trials.length;
-      const min = Math.min(...it.trials), max = Math.max(...it.trials);
-      const range = max - min;
+      const min = Math.min(...it.trials), max = Math.max(...it.trials), range = max - min;
       const sd = Math.sqrt(it.trials.reduce((s, v) => s + (v - mean) ** 2, 0) / (it.trials.length - 1));
-      const oot = it.trials.filter(v => v > it.nom + it.up + 1e-9 || v < it.nom + it.low - 1e-9).length;
       it.mean = round(mean, 4); it.actual = it.mean; it.min = round(min, 4); it.max = round(max, 4);
       it.range = round(range, 4); it.sigma6 = round(6 * sd, 4); it.tolUsagePct = round((range / tolSpan) * 100, 1);
-      it.outOfTolCount = oot;
+      it.outOfTolCount = it.trials.filter(v => v > it.nom + it.up + 1e-9 || v < it.nom + it.low - 1e-9).length;
     } else if (it.actual != null) {
       it.mean = it.actual; it.min = it.actual; it.max = it.actual; it.range = 0; it.outOfTolCount = 0;
     }
     if (it.status !== "UNMEAS" && it.actual != null && it.nom != null) {
-      const dev = it.actual - it.nom;
-      const inTol = dev <= it.up + 1e-9 && dev >= it.low - 1e-9;
-      if (!inTol) it.status = "NG";
-      else if (it.outOfTolCount > 0) it.status = "RISK";
-      else if (it.status !== "RISK") it.status = "OK";
+      const dev = it.actual - it.nom, inTol = dev <= it.up + 1e-9 && dev >= it.low - 1e-9;
+      if (!inTol) it.status = "NG"; else if (it.outOfTolCount > 0) it.status = "RISK"; else if (it.status !== "RISK") it.status = "OK";
     }
   }
 
   /* ========================================================================
-     4. 素材导入 / 清除 / 离线 OCR / 样例
+     5. 素材载入（截图入本面素材库 / 图纸共享 / 表格入本面）+ 离线 OCR
      ======================================================================== */
   function readFileAsDataUrl(file) {
-    return new Promise((res, rej) => {
-      const fr = new FileReader();
-      fr.onload = () => res(fr.result);
-      fr.onerror = () => rej(new Error("读取文件失败"));
-      fr.readAsDataURL(file);
-    });
+    return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error("读取失败")); fr.readAsDataURL(file); });
   }
 
-  function addShotToLibrary(src, name, onDone) {
-    const cleanName = name || `软件截图_${cs.shots.length + 1}.png`;
-    let existing = cs.shots.find(s => s.src === src);
-    if (!existing) {
-      existing = { id: "sh" + (++cs.seq) + "_" + Math.random().toString(36).slice(2, 5), src, name: cleanName };
-      cs.shots.push(existing);
+  function addShotToActiveView(src, name, onDone) {
+    const v = activeView();
+    const cleanName = name || `${v.name}截图_${v.shots.length + 1}.png`;
+    let entry = v.shots.find(s => s.src === src);
+    if (!entry) {
+      entry = { id: "sh" + (++cs.seq) + "_" + Math.random().toString(36).slice(2, 5), src, name: cleanName, w: 0, h: 0 };
+      v.shots.push(entry);
     }
-    cs.activeShotId = existing.id;
-    loadImageToPane("right", existing.src, existing.name, onDone);
+    selectShotInActiveView(entry.id, onDone);
   }
 
-  function loadImageToPane(side, src, name, onDone) {
-    const p = cs[side];
-    p.src = src;
-    p.name = name || (side === "left" ? "客户图纸" : "软件截图");
-    if (side === "right" && src && !cs.shots.some(s => s.src === src)) {
-      const entry = { id: "sh" + (++cs.seq) + "_" + Math.random().toString(36).slice(2, 5), src, name: p.name };
-      cs.shots.push(entry);
-      cs.activeShotId = entry.id;
-    }
+  function selectShotInActiveView(shotId, onDone) {
+    const v = activeView();
+    const entry = v.shots.find(s => s.id === shotId) || v.shots[0];
+    if (!entry) return;
+    v.activeShotId = entry.id;
+    v.right.src = entry.src;
+    v.right.name = entry.name;
     const img = new Image();
     img.onload = () => {
-      p.w = img.naturalWidth || 1000;
-      p.h = img.naturalHeight || 750;
-      cs.align = null;
+      entry.w = v.right.w = img.naturalWidth || 1000;
+      entry.h = v.right.h = img.naturalHeight || 750;
+      v.align = null;
       cs.ghostPin = null;
       renderAll();
-      requestAnimationFrame(() => {
-        fitPane(side);
-        if (side === "left" && cs.right.w) fitPane("right");
-        updateTransforms();
-      });
+      requestAnimationFrame(() => { fitPane("right"); updateTransforms(); });
       scheduleAutoSave();
       if (typeof onDone === "function") onDone();
     };
-    img.onerror = () => toast("图片加载失败：" + p.name);
+    img.onerror = () => toast("截图加载失败：" + entry.name);
+    img.src = entry.src;
+  }
+
+  function loadBlueprintImage(src, name, onDone) {
+    cs.left.src = src;
+    cs.left.name = name || "客户图纸";
+    const img = new Image();
+    img.onload = () => {
+      cs.left.w = img.naturalWidth || 1000;
+      cs.left.h = img.naturalHeight || 750;
+      cs.views.forEach(v => { v.align = null; v.leftCam = null; });
+      cs.pendingPin = null; cs.ghostPin = null;
+      renderAll();
+      requestAnimationFrame(() => { fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
+      scheduleAutoSave();
+      if (typeof onDone === "function") onDone();
+    };
+    img.onerror = () => toast("图纸加载失败：" + cs.left.name);
     img.src = src;
   }
 
   function clearBlueprint() {
     cs.left = { src: "", name: "", diskPath: "", w: 0, h: 0, pdfPages: 1, pdfPage: 0, _pdfB64: "", tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
-    cs.align = null; cs.ghostPin = null; cs.onionOpacity = 0;
-    cs.pinTargetSide = "right";
+    cs.views.forEach(v => { v.align = null; v.leftCam = null; });
+    cs.pendingPin = null; cs.ghostPin = null; cs.onionOpacity = 0;
+    closeAllPopovers();
     renderAll();
-    requestAnimationFrame(() => { if (cs.right.w) fitPane("right"); updateTransforms(); });
+    requestAnimationFrame(() => { if (activeView().right.w) fitPane("right"); updateTransforms(); });
     scheduleAutoSave();
-    toast("已清空客户图纸，已切回单屏测量实景模式");
-  }
-
-  function clearShot() {
-    cs.shots = []; cs.activeShotId = "";
-    cs.right = { src: "", name: "", w: 0, h: 0, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
-    cs.align = null; cs.ghostPin = null;
-    renderAll();
-    scheduleAutoSave();
+    toast("已移除客户图纸，已切换回全屏单图标注模式");
   }
 
   async function handleBlueprintFile(file) {
@@ -674,35 +773,33 @@
     const dataUrl = await readFileAsDataUrl(file);
     if (!isPdf) {
       cs.left.diskPath = ""; cs.left.pdfPages = 1; cs.left.pdfPage = 0; cs.left._pdfB64 = "";
-      loadImageToPane("left", dataUrl, file.name);
+      loadBlueprintImage(dataUrl, file.name);
       return;
     }
-    if (!bridge) { toast("PDF 离线渲染需在桌面应用中运行（浏览器模式请直接拖 JPG/PNG）"); return; }
+    if (!bridge) { toast("PDF 离线渲染需在桌面应用中运行"); return; }
     setOcrBusy(true, "渲染 PDF 图纸…");
     const res = await bridgeRequest({ type: "parseDrawing", filename: file.name, dataBase64: dataUrl, renderOnly: true, page: 0 }, 35000);
     setOcrBusy(false);
     if (!res || !res.ok) { toast("PDF 渲染失败：" + ((res && res.message) || "桌面端未响应")); return; }
-    cs.left.diskPath = "";
-    cs.left.pdfPages = (res.source_meta && res.source_meta.pdf_pages) || 1;
-    cs.left.pdfPage = 0;
-    cs.left._pdfB64 = dataUrl;
-    if (res.preview_uri) loadImageToPane("left", res.preview_uri, file.name);
-    toast(`PDF 图纸已载入（共 ${cs.left.pdfPages} 页），可点「🔍 OCR识图」提取尺寸`);
+    cs.left.diskPath = ""; cs.left.pdfPages = (res.source_meta && res.source_meta.pdf_pages) || 1;
+    cs.left.pdfPage = 0; cs.left._pdfB64 = dataUrl;
+    if (res.preview_uri) loadBlueprintImage(res.preview_uri, file.name);
+    toast(`PDF 图纸已载入（共 ${cs.left.pdfPages} 页）`);
   }
 
   async function runLocalOcr() {
+    closeAllPopovers();
     if (!bridge) { toast("离线 RapidOCR 识别需在桌面应用中运行"); return; }
     if (!cs.ocrStatus.available) { toast(cs.ocrStatus.message || "未检测到本地 OCR 运行时"); return; }
     let req = null;
     if (cs.left._pdfB64) req = { filename: cs.left.name || "drawing.pdf", dataBase64: cs.left._pdfB64, page: cs.left.pdfPage || 0 };
     else if (cs.left.diskPath) req = { path: cs.left.diskPath, page: cs.left.pdfPage || 0 };
     else if (cs.left.src) req = { filename: cs.left.name || "drawing.png", dataBase64: await toDataUrl(cs.left.src), page: 0 };
-    else { toast("请先在「② 客户图纸」载入 PDF 或图纸图片"); return; }
-
+    else { toast("请先选择客户图纸"); return; }
     setOcrBusy(true, "本地离线 OCR 识别中…");
     const res = await bridgeRequest({ type: "parseDrawing", renderOnly: false, ...req }, 120000);
     setOcrBusy(false);
-    if (!res || !res.ok) { toast("图纸识别失败：" + ((res && res.message) || "未知错误")); return; }
+    if (!res || !res.ok) { toast("识别失败：" + ((res && res.message) || "未知错误")); return; }
     openReviewModal(res);
   }
 
@@ -717,16 +814,13 @@
     setOcrBusy(true, `渲染第 ${next + 1} 页…`);
     const res = await bridgeRequest({ type: "parseDrawing", ...req }, 35000);
     setOcrBusy(false);
-    if (res && res.ok && res.preview_uri) {
-      cs.left.pdfPage = next;
-      loadImageToPane("left", res.preview_uri, cs.left.name);
-    }
+    if (res && res.ok && res.preview_uri) { cs.left.pdfPage = next; loadBlueprintImage(res.preview_uri, cs.left.name); }
   }
 
   async function handleTableFile(file) {
     if (!file) return;
     if (/\.xlsx$/i.test(file.name)) {
-      if (!bridge) { toast("离线解析 .xlsx 需在桌面应用中运行，或在 Excel 复制后 Ctrl+V 粘贴"); return; }
+      if (!bridge) { toast("离线解析 .xlsx 需在桌面应用中运行"); return; }
       const durl = await readFileAsDataUrl(file);
       const res = await bridgeRequest({ type: "parseSpreadsheet", filename: file.name, dataBase64: durl });
       if (!res || !res.ok) { toast("Excel 解析失败：" + ((res && res.message) || "未知错误")); return; }
@@ -737,204 +831,884 @@
   }
 
   function applyImportedTableText(text, sourceLabel) {
+    const v = activeView();
     $("tablePaste").value = text;
-    const r = parseTableText(text, true);
+    const r = parseTableIntoView(v, text, true);
     if (!r.ok) { toast(r.message); return; }
-    cs.tableFileName = sourceLabel || "数据表格";
+    v.tableName = sourceLabel || `${v.name}数据表`;
     renderAll();
     scheduleAutoSave();
-    toast(`已解析 ${cs.tableFileName}：${r.count} 项${r.maxTrials >= 2 ? ` × ${r.maxTrials} 次` : ""}`);
+    toast(`【${v.name}】已导入 ${r.count} 项${r.maxTrials >= 2 ? ` × ${r.maxTrials} 次` : ""} · 直接在图上点击即可弹窗绑定尺寸`);
   }
 
   function setOcrBusy(busy, label) {
     cs.ocrBusy = busy;
-    const pill = $("ocrPill"), btn = $("btnRunOcr");
+    const pill = $("ocrPill");
     if (pill) {
       pill.classList.toggle("busy", busy);
       pill.classList.toggle("ok", !busy && cs.ocrStatus.available);
       pill.textContent = busy ? (label || "识别中…") : (cs.ocrStatus.available ? (cs.ocrStatus.bundled ? "内置离线 OCR 就绪" : "本机 OCR 就绪") : "手动标点模式");
     }
-    if (btn) { btn.disabled = busy; btn.textContent = busy ? "识别中…" : "🔍 OCR识图"; }
+    ["btnRunOcrTop", "bmOcr"].forEach(id => { const b = $(id); if (b) b.disabled = busy; });
   }
 
-  function openReviewModal(res) {
-    cs.lastOcrResult = res;
-    $("rdTitle").textContent = `${res.mode_label || "图纸离线识别结果"}（${res.item_count || 0} 项 · 耗时 ${res.elapsed_sec || 0}s）`;
-    $("rdSub").textContent = `客户：${res.customer || "未识别"} · 图号：${res.drawing_no || "—"} · ${res.general_note || "请核对标黄项后应用"}`;
-    const tb = $("rdTbody");
-    tb.innerHTML = "";
-    (res.items || []).forEach((it, idx) => {
-      const tr = document.createElement("tr");
-      if (it.needs_review) tr.className = "is-warn";
-      tr.innerHTML = `
-        <td style="text-align:center;font-family:var(--mono);font-weight:700;">#${it.index || idx + 1}</td>
-        <td>${it.crop_uri ? `<img class="rd-crop" src="${it.crop_uri}" alt="切片"/>` : "—"}</td>
-        <td><input data-k="name" value="${esc(it.name || it.symbol || "")}"/></td>
-        <td><input data-k="view" value="${esc(it.view || "主视图")}" style="width:76px;"/></td>
-        <td><input data-k="nom" value="${esc(it.nom_str ?? it.nom ?? "")}" style="width:76px;font-family:var(--mono);"/></td>
-        <td><input data-k="up" value="${esc(it.up_str ?? it.up ?? "+0.05")}" style="width:70px;font-family:var(--mono);"/></td>
-        <td><input data-k="low" value="${esc(it.low_str ?? it.low ?? "-0.05")}" style="width:70px;font-family:var(--mono);"/></td>
-        <td style="font-size:11px;color:var(--ink-2);">${it.needs_review ? "⚠️ 建议复核" : "✅ 高置信"}<div style="font-size:10px;color:var(--ink-3);">${esc(it.note || "")}</div></td>`;
-      tb.appendChild(tr);
-    });
-    $("reviewModal").classList.add("on");
+  /* ========================================================================
+     6. 原地弹出「绑定表格尺寸」浮窗 & 已有标点编辑泡
+     ======================================================================== */
+  function positionPopoverNear(popEl, clientX, clientY) {
+    popEl.classList.add("on");
+    const pw = popEl.offsetWidth || 326, ph = popEl.offsetHeight || 340;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let x = clientX + 14, y = clientY + 14;
+    if (x + pw > vw - 12) x = Math.max(12, clientX - pw - 14);
+    if (y + ph > vh - 12) y = Math.max(54, vh - ph - 12);
+    popEl.style.left = Math.round(x) + "px";
+    popEl.style.top = Math.round(y) + "px";
   }
 
-  function applyReviewModal() {
-    const res = cs.lastOcrResult;
-    if (!res) return;
-    const rows = Array.from(document.querySelectorAll("#rdTbody tr"));
-    const [pw, ph] = res.preview_size || [cs.left.w || 1000, cs.left.h || 750];
-    const items = rows.map((tr, i) => {
-      const orig = (res.items || [])[i] || {};
-      const g = k => tr.querySelector(`input[data-k="${k}"]`)?.value ?? "";
-      const nom = toNum(g("nom")) ?? orig.nom ?? 0;
-      const up = toNum(g("up")) ?? orig.up ?? 0.05;
-      let low = toNum(g("low")) ?? orig.low ?? -0.05;
-      if (low > 0) low = -low;
-      const prev = cs.items[i];
-      const item = buildMeasuredItem({
-        index: i + 1, name: g("name") || `尺寸 ${i + 1}`, view: g("view") || "主视图",
-        nom, up, low, actual: prev ? prev.actual : null, trials: prev ? prev.trials : [], note: orig.note || ""
-      });
-      if (orig.hotspot && pw > 0 && ph > 0) {
-        item.leftPin = { type: "point", u: clamp((orig.hotspot.cx || 0) / pw, 0.02, 0.98), v: clamp((orig.hotspot.cy || 0) / ph, 0.02, 0.98) };
-      } else if (prev && prev.leftPin) item.leftPin = prev.leftPin;
-      if (prev && prev.rightPin) item.rightPin = prev.rightPin;
-      return item;
-    });
-    if (res.customer && res.customer !== "客户" && !cs.meta.customer) cs.meta.customer = res.customer;
-    if (res.sample && !cs.meta.sample) cs.meta.sample = res.sample;
-    cs.items = items;
-    cs.activeId = items[0]?.id || null;
-    $("reviewModal").classList.remove("on");
-    if (res.preview_uri) loadImageToPane("left", res.preview_uri, res.source_file || cs.left.name);
-    else { renderAll(); scheduleAutoSave(); }
-    toast(`已应用 ${items.length} 项图纸尺寸`);
-  }
-
-  /* ---- 9项×20次内置双屏样例 ---- */
-  function makeDemoBlueprintSvg() {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="680" viewBox="0 0 960 680">
-      <rect width="960" height="680" fill="#ffffff"/>
-      <rect x="20" y="20" width="920" height="640" fill="none" stroke="#1e293b" stroke-width="2.5"/>
-      <rect x="30" y="30" width="900" height="620" fill="none" stroke="#475569" stroke-width="1"/>
-      <text x="48" y="64" font-family="Microsoft YaHei,sans-serif" font-size="18" font-weight="700" fill="#0f172a">客户工程图纸 · 精密阶梯金属连接件（俯视图 / mm）</text>
-      <g transform="translate(210,165)">
-        <rect x="0" y="0" width="540" height="310" rx="44" fill="#f8fafc" stroke="#0f172a" stroke-width="3"/>
-        <rect x="46" y="42" width="448" height="226" rx="22" fill="#ffffff" stroke="#334155" stroke-width="2"/>
-        <circle cx="145" cy="155" r="78" fill="#eff6ff" stroke="#0f172a" stroke-width="2.5"/>
-        <circle cx="145" cy="155" r="44" fill="#ffffff" stroke="#1d4ed8" stroke-width="2" stroke-dasharray="5 3"/>
-        <circle cx="385" cy="155" r="64" fill="#eff6ff" stroke="#0f172a" stroke-width="2.5"/>
-        <circle cx="385" cy="155" r="34" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
-        <rect x="242" y="122" width="56" height="66" rx="8" fill="#f1f5f9" stroke="#0f172a" stroke-width="2"/>
-      </g></svg>`;
-    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-  }
-  function makeDemoShotSvg() {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="760" height="920" viewBox="0 0 760 920">
-      <rect width="760" height="920" fill="#0b1220"/>
-      <rect x="0" y="0" width="760" height="44" fill="#1e293b"/>
-      <text x="18" y="28" font-family="Microsoft YaHei,sans-serif" font-size="14" font-weight="700" fill="#e2e8f0">JONVIS 闪测仪实景画面 · 竖向摆放 (-90°)</text>
-      <rect x="50" y="76" width="660" height="794" rx="16" fill="#d8e3ee"/>
-      <g transform="translate(380,473) rotate(-90) translate(-270,-155)">
-        <rect x="0" y="0" width="540" height="310" rx="44" fill="#1f2937" stroke="#0f172a" stroke-width="3"/>
-        <rect x="46" y="42" width="448" height="226" rx="22" fill="#374151" stroke="#111827" stroke-width="2"/>
-        <circle cx="145" cy="155" r="78" fill="#dbeafe" stroke="#22c55e" stroke-width="3"/>
-        <circle cx="145" cy="155" r="44" fill="#475569" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="6 4"/>
-        <circle cx="385" cy="155" r="64" fill="#dbeafe" stroke="#22c55e" stroke-width="3"/>
-        <circle cx="385" cy="155" r="34" fill="#475569" stroke="#38bdf8" stroke-width="2.5"/>
-        <rect x="242" y="122" width="56" height="66" rx="8" fill="#cbd5e1" stroke="#f59e0b" stroke-width="2.5"/>
-      </g></svg>`;
-    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-  }
-
-  function loadDualDemo() {
-    cs.projectId = "";
-    cs.title = "廊坊示范精密件-检测报告";
-    cs.meta.customer = "廊坊精密五金示范客户";
-    cs.meta.sample = "精密阶梯金属连接件";
-    cs.meta.model = "WTX-SC系列";
-    cs.meta.engineer = "应用工程师";
-    cs.meta.cycle = "2.42 s / 件";
-    cs.meta.fixture = "免定制工装，直接平放载物玻璃";
-    cs.meta.batchCode = "20261112";
-
-    const specs = [
-      { name: "半径 1 (左外圆 R)", nom: 7.7966, up: 0.01, low: -0.01, base: 7.8002, amp: 0.0005, lp: { type: "point", u: 0.370, v: 0.471 }, rp: { type: "point", u: 0.500, v: 0.650 } },
-      { name: "半径 2 (左内阶梯圆 R)", nom: 3.9990, up: 0.01, low: -0.01, base: 4.0008, amp: 0.0024, lp: { type: "point", u: 0.370, v: 0.415 }, rp: { type: "point", u: 0.458, v: 0.650 } },
-      { name: "半径 3 (右外圆 R)", nom: 3.8461, up: 0.01, low: -0.01, base: 3.8470, amp: 0.0012, lp: { type: "point", u: 0.620, v: 0.471 }, rp: { type: "point", u: 0.500, v: 0.389 } },
-      { name: "半径 4 (右内孔 R)", nom: 3.2345, up: 0.01, low: -0.01, base: 3.2356, amp: 0.0011, lp: { type: "point", u: 0.620, v: 0.422 }, rp: { type: "point", u: 0.464, v: 0.389 } },
-      { name: "槽宽 5 (中槽定位宽)", nom: 2.5579, up: 0.01, low: -0.01, base: 2.5568, amp: 0.0016, lp: { type: "point", u: 0.500, v: 0.471 }, rp: { type: "point", u: 0.500, v: 0.514 } },
-      { name: "总长 6 (外轮廓总长)", nom: 8.4990, up: 0.01, low: -0.01, base: 8.5011, amp: 0.0014, lp: { type: "line", u1: 0.219, v1: 0.285, u2: 0.781, v2: 0.285 }, rp: null },
-      { name: "总宽 7 (外轮廓总宽)", nom: 4.2460, up: 0.01, low: -0.01, base: 4.2478, amp: 0.0013, lp: { type: "line", u1: 0.255, v1: 0.243, u2: 0.255, v2: 0.699 }, rp: null },
-      { name: "孔心距 8 (两主孔距)", nom: 6.5785, up: 0.01, low: -0.01, base: 6.5792, amp: 0.0015, lp: { type: "line", u1: 0.370, v1: 0.471, u2: 0.620, v2: 0.471 }, rp: null },
-      { name: "角度 9 (槽口直角)", nom: 90.0000, up: 0.01, low: -0.01, base: 90.0035, amp: 0.004, lp: { type: "point", u: 0.745, v: 0.471 }, rp: null }
-    ];
-    const lines = [
-      ["序号", "时间", "OK/NG", ...specs.map(s => s.name)].join("\t"),
-      ["", "", "标准值", ...specs.map(s => s.nom)].join("\t"),
-      ["", "", "上公差", ...specs.map(s => s.up)].join("\t"),
-      ["", "", "下公差", ...specs.map(s => s.low)].join("\t")
-    ];
-    for (let t = 1; t <= 20; t++) {
-      lines.push([String(t), `20261112-${t}`, "OK", ...specs.map((s, si) => (s.base + Math.sin(t * 0.9 + si * 1.7) * s.amp * 0.65).toFixed(4))].join("\t"));
+  function closeAllPopovers(clearPending = false) {
+    ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop"].forEach(id => $(id)?.classList.remove("on"));
+    if (clearPending) {
+      cs.pendingPin = null;
+      cs.ghostPin = null;
+      updateTransforms();
+      renderControls();
     }
-    parseTableText(lines.join("\n"), false);
-    cs.tableFileName = "9项×20次示范表.tsv";
-    $("tablePaste").value = cs.rawTableText;
-    cs.items.forEach((it, i) => { if (specs[i]?.lp) it.leftPin = specs[i].lp; if (specs[i]?.rp) it.rightPin = specs[i].rp; });
-    cs.activeId = cs.items[0]?.id || null;
-    cs.right.rot = 0; cs.right.flipX = false; cs.onionOpacity = 0; cs.align = null;
-    loadImageToPane("left", makeDemoBlueprintSvg(), "示例-客户工程图纸.svg", () => {
-      loadImageToPane("right", makeDemoShotSvg(), "示例-闪测仪截图(-90°).svg", () => {
-        toast("已载入双屏样例：可体验「🧲 两点自动对齐」「◐ 叠图透视」与「⬇ 导出离线 H5」");
+  }
+
+  function openBindPopover(clientX, clientY) {
+    ["pinEditPopover", "shotMenuPop", "bpMenuPop"].forEach(id => $(id)?.classList.remove("on"));
+    const v = activeView();
+    $("bpPopTitle").textContent = cs.pendingPin?.rebindItemId ? "换绑表格尺寸" : `绑定尺寸 · ${v.name}`;
+    $("bpSearch").value = "";
+    $("bpCustomRow").style.display = "none";
+    cs.bindStatusOverride = "AUTO";
+    cs.bindKbdIdx = 0;
+    document.querySelectorAll("#bpStatusBar .st-chip").forEach(b => b.classList.toggle("on", b.dataset.st === "AUTO"));
+    document.querySelectorAll("#bpScopeSeg button").forEach(b => b.classList.toggle("on", b.dataset.s === cs.bindScope));
+    renderBindPopoverList();
+    positionPopoverNear($("bindPopover"), clientX, clientY);
+    setTimeout(() => $("bpSearch").focus(), 20);
+  }
+
+  function renderBindPopoverList() {
+    const listEl = $("bpPopList");
+    const kw = ($("bpSearch").value || "").trim().toLowerCase();
+    const curV = activeView();
+    const all = allItemsWithView();
+    const source = cs.bindScope === "all" ? all : all.filter(x => x.view.id === curV.id);
+
+    const filtered = source.filter(({ view, item }) => {
+      if (!kw) return true;
+      return `${item.globalIndex} ${item.index} ${item.name} ${view.name} ${item.nom}`.toLowerCase().includes(kw);
+    });
+
+    const isBound = it => !!(it.rightPin || it.leftPin);
+    const unbound = filtered.filter(x => !isBound(x.item));
+    const bound = filtered.filter(x => isBound(x.item));
+    const ordered = [...unbound, ...bound];
+    cs.bindRenderedIds = ordered.map(x => x.item.id);
+    if (cs.bindKbdIdx >= ordered.length) cs.bindKbdIdx = 0;
+
+    if (!ordered.length) {
+      listEl.innerHTML = `<div style="padding:18px 10px;text-align:center;color:var(--ink-3);font-size:11.5px;line-height:1.6;">
+        ${source.length ? "没有匹配的尺寸" : `【${esc(curV.name)}】尚未导入表格数据`}<br/>
+        点左下角 <b>＋ 自定义项</b> 立即建项，或点 <b>📊 导入/粘贴表</b>
+      </div>`;
+      return;
+    }
+
+    let html = "";
+    const renderGroup = (title, arr, startOffset) => {
+      if (!arr.length) return;
+      html += `<div class="pop-grp-lbl">${title}（${arr.length}）</div>`;
+      arr.forEach(({ view, item }, idx) => {
+        const flatIdx = startOffset + idx;
+        const st = STATUS_META[item.status] || STATUS_META.PENDING;
+        const u = item.unit || "mm";
+        const bnd = isBound(item);
+        const faceBadge = cs.bindScope === "all" ? `<span style="font-size:10px;color:var(--ink-3);">[${esc(view.name)}]</span>` : "";
+        html += `<button type="button" class="pop-item${bnd ? " is-bound" : ""}${flatIdx === cs.bindKbdIdx ? " kbd-on" : ""}" data-id="${item.id}" data-fi="${flatIdx}">
+          <div class="pop-item-l">
+            <div class="pop-item-name"><span class="pop-num">#${item.globalIndex}</span>${faceBadge}<span>${esc(item.name)}</span></div>
+            <div class="pop-item-sub">标 ${fmtNum(item.nom, 3)} · 测 ${fmtNum(item.actual, 3)} ${u}${item.trials?.length >= 2 ? ` · R ${fmtNum(item.range, 4)}` : ""}${item.outOfTolCount ? ` · ⚠️${item.outOfTolCount}超` : ""}</div>
+          </div>
+          <span class="pop-badge ${item.status}">${bnd ? "已绑" : st.label}</span>
+        </button>`;
       });
+    };
+    renderGroup("未绑定（优先推荐）", unbound, 0);
+    renderGroup("已绑定（点击迁移标点）", bound, unbound.length);
+    listEl.innerHTML = html;
+
+    listEl.querySelectorAll(".pop-item").forEach(btn => {
+      btn.addEventListener("click", () => commitBindToItem(btn.dataset.id));
+    });
+  }
+
+  function commitBindToItem(itemId) {
+    const pp = cs.pendingPin;
+    if (!pp) return;
+    const found = findItemById(itemId);
+    if (!found) return;
+    const { view, item } = found;
+    const curV = activeView();
+
+    // 若是「换绑」：清除原旧项上对应的标点，迁移到新选中的尺寸上
+    if (pp.rebindItemId && pp.rebindItemId !== itemId) {
+      const oldFound = findItemById(pp.rebindItemId);
+      if (oldFound) {
+        if (pp.leftPin) oldFound.item.leftPin = null;
+        if (pp.rightPin) { oldFound.item.rightPin = null; oldFound.item.shotId = ""; }
+      }
+    }
+
+    if (pp.leftPin) item.leftPin = pp.leftPin;
+    if (pp.rightPin) {
+      item.rightPin = pp.rightPin;
+      item.shotId = pp.shotId || curV.activeShotId || "";
+    }
+    if (cs.bindStatusOverride !== "AUTO") item.status = cs.bindStatusOverride;
+
+    cs.activeItemId = item.id;
+    cs.pendingPin = null;
+    cs.ghostPin = null;
+    closeAllPopovers(false);
+    renderAll();
+    scheduleAutoSave();
+
+    const paired = view.items.filter(x => x.leftPin && x.rightPin).length;
+    if (hasBlueprint() && paired === 2 && !view.align) {
+      toast(`已绑定 #${item.globalIndex}「${item.name}」· 已凑齐 2 组配对，点顶部「🧲 两点对齐」自动旋转对齐！`);
+    } else {
+      toast(`已绑定 #${item.globalIndex}「${item.name}」`);
+    }
+  }
+
+  function openPinEditPopover(itemId, clientX, clientY) {
+    ["bindPopover", "shotMenuPop", "bpMenuPop"].forEach(id => $(id)?.classList.remove("on"));
+    const found = findItemById(itemId);
+    if (!found) return;
+    const { view, item } = found;
+    cs.editPinItemId = item.id;
+    cs.activeItemId = item.id;
+    const u = item.unit || "mm";
+    $("epTitle").textContent = `#${item.globalIndex} ${item.name} (${view.name})`;
+    $("epMetrics").innerHTML = `标准值：<b>${fmtNum(item.nom)} ${u}</b>（${item.low >= 0 ? "+" : ""}${item.low} / +${Math.abs(item.up)}）<br/>` +
+      `实测${item.trials?.length >= 2 ? `${item.trials.length}次均值` : "值"}：<b>${fmtNum(item.actual)} ${u}</b>` +
+      (item.trials?.length >= 2 ? ` · 极差 <b>${fmtNum(item.range)}</b> (${item.tolUsagePct ?? "—"}%)` : "");
+    $("epNoteInp").value = item.note || "";
+    document.querySelectorAll("#epStatusBar .st-chip").forEach(b => b.classList.toggle("on", b.dataset.st === item.status));
+    positionPopoverNear($("pinEditPopover"), clientX, clientY);
+    renderAll();
+  }
+
+  /* ========================================================================
+     7. 全屏画布绘制、标点反旋正向、跨屏 Bezier 连线与鼠标交互
+     ======================================================================== */
+  function updateOnion() {
+    const onion = $("onionImg"), v = activeView();
+    if (!cs.left.w || !v.right.w || !v.right.src || cs.onionOpacity <= 0) { onion.classList.remove("on"); return; }
+    if (onion.getAttribute("src") !== v.right.src) onion.src = v.right.src;
+    onion.classList.add("on");
+    onion.style.opacity = String(cs.onionOpacity / 100);
+    onion.style.width = v.right.w + "px"; onion.style.height = v.right.h + "px";
+    const flip = v.right.flipX ? -1 : 1;
+    if (v.align && !!v.align.flipX === !!v.right.flipX) {
+      const { a, b, cLx, cLy, cRx, cRy, scaleRtoL, rotDeg } = v.align;
+      onion.style.left = (cs.left.w / 2 + cLx - (a * cRx - b * cRy)) + "px";
+      onion.style.top = (cs.left.h / 2 + cLy - (b * cRx + a * cRy)) + "px";
+      onion.style.transform = `translate(-50%, -50%) scale(${scaleRtoL}) rotate(${rotDeg}deg) scaleX(${flip})`;
+    } else {
+      const fitS = Math.min(cs.left.w / v.right.w, cs.left.h / v.right.h);
+      onion.style.left = (cs.left.w / 2) + "px"; onion.style.top = (cs.left.h / 2) + "px";
+      onion.style.transform = `translate(-50%, -50%) scale(${fitS}) rotate(${v.right.rot || 0}deg) scaleX(${flip})`;
+    }
+  }
+
+  function updateTransforms() {
+    ["left", "right"].forEach(side => {
+      const p = getPaneObj(side);
+      const layer = $(side === "left" ? "leftLayer" : "rightLayer");
+      const zp = $(side === "left" ? "leftZoomVal" : "rightZoomVal");
+      if (layer && p.w) {
+        layer.style.transform = `translate(-50%, -50%) translate(${p.tx.toFixed(2)}px, ${p.ty.toFixed(2)}px) scale(${p.scale.toFixed(5)}) rotate(${p.rot || 0}deg) scaleX(${p.flipX ? -1 : 1})`;
+      }
+      if (zp) zp.textContent = Math.round((p.scale || 1) * 100) + "%";
+    });
+    updateOnion();
+    renderPanePins("left");
+    renderPanePins("right");
+    drawBridges();
+  }
+
+  function renderPanePins(side) {
+    const svg = $(side === "left" ? "leftPins" : "rightPins");
+    const p = getPaneObj(side), v = activeView();
+    if (!svg || !p.w || !p.h) { if (svg) svg.innerHTML = ""; return; }
+    svg.setAttribute("viewBox", `0 0 ${p.w} ${p.h}`);
+    const invS = 1 / Math.max(0.08, p.scale || 1), flip = p.flipX ? -1 : 1, rot = p.rot || 0;
+    allItemsWithView();
+
+    // 左图显示当前面的标注点（同时淡显其他面的点便于整体参考）；右图只显示贴在当前截图上的点
+    const drawList = side === "left"
+      ? allItemsWithView().filter(({ item }) => !!item.leftPin)
+      : v.items.filter(it => it.rightPin && (!it.shotId || it.shotId === v.activeShotId)).map(item => ({ view: v, item }));
+
+    let html = "";
+    for (const { view, item } of drawList) {
+      const pin = side === "left" ? item.leftPin : item.rightPin;
+      const isSameFace = view.id === v.id;
+      const isAct = item.id === cs.activeItemId, isHov = item.id === cs.hoverItemId;
+      const st = STATUS_META[item.status] || STATUS_META.PENDING;
+      const col = isAct ? "#cc5a35" : (isHov ? "#2563eb" : st.color);
+      const op = isSameFace ? 1 : 0.42;
+
+      let px, py, lineHtml = "";
+      if (pin.type === "line") {
+        const x1 = pin.u1 * p.w, y1 = pin.v1 * p.h, x2 = pin.u2 * p.w, y2 = pin.v2 * p.h;
+        px = (x1 + x2) / 2; py = (y1 + y2) / 2;
+        const sw = (isAct ? 3.2 : 2.2) * invS, er = 4.2 * invS;
+        lineHtml = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="${sw + 2 * invS}" stroke-linecap="round" opacity=".82"/>
+          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${sw}" stroke-linecap="round"/>
+          <circle cx="${x1}" cy="${y1}" r="${er}" fill="${col}" stroke="#fff" stroke-width="${1.5 * invS}"/>
+          <circle cx="${x2}" cy="${y2}" r="${er}" fill="${col}" stroke="#fff" stroke-width="${1.5 * invS}"/>`;
+      } else { px = pin.u * p.w; py = pin.v * p.h; }
+
+      const r = isAct ? 13 : (isHov ? 12 : 10.5);
+      html += `<g class="pin-node" data-side="${side}" data-id="${item.id}" opacity="${op}">${lineHtml}
+        <g transform="translate(${px.toFixed(2)},${py.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
+          <circle r="${r + 7}" fill="${col}" opacity="${isAct || isHov ? 0.35 : 0.14}"/>
+          <circle r="${r}" fill="${col}" stroke="#fff" stroke-width="2.2"/>
+          <text y="4" text-anchor="middle" fill="#fff" font-size="${isAct ? 11.5 : 10.5}" font-weight="800" font-family="Consolas,monospace">${item.globalIndex}</text>
+        </g></g>`;
+    }
+
+    // 待绑定的临时锚点（? 脉冲标记）
+    const pend = cs.pendingPin && (side === "left" ? cs.pendingPin.leftPin : cs.pendingPin.rightPin);
+    if (pend) {
+      const px = (pend.type === "line" ? (pend.u1 + pend.u2) / 2 : pend.u) * p.w;
+      const py = (pend.type === "line" ? (pend.v1 + pend.v2) / 2 : pend.v) * p.h;
+      const lSvg = pend.type === "line"
+        ? `<line x1="${pend.u1 * p.w}" y1="${pend.v1 * p.h}" x2="${pend.u2 * p.w}" y2="${pend.v2 * p.h}" stroke="#f59e0b" stroke-width="${3 * invS}" stroke-dasharray="${6 * invS} ${4 * invS}"/>`
+        : "";
+      html += `<g>${lSvg}<g transform="translate(${px.toFixed(2)},${py.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
+        <circle class="ghost-ring" r="20" fill="rgba(245,158,11,.24)" stroke="#f59e0b" stroke-width="2" stroke-dasharray="4 3"/>
+        <circle r="11.5" fill="#f59e0b" stroke="#fff" stroke-width="2.2"/>
+        <text y="4" text-anchor="middle" fill="#fff" font-size="12" font-weight="800">?</text>
+      </g></g>`;
+    }
+
+    // 双屏两点对齐后：点完左图立即在右图弹出虚线预测准星
+    if (side === "right" && cs.ghostPin) {
+      const gx = cs.ghostPin.u * p.w, gy = cs.ghostPin.v * p.h;
+      html += `<g class="ghost-pin" id="ghostPin">
+        <g transform="translate(${gx.toFixed(2)},${gy.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
+          <circle class="ghost-ring" r="22" fill="rgba(204,90,53,.18)" stroke="#cc5a35" stroke-width="2" stroke-dasharray="5 3"/>
+          <line x1="-14" y1="0" x2="14" y2="0" stroke="#cc5a35" stroke-width="1.6"/>
+          <line x1="0" y1="-14" x2="0" y2="14" stroke="#cc5a35" stroke-width="1.6"/>
+          <rect x="-54" y="-36" width="108" height="19" rx="6" fill="#1d1b18" opacity=".92"/>
+          <text y="-23" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">点此落点并绑定</text>
+        </g></g>`;
+    }
+
+    // 实时画线预览
+    if (dragState && dragState.kind === "drawLine" && dragState.side === side) {
+      html += `<line x1="${dragState.u1 * p.w}" y1="${dragState.v1 * p.h}" x2="${dragState.u2 * p.w}" y2="${dragState.v2 * p.h}" stroke="#cc5a35" stroke-width="${2.8 * invS}" stroke-dasharray="${6 * invS} ${4 * invS}"/>`;
+    }
+    svg.innerHTML = html;
+  }
+
+  function drawBridges() {
+    const svg = $("bridgeSvg"), stage = $("compareStage"), v = activeView();
+    if (!cs.showBridge || !cs.left.w || !v.right.w) { svg.innerHTML = ""; return; }
+    const stR = stage.getBoundingClientRect();
+    const lR = $("leftViewport").getBoundingClientRect(), rR = $("rightViewport").getBoundingClientRect();
+    const list = cs.bridgeAll
+      ? v.items.filter(it => it.leftPin && it.rightPin && (!it.shotId || it.shotId === v.activeShotId))
+      : v.items.filter(it => it.leftPin && it.rightPin && (!it.shotId || it.shotId === v.activeShotId) && (it.id === cs.hoverItemId || it.id === cs.activeItemId));
+    let html = "";
+    for (const it of list) {
+      const lu = it.leftPin.type === "line" ? (it.leftPin.u1 + it.leftPin.u2) / 2 : it.leftPin.u;
+      const lv = it.leftPin.type === "line" ? (it.leftPin.v1 + it.leftPin.v2) / 2 : it.leftPin.v;
+      const ru = it.rightPin.type === "line" ? (it.rightPin.u1 + it.rightPin.u2) / 2 : it.rightPin.u;
+      const rv = it.rightPin.type === "line" ? (it.rightPin.v1 + it.rightPin.v2) / 2 : it.rightPin.v;
+      const lp = imgToViewport("left", lu, lv), rp = imgToViewport("right", ru, rv);
+      if (!lp || !rp || lp.x < 0 || lp.x > lR.width || lp.y < 0 || lp.y > lR.height || rp.x < 0 || rp.x > rR.width || rp.y < 0 || rp.y > rR.height) continue;
+      const x1 = lR.left - stR.left + lp.x, y1 = lR.top - stR.top + lp.y;
+      const x2 = rR.left - stR.left + rp.x, y2 = rR.top - stR.top + rp.y;
+      const foc = (it.id === cs.activeItemId || it.id === cs.hoverItemId);
+      const col = foc ? "#cc5a35" : "#4f7a5c";
+      const dx = Math.max(70, Math.abs(x2 - x1) * 0.34);
+      const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      html += `<path d="${d}" fill="none" stroke="rgba(255,255,255,.78)" stroke-width="${foc ? 5 : 3}" opacity="${foc ? 0.8 : 0.45}"/>
+        <path d="${d}" fill="none" stroke="${col}" stroke-width="${foc ? 2.4 : 1.5}" stroke-dasharray="${foc ? "7 4" : "4 4"}"/>
+        <circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="${foc ? 4.5 : 3}" fill="${col}"/><circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${foc ? 4.5 : 3}" fill="${col}"/>`;
+    }
+    svg.innerHTML = html;
+  }
+
+  /* ---- 落点动作（单图直接弹绑定框；双屏选一：先左后右再弹绑定框） ---- */
+  function handlePinPlacement(side, pinObj, clientX, clientY) {
+    const v = activeView();
+    if (!hasBlueprint()) {
+      // 无客户图纸 → 单图标注模式：原地立刻弹出「绑定表格尺寸」浮窗！
+      cs.pendingPin = { leftPin: null, rightPin: pinObj, shotId: v.activeShotId, anchorX: clientX, anchorY: clientY };
+      updateTransforms();
+      renderControls();
+      openBindPopover(clientX, clientY);
+      return;
+    }
+
+    // 有客户图纸 → 双屏对比模式（选一：先点左图 → 再点右图 → 弹出绑定框）
+    if (side === "left") {
+      const pred = predictRightUV(pinObj);
+      cs.pendingPin = { leftPin: pinObj, rightPin: null, shotId: v.activeShotId, anchorX: clientX, anchorY: clientY };
+      cs.ghostPin = pred;
+      closeAllPopovers(false);
+      updateTransforms();
+      renderControls();
+      return;
+    }
+
+    // 右图落点：若已有左图待配对锚点则配成一对并立刻弹窗；否则单右图落点也直接弹窗绑定！
+    if (cs.pendingPin && cs.pendingPin.leftPin) {
+      cs.pendingPin.rightPin = pinObj;
+      cs.pendingPin.shotId = v.activeShotId;
+      cs.pendingPin.anchorX = clientX;
+      cs.pendingPin.anchorY = clientY;
+      cs.ghostPin = null;
+    } else {
+      cs.pendingPin = { leftPin: null, rightPin: pinObj, shotId: v.activeShotId, anchorX: clientX, anchorY: clientY };
+    }
+    updateTransforms();
+    renderControls();
+    openBindPopover(clientX, clientY);
+  }
+
+  function zoomPaneAt(side, factor, vx, vy) {
+    const p = getPaneObj(side), vp = $(side === "left" ? "leftViewport" : "rightViewport"), v = activeView();
+    if (!p.w) return;
+    const oldS = p.scale, newS = clamp(oldS * factor, 0.08, 12), ratio = newS / oldS;
+    if (Math.abs(ratio - 1) < 1e-5) return;
+    const x2 = (vx - vp.clientWidth / 2 - p.tx) / oldS, y2 = (vy - vp.clientHeight / 2 - p.ty) / oldS;
+    p.scale = newS; p.tx = vx - vp.clientWidth / 2 - x2 * newS; p.ty = vy - vp.clientHeight / 2 - y2 * newS;
+
+    if (cs.syncView && cs.left.w && v.right.w) {
+      const oSide = side === "left" ? "right" : "left", op = getPaneObj(oSide), ovp = $(oSide === "left" ? "leftViewport" : "rightViewport");
+      const oOld = op.scale, oNew = clamp(oOld * ratio, 0.08, 12);
+      let fx = ovp.clientWidth / 2, fy = ovp.clientHeight / 2;
+      if (v.align && side === "left") {
+        const uv = viewportToImgUV("left", vx, vy);
+        const pt = uv && predictRightUV({ type: "point", u: uv.u, v: uv.v });
+        const vpt = pt && imgToViewport("right", pt.u, pt.v);
+        if (vpt) { fx = vpt.x; fy = vpt.y; }
+      }
+      const ox2 = (fx - ovp.clientWidth / 2 - op.tx) / oOld, oy2 = (fy - ovp.clientHeight / 2 - op.ty) / oOld;
+      op.scale = oNew; op.tx = fx - ovp.clientWidth / 2 - ox2 * oNew; op.ty = fy - ovp.clientHeight / 2 - oy2 * oNew;
+    }
+    updateTransforms();
+  }
+
+  function applyPan(side, dx, dy) {
+    const p = getPaneObj(side), v = activeView();
+    p.tx += dx; p.ty += dy;
+    if (cs.syncView && cs.left.w && v.right.w) {
+      const oSide = side === "left" ? "right" : "left", op = getPaneObj(oSide);
+      const base = v.align ? (side === "left" ? v.align.scaleLtoR : v.align.scaleRtoL) : (side === "left" ? op.w / p.w : p.w / op.w);
+      const ratio = clamp((base * op.scale) / Math.max(1e-5, p.scale), 0.15, 6);
+      op.tx += dx * ratio; op.ty += dy * ratio;
+    }
+    updateTransforms();
+  }
+
+  function bindViewport(side) {
+    const vp = $(side === "left" ? "leftViewport" : "rightViewport");
+    vp.addEventListener("wheel", e => {
+      e.preventDefault();
+      const r = vp.getBoundingClientRect();
+      zoomPaneAt(side, e.deltaY < 0 ? 1.14 : 1 / 1.14, e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+
+    vp.addEventListener("pointerdown", e => {
+      if (e.target.closest(".empty-acts, .shot-float-strip")) return;
+      if (e.button === 2) return;
+      const r = vp.getBoundingClientRect(), vx = e.clientX - r.left, vy = e.clientY - r.top;
+
+      // 1) 右图虚线预测准星一键落点并弹绑定框
+      if (side === "right" && e.target.closest("#ghostPin") && cs.ghostPin) {
+        e.stopPropagation();
+        handlePinPlacement("right", { type: "point", u: cs.ghostPin.u, v: cs.ghostPin.v }, e.clientX, e.clientY);
+        return;
+      }
+
+      // 2) 点击已有标点：支持单击弹编辑泡 / 拖动微调位置
+      const pinEl = e.target.closest(".pin-node");
+      if (pinEl && e.button === 0 && !e.altKey) {
+        e.stopPropagation();
+        const id = pinEl.dataset.id;
+        const found = findItemById(id);
+        const uv = viewportToImgUV(side, vx, vy);
+        if (found && uv) {
+          if (found.view.id !== activeView().id) switchActiveView(found.view.id);
+          const orig = side === "left" ? found.item.leftPin : found.item.rightPin;
+          dragState = { kind: "movePin", side, id, sx: e.clientX, sy: e.clientY, orig: JSON.parse(JSON.stringify(orig)), su: uv.u, sv: uv.v, moved: false };
+          vp.setPointerCapture(e.pointerId);
+        }
+        return;
+      }
+
+      closeAllPopovers(false);
+      const p = getPaneObj(side);
+      // 3) 拖动平移（中键 / 拖动画布模式 / 尚无图）
+      if (e.button === 1 || cs.interactMode !== "pin" || !p.w) {
+        dragState = { kind: "pan", side, lx: e.clientX, ly: e.clientY };
+        vp.classList.add("panning"); vp.setPointerCapture(e.pointerId); return;
+      }
+
+      // 4) 标点模式：单击圆点 / 拖拽画线段
+      const uv = viewportToImgUV(side, vx, vy);
+      if (!uv) return;
+      if (cs.pinTool === "line") {
+        dragState = { kind: "drawLine", side, u1: uv.u, v1: uv.v, u2: uv.u, v2: uv.v };
+        vp.setPointerCapture(e.pointerId);
+      } else {
+        handlePinPlacement(side, { type: "point", u: uv.u, v: uv.v }, e.clientX, e.clientY);
+      }
+    });
+
+    vp.addEventListener("pointermove", e => {
+      const pinEl = e.target.closest(".pin-node"), nh = pinEl ? pinEl.dataset.id : null;
+      if (!dragState && nh !== cs.hoverItemId) { cs.hoverItemId = nh; renderPanePins("left"); renderPanePins("right"); drawBridges(); }
+      if (!dragState || dragState.side !== side) return;
+      const r = vp.getBoundingClientRect(), vx = e.clientX - r.left, vy = e.clientY - r.top;
+
+      if (dragState.kind === "pan") {
+        applyPan(side, e.clientX - dragState.lx, e.clientY - dragState.ly);
+        dragState.lx = e.clientX; dragState.ly = e.clientY;
+      } else if (dragState.kind === "movePin") {
+        if (Math.hypot(e.clientX - dragState.sx, e.clientY - dragState.sy) < 4) return;
+        dragState.moved = true;
+        const uv = viewportToImgUV(side, vx, vy), found = findItemById(dragState.id);
+        if (!uv || !found) return;
+        const du = uv.u - dragState.su, dv = uv.v - dragState.sv, o = dragState.orig;
+        const upd = o.type === "line"
+          ? { type: "line", u1: clamp(o.u1 + du, 0, 1), v1: clamp(o.v1 + dv, 0, 1), u2: clamp(o.u2 + du, 0, 1), v2: clamp(o.v2 + dv, 0, 1) }
+          : { type: "point", u: clamp(o.u + du, 0, 1), v: clamp(o.v + dv, 0, 1) };
+        if (side === "left") found.item.leftPin = upd; else found.item.rightPin = upd;
+        updateTransforms();
+      } else if (dragState.kind === "drawLine") {
+        const uv = viewportToImgUV(side, vx, vy);
+        if (uv) { dragState.u2 = uv.u; dragState.v2 = uv.v; renderPanePins(side); }
+      }
+    });
+
+    vp.addEventListener("pointerup", e => {
+      if (!dragState || dragState.side !== side) return;
+      const st = dragState; dragState = null; vp.classList.remove("panning");
+      try { vp.releasePointerCapture(e.pointerId); } catch {}
+      if (st.kind === "drawLine") {
+        const pinObj = Math.hypot(st.u2 - st.u1, st.v2 - st.v1) < 0.012
+          ? { type: "point", u: st.u1, v: st.v1 }
+          : { type: "line", u1: st.u1, v1: st.v1, u2: st.u2, v2: st.v2 };
+        handlePinPlacement(side, pinObj, e.clientX, e.clientY);
+      } else if (st.kind === "movePin") {
+        if (st.moved) {
+          if (activeView().align) computeTwoPointAlignment(false);
+          schedulePreviewRefresh(); scheduleAutoSave();
+        } else {
+          openPinEditPopover(st.id, e.clientX, e.clientY);
+        }
+      }
+    });
+
+    vp.addEventListener("dragover", e => { e.preventDefault(); e.stopPropagation(); vp.style.outline = "2px dashed var(--accent)"; });
+    vp.addEventListener("dragleave", () => { vp.style.outline = ""; });
+    vp.addEventListener("drop", async e => {
+      e.preventDefault(); e.stopPropagation(); vp.style.outline = "";
+      const f = e.dataTransfer?.files?.[0]; if (!f) return;
+      if (/\.(csv|tsv|txt|xlsx)$/i.test(f.name)) await handleTableFile(f);
+      else if (/\.pdf$/i.test(f.name) || side === "left") await handleBlueprintFile(f);
+      else addShotToActiveView(await readFileAsDataUrl(f), f.name);
+    });
+  }
+
+  /* ========================================================================
+     8. 全屏主界面 & 抽屉渲染
+     ======================================================================== */
+  function renderMediaAndControls() {
+    const v = activeView(), bpOk = hasBlueprint(), shotOk = !!(v.right.src && v.right.w);
+
+    $("mainStage").classList.toggle("single-mode", !bpOk);
+    $("compareStage").classList.toggle("no-blueprint", !bpOk);
+    $("rightFaceTag").textContent = `${v.name} · 测量截图`;
+    $("emptyFaceName").textContent = v.name;
+
+    if (bpOk) {
+      $("leftImg").src = cs.left.src;
+      $("leftLayer").style.width = cs.left.w + "px"; $("leftLayer").style.height = cs.left.h + "px";
+      $("leftLayer").style.display = "block"; $("leftEmpty").style.display = "none";
+    } else {
+      $("leftLayer").style.display = "none"; $("leftEmpty").style.display = "flex";
+    }
+    if (shotOk) {
+      $("rightImg").src = v.right.src;
+      $("rightLayer").style.width = v.right.w + "px"; $("rightLayer").style.height = v.right.h + "px";
+      $("rightLayer").style.display = "block"; $("rightEmpty").style.display = "none";
+    } else {
+      $("rightLayer").style.display = "none"; $("rightEmpty").style.display = "flex";
+    }
+    $("leftTitle").textContent = cs.left.name || "未载入图纸";
+    $("rightTitle").textContent = v.right.name || `待收集【${v.name}】软件截图`;
+    $("pdfPager").style.display = cs.left.pdfPages > 1 ? "inline-flex" : "none";
+    $("pdfPageTxt").textContent = `${(cs.left.pdfPage || 0) + 1}/${cs.left.pdfPages}`;
+
+    // 多截图浮动缩略图条（≥2 张时浮在右下画布左下角）
+    const sf = $("shotFloatStrip");
+    sf.classList.toggle("on", v.shots.length >= 2);
+    if (v.shots.length >= 2) {
+      sf.innerHTML = "";
+      v.shots.forEach((s, idx) => {
+        const d = document.createElement("div");
+        d.className = "sf-thumb" + (s.id === v.activeShotId ? " active" : "");
+        d.title = s.name;
+        d.innerHTML = `<img src="${esc(s.src)}" alt=""/><span>#${idx + 1}</span>`;
+        d.addEventListener("click", () => selectShotInActiveView(s.id));
+        sf.appendChild(d);
+      });
+    }
+  }
+
+  function renderControls() {
+    const v = activeView(), bpOk = hasBlueprint();
+    $("btnSync").classList.toggle("on", cs.syncView);
+    $("btnBridge").classList.toggle("on", cs.showBridge);
+    $("btnBridgeAll").classList.toggle("on", cs.bridgeAll);
+    $("btnFlipX").classList.toggle("on", v.right.flipX);
+
+    const paired = v.items.filter(x => x.leftPin && x.rightPin).length;
+    const alBtn = $("btnAutoAlign");
+    alBtn.classList.toggle("ok-on", !!v.align);
+    alBtn.textContent = v.align ? `🧲 已对齐 (${v.align.rotDeg}°)` : `🧲 两点对齐 (${paired}/2)`;
+
+    $("rotSlider").value = String(v.right.rot || 0);
+    $("rotVal").textContent = (v.right.rot || 0) + "°";
+    $("onionSlider").value = String(cs.onionOpacity || 0);
+    $("onionVal").textContent = (cs.onionOpacity || 0) + "%";
+
+    const isPin = cs.interactMode === "pin";
+    $("leftViewport").classList.toggle("pin-mode", isPin);
+    $("rightViewport").classList.toggle("pin-mode", isPin);
+
+    // 双屏选一：已点左图、等待点右图时高亮右屏并显示居中引导条
+    const waitRight = !!(bpOk && cs.pendingPin && cs.pendingPin.leftPin && !cs.pendingPin.rightPin);
+    $("pendingBanner").classList.toggle("on", waitRight);
+    $("paneRight").classList.toggle("awaiting-pin", waitRight);
+    if (waitRight) {
+      $("pendingBannerTxt").textContent = cs.ghostPin
+        ? `已选左图锚点 · 右侧已预测落点（点击准星或实测位置即可弹出绑定框）`
+        : `已选左图锚点 · 请点击右侧【${v.name}】截图对应位置以弹出绑定尺寸框`;
+    }
+
+    $("compareStage").classList.toggle("hidden", cs.subTab !== "stage");
+    $("previewStage").classList.toggle("on", cs.subTab === "preview");
+    $("drawer").classList.toggle("on", cs.drawerOpen);
+    document.querySelectorAll("#subTabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === cs.subTab));
+    document.querySelectorAll("#interactSeg button").forEach(b => b.classList.toggle("on", b.dataset.mode === cs.interactMode));
+    document.querySelectorAll("#toolSeg button").forEach(b => b.classList.toggle("on", b.dataset.tool === cs.pinTool));
+    document.querySelectorAll("#drawerScopeSeg button").forEach(b => b.classList.toggle("on", b.dataset.sc === cs.drawerScope));
+    document.querySelectorAll("#previewDevices button").forEach(b => b.classList.toggle("on", b.dataset.dev === cs.previewDevice));
+    const sh = $("previewShell");
+    sh.classList.remove("mode-landscape", "mode-desktop");
+    if (cs.previewDevice === "landscape") sh.classList.add("mode-landscape");
+    if (cs.previewDevice === "desktop") sh.classList.add("mode-desktop");
+  }
+
+  function renderDrawer() {
+    const curV = activeView();
+    $("drawerTblLabel").textContent = `为【${curV.name}】导入数据表（CSV / XLSX / 粘贴）`;
+    const al = $("smartAlert");
+    if (curV.smartZeroIds.length) {
+      al.classList.add("show");
+      $("smartAlertMsg").textContent = `【${curV.name}】检测到 ${curV.smartZeroIds.length} 项标准值为 0（疑似假 NG）`;
+    } else al.classList.remove("show");
+
+    const all = allItemsWithView();
+    const list = cs.drawerScope === "all" ? all : all.filter(x => x.view.id === curV.id);
+    const bound = list.filter(x => x.item.rightPin || x.item.leftPin).length;
+    $("drawerListCount").textContent = `${cs.drawerScope === "all" ? "全部测量面" : curV.name} · ${list.length} 项（已绑 ${bound}）`;
+
+    const host = $("drawerList");
+    if (!list.length) {
+      host.innerHTML = `<div style="padding:20px 8px;text-align:center;color:var(--ink-3);font-size:11.5px;">暂无尺寸项 · 在上方粘贴/拖入 CSV 表格，或点画布自定义新增</div>`;
+      return;
+    }
+    host.innerHTML = "";
+    const bpOk = hasBlueprint();
+    list.forEach(({ view, item }) => {
+      const div = document.createElement("div");
+      div.className = "it-row" + (item.id === cs.activeItemId ? " active" : "");
+      const stOpts = Object.entries(STATUS_META).map(([k, v]) => `<option value="${k}"${item.status === k ? " selected" : ""}>${v.label}</option>`).join("");
+      const u = item.unit || "mm";
+      div.innerHTML = `
+        <div class="it-top">
+          <span class="it-num">${item.globalIndex}</span>
+          ${cs.drawerScope === "all" ? `<span class="bp-pill">${esc(view.name)}</span>` : ""}
+          <input class="it-name" value="${esc(item.name)}"/>
+          <span style="display:inline-flex;gap:3px;flex:none;">
+            ${bpOk ? `<span class="bp-pill${item.leftPin ? " ok" : ""}">L${item.leftPin ? "✓" : "○"}</span>` : ""}
+            <span class="bp-pill${item.rightPin ? " ok" : ""}">${bpOk ? "R" : "标"}${item.rightPin ? "✓" : "○"}</span>
+          </span>
+        </div>
+        <div class="it-bot">
+          <span class="it-nums">标 ${fmtNum(item.nom, 3)} · 测 ${fmtNum(item.actual, 3)} ${u}${item.trials?.length >= 2 ? ` · R ${fmtNum(item.range, 4)}` : ""}${item.outOfTolCount ? ` · ⚠️${item.outOfTolCount}超` : ""}</span>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <select class="st-sel st-${item.status}">${stOpts}</select>
+            <button type="button" class="mini-btn it-del" title="删除">×</button>
+          </div>
+        </div>
+        <div class="it-edit">
+          <div><label>标准值</label><input data-f="nom" value="${item.nom ?? ""}"/></div>
+          <div><label>上公差</label><input data-f="up" value="${item.up ?? ""}"/></div>
+          <div><label>下公差</label><input data-f="low" value="${item.low ?? ""}"/></div>
+          <div><label>实测值</label><input data-f="actual" value="${item.actual ?? ""}"/></div>
+        </div>`;
+
+      div.addEventListener("click", e => {
+        if (e.target.closest("input,select,button")) return;
+        if (view.id !== activeView().id) switchActiveView(view.id);
+        if (item.shotId && item.shotId !== view.activeShotId) selectShotInActiveView(item.shotId);
+        cs.activeItemId = item.id;
+        if (item.leftPin) focusPin("left", item.leftPin);
+        if (item.rightPin) focusPin("right", item.rightPin);
+        renderDrawer(); updateTransforms();
+      });
+      div.querySelector(".it-name").addEventListener("input", e => { item.name = e.target.value; item.unit = detectUnit(item.name); schedulePreviewRefresh(); scheduleAutoSave(); });
+      div.querySelector(".st-sel").addEventListener("change", e => { item.status = e.target.value; e.target.className = "st-sel st-" + item.status; updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave(); });
+      div.querySelector(".it-del").addEventListener("click", e => {
+        e.stopPropagation();
+        view.items = view.items.filter(x => x.id !== item.id);
+        if (cs.activeItemId === item.id) cs.activeItemId = view.items[0]?.id || null;
+        renderAll(); scheduleAutoSave();
+      });
+      div.querySelectorAll(".it-edit input").forEach(inp => inp.addEventListener("change", () => {
+        const val = toNum(inp.value);
+        if (val !== null) {
+          item[inp.dataset.f] = round(val, 4);
+          if (inp.dataset.f === "actual" && (!item.trials || item.trials.length <= 1)) item.trials = [item.actual];
+          recalcItem(item); renderDrawer(); updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave();
+        }
+      }));
+      host.appendChild(div);
+    });
+  }
+
+  function renderMeta() {
+    if (document.activeElement !== $("docTitleInput")) $("docTitleInput").value = cs.title || "未命名检测报告";
+    [["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"], ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"]]
+      .forEach(([id, k]) => { const el = $(id); if (el && document.activeElement !== el) el.value = cs.meta[k] || ""; });
+  }
+
+  function renderAll() {
+    renderMeta();
+    renderFaceTabs();
+    renderMediaAndControls();
+    renderControls();
+    renderDrawer();
+    updateTransforms();
+    pushCollectorSync();
+    schedulePreviewRefresh();
+  }
+
+  /* ========================================================================
+     9. 双面双表样例（正面 5 项 + 侧面 4 项 + 共享工程图纸）
+     ======================================================================== */
+  function makeDemoBlueprintSvg() {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="680" viewBox="0 0 1000 680">
+      <rect width="1000" height="680" fill="#ffffff"/>
+      <rect x="20" y="20" width="960" height="640" fill="none" stroke="#1e293b" stroke-width="2.5"/>
+      <text x="44" y="60" font-family="Microsoft YaHei,sans-serif" font-size="18" font-weight="700" fill="#0f172a">客户工程图纸 · 精密阶梯金属连接件（俯视图[正面] + 侧视图[侧面]）</text>
+      <!-- 左侧：正面/俯视图 -->
+      <g transform="translate(70,130)">
+        <rect x="0" y="0" width="480" height="290" rx="40" fill="#f8fafc" stroke="#0f172a" stroke-width="3"/>
+        <circle cx="130" cy="145" r="72" fill="#eff6ff" stroke="#0f172a" stroke-width="2.5"/>
+        <circle cx="130" cy="145" r="40" fill="#fff" stroke="#1d4ed8" stroke-width="2" stroke-dasharray="5 3"/>
+        <circle cx="350" cy="145" r="58" fill="#eff6ff" stroke="#0f172a" stroke-width="2.5"/>
+        <rect x="216" y="114" width="50" height="62" rx="8" fill="#f1f5f9" stroke="#0f172a" stroke-width="2"/>
+        <text x="190" y="330" font-family="Microsoft YaHei" font-size="15" font-weight="700" fill="#1e293b">正面视图（俯视）</text>
+      </g>
+      <!-- 右侧：侧面视图 -->
+      <g transform="translate(620,160)">
+        <path d="M0,180 L0,40 L75,40 L75,0 L225,0 L225,40 L300,40 L300,180 Z" fill="#f8fafc" stroke="#0f172a" stroke-width="3"/>
+        <line x1="75" y1="40" x2="225" y2="40" stroke="#64748b" stroke-dasharray="6 4"/>
+        <text x="108" y="232" font-family="Microsoft YaHei" font-size="15" font-weight="700" fill="#1e293b">侧面视图（台阶与角度）</text>
+      </g>
+    </svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+  function makeDemoFrontShotSvg() {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="760" height="860" viewBox="0 0 760 860">
+      <rect width="760" height="860" fill="#0b1220"/>
+      <rect width="760" height="44" fill="#1e293b"/>
+      <text x="18" y="28" font-family="Microsoft YaHei" font-size="14" font-weight="700" fill="#e2e8f0">正面程序 · 闪测仪实景（竖向摆放 -90°）</text>
+      <rect x="55" y="70" width="650" height="740" rx="16" fill="#d8e3ee"/>
+      <g transform="translate(380,440) rotate(-90) translate(-240,-145)">
+        <rect x="0" y="0" width="480" height="290" rx="40" fill="#1f2937" stroke="#0f172a" stroke-width="3"/>
+        <circle cx="130" cy="145" r="72" fill="#dbeafe" stroke="#22c55e" stroke-width="3"/>
+        <circle cx="130" cy="145" r="40" fill="#475569" stroke="#38bdf8" stroke-width="2.5"/>
+        <circle cx="350" cy="145" r="58" fill="#dbeafe" stroke="#22c55e" stroke-width="3"/>
+        <rect x="216" y="114" width="50" height="62" rx="8" fill="#cbd5e1" stroke="#f59e0b" stroke-width="2.5"/>
+      </g></svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+  function makeDemoSideShotSvg() {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="840" height="580" viewBox="0 0 840 580">
+      <rect width="840" height="580" fill="#0b1220"/>
+      <rect width="840" height="44" fill="#1e293b"/>
+      <text x="18" y="28" font-family="Microsoft YaHei" font-size="14" font-weight="700" fill="#e2e8f0">侧面程序 · 台阶高度与垂直度角度测量</text>
+      <rect x="46" y="70" width="748" height="466" rx="16" fill="#dbe5ef"/>
+      <g transform="translate(170,155) scale(1.65)">
+        <path d="M0,180 L0,40 L75,40 L75,0 L225,0 L225,40 L300,40 L300,180 Z" fill="#1f2937" stroke="#22c55e" stroke-width="2.5"/>
+        <line x1="0" y1="40" x2="75" y2="40" stroke="#f59e0b" stroke-width="2.5"/>
+        <line x1="75" y1="0" x2="75" y2="40" stroke="#38bdf8" stroke-width="2.5"/>
+      </g></svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  function loadTwoFaceDemo() {
+    cs.projectId = ""; cs.title = "精密连接件(正面+侧面)-检测报告";
+    cs.meta.customer = "廊坊精密五金示范客户"; cs.meta.sample = "阶梯连接件(正+侧)";
+    cs.meta.model = "WTX-SC系列"; cs.meta.engineer = "应用工程师";
+    cs.meta.cycle = "2.42 s / 面"; cs.meta.fixture = "正面免工装，侧面配简易 L 型靠山块";
+    cs.meta.batchCode = "20261201";
+
+    const vFront = createView("正面", "v_front");
+    const frontSpecs = [
+      { name: "正面外圆 R1", nom: 7.7966, up: 0.01, low: -0.01, base: 7.8001, amp: 0.0007, lp: { type: "point", u: 0.200, v: 0.404 }, rp: { type: "point", u: 0.500, v: 0.640 } },
+      { name: "正面内孔 R2", nom: 3.9990, up: 0.01, low: -0.01, base: 4.0008, amp: 0.0020, lp: { type: "point", u: 0.200, v: 0.345 }, rp: { type: "point", u: 0.448, v: 0.640 } },
+      { name: "正面右圆 R3", nom: 3.8461, up: 0.01, low: -0.01, base: 3.8470, amp: 0.0012, lp: { type: "point", u: 0.420, v: 0.404 }, rp: { type: "point", u: 0.500, v: 0.384 } },
+      { name: "中槽定位宽", nom: 2.5579, up: 0.01, low: -0.01, base: 2.5570, amp: 0.0015 },
+      { name: "正面总长 L", nom: 66.6188, up: 0.01, low: -0.01, base: 66.6178, amp: 0.0013 }
+    ];
+    const mkTsv = specs => {
+      const ls = [
+        ["序号", "内容", ...specs.map(s => s.name)].join("\t"),
+        ["", "标准值", ...specs.map(s => s.nom)].join("\t"),
+        ["", "上公差", ...specs.map(s => s.up)].join("\t"),
+        ["", "下公差", ...specs.map(s => s.low)].join("\t")
+      ];
+      for (let t = 1; t <= 20; t++) {
+        ls.push([String(t), "测量值", ...specs.map((s, si) => {
+          let val = s.base + Math.sin(t * 0.9 + si * 1.6) * s.amp;
+          if (s.dip && (t === 15 || t === 16)) val = s.dip;
+          return val.toFixed(4);
+        })].join("\t"));
+      }
+      return ls.join("\n");
+    };
+    parseTableIntoView(vFront, mkTsv(frontSpecs), false);
+    vFront.tableName = "正面_20次实测.csv";
+    vFront.shots = [{ id: "sh_f1", src: makeDemoFrontShotSvg(), name: "正面截图(-90°).svg", w: 760, h: 860 }];
+    vFront.activeShotId = "sh_f1";
+    vFront.right = { src: vFront.shots[0].src, name: vFront.shots[0].name, w: 760, h: 860, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
+    vFront.items.forEach((it, i) => {
+      if (frontSpecs[i]?.lp) it.leftPin = frontSpecs[i].lp;
+      if (frontSpecs[i]?.rp) { it.rightPin = frontSpecs[i].rp; it.shotId = "sh_f1"; }
+    });
+
+    const vSide = createView("侧面", "v_side");
+    const sideSpecs = [
+      { name: "侧面总高 H", nom: 8.5000, up: 0.01, low: -0.01, base: 8.5015, amp: 0.0016, lp: { type: "point", u: 0.770, v: 0.235 }, rp: { type: "point", u: 0.495, v: 0.270 } },
+      { name: "台阶段差 8高度", nom: 2.0618, up: 0.01, low: -0.01, base: 2.0620, amp: 0.0015, dip: 2.0497, lp: { type: "point", u: 0.695, v: 0.295 }, rp: { type: "point", u: 0.350, v: 0.382 } },
+      { name: "侧壁 9角度", nom: 89.9844, up: 0.01, low: -0.01, base: 89.9830, amp: 0.0040 },
+      { name: "台阶 10角度", nom: 90.0438, up: 0.01, low: -0.01, base: 90.0468, amp: 0.0035, dip: 90.0560 }
+    ];
+    parseTableIntoView(vSide, mkTsv(sideSpecs), false);
+    vSide.tableName = "侧面_20次实测.csv";
+    vSide.shots = [{ id: "sh_s1", src: makeDemoSideShotSvg(), name: "侧面截图.svg", w: 840, h: 580 }];
+    vSide.activeShotId = "sh_s1";
+    vSide.right = { src: vSide.shots[0].src, name: vSide.shots[0].name, w: 840, h: 580, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
+    vSide.items.forEach((it, i) => {
+      if (sideSpecs[i]?.lp) it.leftPin = sideSpecs[i].lp;
+      if (sideSpecs[i]?.rp) { it.rightPin = sideSpecs[i].rp; it.shotId = "sh_s1"; }
+    });
+
+    cs.views = [vFront, vSide];
+    cs.activeViewId = vFront.id;
+    cs.activeItemId = vFront.items[0].id;
+    cs.pendingPin = null; cs.ghostPin = null; cs.onionOpacity = 0;
+    $("tablePaste").value = vFront.rawTableText;
+
+    loadBlueprintImage(makeDemoBlueprintSvg(), "示例-正侧双视图图纸.svg", () => {
+      toast("已载入「正面(5项) + 侧面(4项)」双面样例！在图上点一下即可原地弹框绑定未绑尺寸");
     });
   }
 
   function resetBlankProject() {
     cs.projectId = ""; cs.title = "未命名检测报告";
     cs.left = { src: "", name: "", diskPath: "", w: 0, h: 0, pdfPages: 1, pdfPage: 0, _pdfB64: "", tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
-    cs.right = { src: "", name: "", w: 0, h: 0, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
-    cs.shots = []; cs.activeShotId = "";
-    cs.items = []; cs.rawTableText = ""; cs.tableFileName = ""; cs.maxTrials = 0; cs.smartZeroIds = [];
-    cs.align = null; cs.ghostPin = null; cs.activeId = null; cs.onionOpacity = 0; cs.pinMode = false;
+    const v1 = createView("正面", "v1");
+    cs.views = [v1]; cs.activeViewId = v1.id;
+    cs.activeItemId = null; cs.pendingPin = null; cs.ghostPin = null; cs.onionOpacity = 0;
     $("tablePaste").value = "";
+    closeAllPopovers(false);
     renderAll();
-    pushCollectorSync();
-    toast("已新建空白检测项目（悬浮窗进度已归零）");
+    toast("已新建空白项目");
   }
 
   /* ========================================================================
-     5. 导出离线单文件横竖屏交互式 H5 报告（自动适配无图纸单屏 & 有图纸双屏）
+     10. 合并多测量面的单文件离线 H5 报告生成器（自动切面 + 默认公差全景 SPC）
      ======================================================================== */
   const safeJson = obj => JSON.stringify(obj).replace(/<\//g, "<\\/").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 
-  function buildStandaloneReportHtml(inlineLeftSrc, inlineRightSrc) {
-    const items = cs.items.map((it, idx) => ({
-      index: idx + 1, name: it.name, unit: it.unit || detectUnit(it.name), view: it.view || "主视图",
-      nom: it.nom, up: it.up, low: it.low, actual: it.actual, mean: it.mean,
-      min: it.min, max: it.max, range: it.range, sigma6: it.sigma6,
-      tolUsagePct: it.tolUsagePct, outOfTolCount: it.outOfTolCount || 0,
-      trials: it.trials || [], status: it.status || "PENDING", note: it.note || "",
-      leftPin: it.leftPin || null, rightPin: it.rightPin || null
-    }));
+  async function buildStandaloneReportHtmlAsync() {
+    const bpInline = await toDataUrl(cs.left.src);
+    const exportViews = [];
+    const exportItems = [];
+    let gIdx = 0;
 
-    const okCount = items.filter(i => i.status === "OK").length;
-    const warnCount = items.filter(i => i.status === "NG" || i.status === "RISK" || i.status === "UNMEAS").length;
-    const maxTrials = items.reduce((m, i) => Math.max(m, (i.trials || []).length), 0);
-    const linearRanges = items.filter(i => (i.trials || []).length >= 2 && i.unit === "mm").map(i => i.range);
-    const allRanges = items.filter(i => (i.trials || []).length >= 2).map(i => i.range);
-    const useRanges = linearRanges.length ? linearRanges : allRanges;
+    for (const v of cs.views) {
+      const inlinedShots = [];
+      const shotList = v.shots.length ? v.shots : (v.right.src ? [{ id: "sh0", src: v.right.src, name: v.right.name }] : []);
+      for (const s of shotList) {
+        inlinedShots.push({ id: s.id, name: s.name, src: await toDataUrl(s.src) });
+      }
+      exportViews.push({
+        id: v.id, name: v.name, rot: v.right.rot || 0, flipX: !!v.right.flipX,
+        activeShotId: v.activeShotId || (inlinedShots[0]?.id || ""),
+        shots: inlinedShots,
+        itemCount: v.items.length
+      });
+      for (const it of v.items) {
+        gIdx++;
+        exportItems.push({
+          index: gIdx, viewId: v.id, viewName: v.name,
+          shotId: it.shotId || (inlinedShots[0]?.id || ""),
+          name: it.name, unit: it.unit || detectUnit(it.name),
+          nom: it.nom, up: it.up, low: it.low, actual: it.actual, mean: it.mean,
+          min: it.min, max: it.max, range: it.range, sigma6: it.sigma6,
+          tolUsagePct: it.tolUsagePct, outOfTolCount: it.outOfTolCount || 0,
+          trials: it.trials || [], status: it.status || "PENDING", note: it.note || "",
+          leftPin: it.leftPin || null, rightPin: it.rightPin || null
+        });
+      }
+    }
 
-    const kpi2Label = useRanges.length ? `${maxTrials} 次重复性极差` : "实测合格覆盖";
-    const kpi2Val = useRanges.length
-      ? `${Math.min(...useRanges).toFixed(4)}–${Math.max(...useRanges).toFixed(4)} <small style="font-size:12px;">${linearRanges.length ? "mm" : "°"}</small>`
-      : `${okCount} / ${items.length} <small style="font-size:12px;">项 OK</small>`;
-    const kpi2Sub = useRanges.length ? `${items.length} 项 × ${maxTrials} 次实测统计` : "单次实测 / 图纸评审数据";
+    const okCount = exportItems.filter(i => i.status === "OK").length;
+    const warnCount = exportItems.filter(i => i.status === "NG" || i.status === "RISK" || i.status === "UNMEAS").length;
+    const maxTrials = exportItems.reduce((m, i) => Math.max(m, (i.trials || []).length), 0);
+    const mmRanges = exportItems.filter(i => (i.trials || []).length >= 2 && i.unit === "mm").map(i => i.range);
+    const allRanges = exportItems.filter(i => (i.trials || []).length >= 2).map(i => i.range);
+    const useR = mmRanges.length ? mmRanges : allRanges;
 
-    const hasBoth = !!(inlineLeftSrc && inlineRightSrc);
+    const kpi2Label = useR.length ? `${maxTrials} 次重复性极差` : "实测合格覆盖";
+    const kpi2Val = useR.length
+      ? `${Math.min(...useR).toFixed(4)}–${Math.max(...useR).toFixed(4)} <small style="font-size:12px;">${mmRanges.length ? "mm" : "°"}</small>`
+      : `${okCount} / ${exportItems.length} <small style="font-size:12px;">项 OK</small>`;
+    const kpi2Sub = useR.length ? `共 ${exportViews.length} 个测量面 · ${exportItems.length} 项统计` : "单次实测 / 图纸评审数据";
+
+    const hasAnyShot = exportViews.some(v => v.shots.length > 0);
+    const hasBoth = !!(bpInline && hasAnyShot);
     const customer = cs.meta.customer || "客户";
     const sample = cs.meta.sample || "精密待测零件";
     const modelKey = cs.meta.model || "WTX-SC系列";
@@ -945,19 +1719,11 @@
 
     const payload = {
       customer, sample, model: modelKey, engineer, date: dateStr, cycle, fixture,
-      batchCode: cs.meta.batchCode || "", maxTrials, items, models: MODELS_DB,
-      left: { src: inlineLeftSrc || "", name: cs.left.name || "客户图纸" },
-      right: { src: inlineRightSrc || "", name: cs.right.name || "测量软件截图", rot: cs.right.rot || 0, flipX: !!cs.right.flipX }
+      batchCode: cs.meta.batchCode || "", maxTrials, items: exportItems, views: exportViews,
+      models: MODELS_DB, blueprint: { src: bpInline || "", name: cs.left.name || "客户图纸" }
     };
 
     const spcNav = maxTrials >= 2 ? `${maxTrials}次SPC` : "偏差总览";
-    const sec1Title = hasBoth ? "1. 客户图纸 ↔ 测量实景双向联动看板" : "1. 测量实景与特征点位联动看板";
-    const sec1Sub = hasBoth
-      ? "点击图纸标号、实测画面标号或下方尺寸卡片，三处实时同步高亮对照"
-      : "点击实测画面标号或下方尺寸卡片，实时定位查看公差与偏差详情";
-    const spcHead = maxTrials >= 2
-      ? `2. ${maxTrials} 次重复性 SPC 波动分析${cs.meta.batchCode ? `（${esc(cs.meta.batchCode)} 实测）` : ""}`
-      : "2. 全项公差带偏差总览";
     const modelBtns = Object.entries(MODELS_DB).map(([k, m]) =>
       `<button type="button" class="${k === modelKey ? "active" : ""}" data-model="${esc(k)}">${esc(m.short)}${k === modelKey ? "（推荐）" : ""}</button>`
     ).join("");
@@ -1002,15 +1768,14 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px 18px;margin-bottom:14px;box-shadow:0 4px 16px rgba(15,23,42,.04);scroll-margin-top:calc(var(--top) + 12px);min-width:0}
 .card-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .card-head h2{margin:0;font-size:17px;font-weight:800}.card-sub{font-size:12px;color:var(--muted);margin-top:2px}
-.seg{display:inline-flex;background:#e2e8f0;padding:3px;border-radius:9px;gap:3px;max-width:100%;overflow-x:auto;scrollbar-width:none}
-.seg::-webkit-scrollbar{display:none}
+.seg{display:inline-flex;background:#e2e8f0;padding:3px;border-radius:9px;gap:3px;max-width:100%;overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}
 .seg button{border:none;background:transparent;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;color:#475569;white-space:nowrap;flex-shrink:0}
 .seg button.active{background:#fff;color:var(--text);box-shadow:0 1px 4px rgba(15,23,42,.12)}
 .dual-wrap{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}
 .dual-wrap.single,.dual-wrap.view-left,.dual-wrap.view-right{grid-template-columns:1fr}
 .dual-wrap.view-left .rp-pane-right,.dual-wrap.view-right .rp-pane-left{display:none}
 .rp-pane{border:1px solid var(--bds);border-radius:12px;overflow:hidden;background:#0f172a;display:flex;flex-direction:column;min-width:0}
-.rp-pane-head{padding:6px 10px;background:#1e293b;color:#e2e8f0;font-size:11.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.rp-pane-head{padding:6px 10px;background:#1e293b;color:#e2e8f0;font-size:11.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
 .rp-stage{position:relative;min-height:240px;max-height:430px;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:10px}
 .rp-rot-box{position:relative;display:inline-block;line-height:0;transform-origin:center center}
 .rp-rot-box img{display:block;max-width:100%;max-height:390px;width:auto;height:auto}
@@ -1035,6 +1800,7 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .dim-top{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
 .dim-num{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;background:#e2e8f0;color:var(--navy);font-size:11px;font-weight:800;flex-shrink:0}
 .dim-row.active .dim-num{background:var(--blue-b);color:#fff}
+.face-tag{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;background:#f1f5f9;color:#475569}
 .dim-bot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:var(--text2);flex-wrap:wrap}
 .tol-bar{width:146px;flex-shrink:0}.tol-bar svg{width:100%;height:18px;display:block;overflow:visible}
 .spc-box{background:var(--sub);border:1px solid var(--bd);border-radius:12px;padding:12px 14px}
@@ -1069,8 +1835,7 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
   .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .dual-wrap{grid-template-columns:1fr}.rp-bridge{display:none}
   .spc-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .dm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .spec-grid{grid-template-columns:1fr}
+  .dm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.spec-grid{grid-template-columns:1fr}
 }
 @media(max-width:520px){
   .wrap{padding:0 6px 28px;margin:8px auto}.card{padding:11px 10px;border-radius:12px}.spc-box{padding:9px 8px}
@@ -1087,7 +1852,7 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
   <div class="topbar-in">
     <div class="brand-l">
       <div class="brand-row"><span class="brand-pill">JONVIS 匠选</span><h1>${esc(customer)} · ${esc(sample)} 交互式检测报告</h1></div>
-      <div class="sub">${esc(modelKey)} · 工程师 ${esc(engineer)} · ${esc(dateStr)}${cs.meta.batchCode ? ` · 批次 ${esc(cs.meta.batchCode)}` : ""}</div>
+      <div class="sub">${esc(modelKey)} · ${exportViews.map(v => esc(v.name)).join(" + ")} · 工程师 ${esc(engineer)} · ${esc(dateStr)}</div>
     </div>
     <div class="topbar-r">
       <nav class="nav-links">
@@ -1110,29 +1875,29 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
   <section class="kpi-strip">
     <div class="kpi hl"><div class="k">推荐检测机型</div><div class="v">${esc(modelKey)}</div><div class="s">实测节拍 ${esc(cycle)}</div></div>
     <div class="kpi"><div class="k">${esc(kpi2Label)}</div><div class="v mono">${kpi2Val}</div><div class="s">${esc(kpi2Sub)}</div></div>
-    <div class="kpi"><div class="k">检测项状态汇总</div><div class="v" style="color:${warnCount ? "var(--warn)" : "var(--ok)"}">${okCount} 合格${warnCount ? ` · ${warnCount} 关注` : " · 全部达标"}</div><div class="s">共 ${items.length} 项检测特征</div></div>
-    <div class="kpi"><div class="k">工装与产线结论</div><div class="v" style="font-size:14.5px;">${esc(fixture)}</div><div class="s">点击下方任意特征双向高亮</div></div>
+    <div class="kpi"><div class="k">全项状态汇总</div><div class="v" style="color:${warnCount ? "var(--warn)" : "var(--ok)"}">${okCount} 合格${warnCount ? ` · ${warnCount} 关注` : " · 全部达标"}</div><div class="s">${exportViews.length} 个测量面共 ${exportItems.length} 项</div></div>
+    <div class="kpi"><div class="k">工装与产线结论</div><div class="v" style="font-size:14.5px;">${esc(fixture)}</div><div class="s">点选特征自动切换对应测量面</div></div>
   </section>
 
   <section class="card" id="sec-compare">
     <div class="card-head">
-      <div><h2>${sec1Title}</h2><div class="card-sub">${sec1Sub}</div></div>
-      ${hasBoth ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        <div class="seg" id="rp-view-seg">
-          <button type="button" class="active" data-v="dual">双屏对照</button>
-          <button type="button" data-v="left">仅看图纸</button>
-          <button type="button" data-v="right">仅看实测</button>
-        </div>
-        <button type="button" class="badge badge-blue" id="rp-bridge-toggle" style="cursor:pointer;">➰ 跨屏连线：开</button>
-      </div>` : ""}
+      <div>
+        <h2>${hasBoth ? "1. 客户图纸 ↔ 多面实测双向联动看板" : "1. 多面测量实景与特征点位联动看板"}</h2>
+        <div class="card-sub">点击下方任意特征会自动切换到对应的「正面 / 侧面」实景截图并同步高亮标号</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <div class="seg" id="rp-face-seg"></div>
+        ${hasBoth ? `<div class="seg" id="rp-view-seg"><button type="button" class="active" data-v="dual">双屏对照</button><button type="button" data-v="left">仅图纸</button><button type="button" data-v="right">仅实测</button></div>
+        <button type="button" class="badge badge-blue" id="rp-bridge-toggle" style="cursor:pointer;">➰ 连线：开</button>` : ""}
+      </div>
     </div>
-    ${(inlineLeftSrc || inlineRightSrc) ? `<div class="dual-wrap${hasBoth ? "" : " single"}" id="rp-dual">
-      <div class="rp-pane rp-pane-left" id="rp-pane-left" style="${inlineLeftSrc ? "" : "display:none"}">
-        <div class="rp-pane-head"><span>📐 客户图纸 · ${esc(cs.left.name || "")}</span><button type="button" class="rp-zoom-btn" data-lb="left">全屏放大</button></div>
+    ${(bpInline || hasAnyShot) ? `<div class="dual-wrap${hasBoth ? "" : " single"}" id="rp-dual">
+      <div class="rp-pane rp-pane-left" id="rp-pane-left" style="${bpInline ? "" : "display:none"}">
+        <div class="rp-pane-head"><span>📐 共享客户图纸 · ${esc(cs.left.name || "")}</span><button type="button" class="rp-zoom-btn" data-lb="left">全屏放大</button></div>
         <div class="rp-stage" id="rp-stage-left"></div>
       </div>
-      <div class="rp-pane rp-pane-right" id="rp-pane-right" style="${inlineRightSrc ? "" : "display:none"}">
-        <div class="rp-pane-head"><span>📷 测量软件实景${cs.right.rot ? `（已旋 ${cs.right.rot}°）` : ""}${cs.right.flipX ? "（镜像）" : ""}</span><button type="button" class="rp-zoom-btn" data-lb="right">全屏放大</button></div>
+      <div class="rp-pane rp-pane-right" id="rp-pane-right" style="${hasAnyShot ? "" : "display:none"}">
+        <div class="rp-pane-head"><span id="rp-right-head">📷 测量实景</span><button type="button" class="rp-zoom-btn" data-lb="right">全屏放大</button></div>
         <div class="rp-stage" id="rp-stage-right"></div>
       </div>
       <svg class="rp-bridge" id="rp-bridge"></svg>
@@ -1140,9 +1905,9 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
     <div class="quick-chips" id="rp-qchips"></div>
     <div class="detail-box" id="rp-detail"></div>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-      <strong style="font-size:13px;">全部检测项清单（点击定位）</strong>
+      <strong style="font-size:13px;">全部检测项清单（点击自动定位对应测量面）</strong>
       <div class="seg" id="rp-filter">
-        <button type="button" class="active" data-f="ALL">全部 (${items.length})</button>
+        <button type="button" class="active" data-f="ALL">全部 (${exportItems.length})</button>
         <button type="button" data-f="OK">合格 (${okCount})</button>
         <button type="button" data-f="WARN">超差/关注 (${warnCount})</button>
       </div>
@@ -1152,7 +1917,7 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
 
   <section class="card" id="sec-spc">
     <div class="card-head">
-      <div><h2>${spcHead}</h2><div class="card-sub">${maxTrials >= 2 ? "默认以 USL/LSL 绿色安全公差带全景展示稳定性，可一键切换「放大波动」看微米级细节" : "展示各检测项在公差带内的偏移位置（导入多轮表即可呈现 SPC 趋势图）"}</div></div>
+      <div><h2>${maxTrials >= 2 ? `2. ${maxTrials} 次重复性 SPC 波动分析` : "2. 全项公差带偏差总览"}</h2><div class="card-sub">${maxTrials >= 2 ? "默认以 USL/LSL 绿色安全公差带全景展示稳定性，超差单次以红点突出标注" : "展示各特征在公差带内的偏移位置"}</div></div>
       ${maxTrials >= 2 ? `<div class="seg" id="spc-scale-seg"><button type="button" data-scale="zoom">放大波动</button><button type="button" class="active" data-scale="tol">公差全景</button></div>` : ""}
     </div>
     <div class="quick-chips" id="spc-chips"></div>
@@ -1161,19 +1926,16 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
   </section>
 
   <section class="card" id="sec-model">
-    <div class="card-head">
-      <div><h2>3. 推荐机型与替代方案对比</h2><div class="card-sub">切换查看各系列量程、精度与适用特征边界</div></div>
-      <div class="seg" id="model-seg">${modelBtns}</div>
-    </div>
+    <div class="card-head"><div><h2>3. 推荐机型与替代方案对比</h2><div class="card-sub">切换查看各系列量程、精度与适用特征边界</div></div><div class="seg" id="model-seg">${modelBtns}</div></div>
     <div id="model-body"></div>
   </section>
 
   <section class="card" id="sec-boundary">
-    <div class="card-head"><div><h2>4. 现场检测边界、工装与维护说明</h2><div class="card-sub">交付前对齐来料一致性、照明角度与设备维护边界</div></div></div>
+    <div class="card-head"><div><h2>4. 现场检测边界、工装与维护说明</h2><div class="card-sub">交付前对齐来料一致性、正光角度与操作边界</div></div></div>
     <ul class="caveat-list">
-      <li><strong>工装与定位：</strong>${esc(fixture)}；批量生产如遇叠料或曲面晃动可按需增配简易定位治具。</li>
-      <li><strong>来料洁净度：</strong>油污、毛刺、崩边会影响视觉边缘提取稳定性，来料需与打样状态保持一致。</li>
-      <li><strong>单次超差与正光风险：</strong>标记为「风险/偶超」的项在 SPC 图中以红点标明越界轮次，建议重点复核装夹与光照角度。</li>
+      <li><strong>工装与定位：</strong>${esc(fixture)}。</li>
+      <li><strong>多测量面装夹：</strong>本方案包含 ${exportViews.map(v => esc(v.name)).join("、")} 共 ${exportViews.length} 个测量面，翻面时建议按程序指引靠齐定位边以保证重复精度。</li>
+      <li><strong>单次超差与正光风险：</strong>标记为「风险/偶超」的项在 SPC 图中以红点标明越界轮次，建议现场重点复核装夹与照明角度。</li>
       <li><strong>设备维护：</strong>上下料垂直轻放防止划伤载物玻璃，定期用无尘纸清洁镜头与底光玻璃。</li>
     </ul>
   </section>
@@ -1182,47 +1944,62 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
 
 <script>
 const D = ${safeJson(payload)};
-const ST = {
-  OK:{l:"OK",c:"#059669",cls:"badge-ok"},
-  NG:{l:"NG",c:"#dc2626",cls:"badge-ng"},
-  RISK:{l:"风险/偶超",c:"#b45309",cls:"badge-warn"},
-  UNMEAS:{l:"2D不可测",c:"#475569",cls:"badge-blue"},
-  PENDING:{l:"待实测",c:"#2563eb",cls:"badge-blue"}
-};
-let activeIdx = 0, filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), showBridge = true;
+const ST = { OK:{l:"OK",c:"#059669",cls:"badge-ok"}, NG:{l:"NG",c:"#dc2626",cls:"badge-ng"}, RISK:{l:"风险/偶超",c:"#b45309",cls:"badge-warn"}, UNMEAS:{l:"2D不可测",c:"#475569",cls:"badge-blue"}, PENDING:{l:"待实测",c:"#2563eb",cls:"badge-blue"} };
+let activeIdx = 0, activeViewId = (D.items[0]?.viewId) || (D.views[0]?.id) || "", activeShotId = (D.items[0]?.shotId) || "", filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), showBridge = true;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt = v => (v == null || isNaN(v)) ? "—" : Number(v).toFixed(4);
+const curView = () => D.views.find(v => v.id === activeViewId) || D.views[0];
+const curShot = v => (v?.shots || []).find(s => s.id === activeShotId) || (v?.shots || [])[0] || null;
 
-function renderDualStages() {
-  renderOneStage("left", D.left, "#rp-stage-left");
-  renderOneStage("right", D.right, "#rp-stage-right");
+function renderFaceSeg() {
+  const seg = $("#rp-face-seg");
+  if (!seg) return;
+  if (D.views.length <= 1) { seg.style.display = "none"; return; }
+  seg.innerHTML = D.views.map(v => \`<button type="button" class="\${v.id===activeViewId?"active":""}" data-vid="\${v.id}">\${esc(v.name)} (\${v.itemCount})</button>\`).join("");
+  seg.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    activeViewId = b.dataset.vid;
+    const v = curView(); activeShotId = v?.activeShotId || v?.shots?.[0]?.id || "";
+    const first = D.items.findIndex(x => x.viewId === activeViewId);
+    if (first >= 0) activeIdx = first;
+    renderAllRp();
+  }));
+}
+
+function renderStages() {
+  const v = curView(), sh = curShot(v);
+  if (D.blueprint.src) renderOneStage("left", D.blueprint.src, D.blueprint.name, 0, false, "#rp-stage-left");
+  if (sh) {
+    $("#rp-right-head").textContent = \`📷 \${v.name} · \${sh.name}\${v.rot ? \`（已旋 \${v.rot}°）\` : ""}\${v.flipX ? "（镜像）" : ""}\`;
+    renderOneStage("right", sh.src, sh.name, v.rot || 0, !!v.flipX, "#rp-stage-right");
+  }
   requestAnimationFrame(drawBridge);
 }
-function renderOneStage(side, meta, hostSel) {
-  const host = $(hostSel);
-  if (!host || !meta.src) return;
-  const rot = side === "right" ? (meta.rot || 0) : 0;
-  const flip = side === "right" && !!meta.flipX;
+
+function renderOneStage(side, src, name, rot, flip, hostSel) {
+  const host = $(hostSel); if (!host || !src) return;
+  const v = curView(), sh = curShot(v);
   const pins = D.items.map((it, idx) => {
     const p = side === "left" ? it.leftPin : it.rightPin;
     if (!p) return "";
+    if (side === "right" && (it.viewId !== v.id || (it.shotId && sh && it.shotId !== sh.id))) return "";
     const st = ST[it.status] || ST.PENDING;
-    const isAct = idx === activeIdx;
+    const isAct = idx === activeIdx, sameFace = it.viewId === v.id;
     const color = isAct ? "#2563eb" : st.c;
     const cx = p.type === "line" ? ((p.u1 + p.u2) / 2) * 1000 : p.u * 1000;
     const cy = p.type === "line" ? ((p.v1 + p.v2) / 2) * 1000 : p.v * 1000;
     const lineSvg = p.type === "line" ? \`<line x1="\${p.u1*1000}" y1="\${p.v1*1000}" x2="\${p.u2*1000}" y2="\${p.v2*1000}" stroke="\${color}" stroke-width="\${isAct?5:3}" stroke-linecap="round"/>\` : "";
     const inv = \`translate(\${cx},\${cy}) scale(\${flip?-1:1},1) rotate(\${-rot})\`;
-    return \`<g class="rp-pin" data-idx="\${idx}" data-side="\${side}">\${lineSvg}
+    return \`<g class="rp-pin" data-idx="\${idx}" opacity="\${sameFace?1:0.35}">\${lineSvg}
       <g transform="\${inv}"><circle r="\${isAct?26:19}" fill="\${color}" opacity="\${isAct?0.28:0.15}"/>
       <circle r="\${isAct?16:13}" fill="\${color}" stroke="#fff" stroke-width="2.5"/>
       <text y="4.5" text-anchor="middle" fill="#fff" font-size="\${isAct?13:11}" font-weight="800" font-family="Consolas,monospace">\${it.index}</text></g></g>\`;
   }).join("");
   const tf = (rot || flip) ? \`transform:rotate(\${rot}deg) scaleX(\${flip?-1:1});\` : "";
-  host.innerHTML = \`<div class="rp-rot-box" style="\${tf}"><img src="\${meta.src}" alt="\${esc(meta.name)}" onload="drawBridge()"/><svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${pins}</svg></div>\`;
+  host.innerHTML = \`<div class="rp-rot-box" style="\${tf}"><img src="\${src}" alt="\${esc(name)}" onload="drawBridge()"/><svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${pins}</svg></div>\`;
   host.querySelectorAll(".rp-pin").forEach(el => el.addEventListener("click", () => selectItem(Number(el.dataset.idx))));
 }
+
 function drawBridge() {
   const svg = $("#rp-bridge"), wrap = $("#rp-dual");
   if (!svg || !wrap) return;
@@ -1238,105 +2015,93 @@ function drawBridge() {
   const d = \`M \${x1} \${y1} C \${x1+dx} \${y1}, \${x2-dx} \${y2}, \${x2} \${y2}\`;
   svg.innerHTML = \`<path d="\${d}" fill="none" stroke="#fff" stroke-width="5" opacity=".75"/><path d="\${d}" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="6 4"/><circle cx="\${x1}" cy="\${y1}" r="5" fill="#2563eb"/><circle cx="\${x2}" cy="\${y2}" r="5" fill="#2563eb"/>\`;
 }
+
 function tolGaugeSvg(it) {
   if (it.actual == null) return "";
   const span = Math.max(1e-6, it.up - it.low);
   const ratio = Math.max(-0.25, Math.min(1.25, (it.actual - (it.nom + it.low)) / span));
-  const x = 10 + ratio * 120;
-  const col = it.status === "NG" ? "#dc2626" : (it.status === "RISK" ? "#b45309" : "#059669");
+  const x = 10 + ratio * 120, col = it.status === "NG" ? "#dc2626" : (it.status === "RISK" ? "#b45309" : "#059669");
   return \`<div class="tol-bar"><svg viewBox="0 0 140 18"><rect x="10" y="6" width="120" height="6" rx="3" fill="#e2e8f0"/><rect x="28" y="6" width="84" height="6" rx="3" fill="#bbf7d0"/><line x1="70" y1="3" x2="70" y2="15" stroke="#64748b" stroke-dasharray="2 2"/><circle cx="\${Math.max(4,Math.min(136,x))}" cy="9" r="4.5" fill="\${col}" stroke="#fff" stroke-width="1.5"/></svg></div>\`;
 }
+
 function renderDetailAndList() {
   const it = D.items[activeIdx];
-  const chipsHtml = D.items.map((x, i) => \`<button type="button" class="qchip \${x.status==="NG"?"is-ng":(x.status==="RISK"?"is-warn":"")} \${i===activeIdx?"active":""}" data-i="\${i}"><span class="dot"></span>#\${x.index} \${esc(x.name)}</button>\`).join("");
-  $("#rp-qchips").innerHTML = chipsHtml;
-  $("#spc-chips").innerHTML = chipsHtml;
+  const chipsHtml = D.items.map((x, i) => \`<button type="button" class="qchip \${x.status==="NG"?"is-ng":(x.status==="RISK"?"is-warn":"")} \${i===activeIdx?"active":""}" data-i="\${i}"><span class="dot"></span>#\${x.index} \${D.views.length>1?"["+esc(x.viewName)+"] ":""}\${esc(x.name)}</button>\`).join("");
+  $("#rp-qchips").innerHTML = chipsHtml; $("#spc-chips").innerHTML = chipsHtml;
   document.querySelectorAll("#rp-qchips .qchip, #spc-chips .qchip").forEach(b => b.addEventListener("click", () => selectItem(Number(b.dataset.i))));
 
   if (it) {
-    const st = ST[it.status] || ST.PENDING;
-    const u = it.unit || "mm";
+    const st = ST[it.status] || ST.PENDING, u = it.unit || "mm";
     const dev = (it.actual != null && it.nom != null) ? (it.actual - it.nom) : null;
     const db = $("#rp-detail");
     db.className = "detail-box" + (it.status === "NG" ? " is-ng" : (it.status === "RISK" ? " is-warn" : ""));
-    db.innerHTML = \`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><strong style="font-size:15px;">#\${it.index} \${esc(it.name)}</strong><span class="badge \${st.cls}">\${st.l}</span></div>
+    db.innerHTML = \`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><strong style="font-size:15px;">#\${it.index} \${esc(it.name)} <span class="face-tag">\${esc(it.viewName)}</span></strong><span class="badge \${st.cls}">\${st.l}</span></div>
       <div class="dm-grid">
         <div class="dm-c"><span>标准值</span><strong class="mono">\${fmt(it.nom)} \${u}</strong></div>
         <div class="dm-c"><span>公差范围</span><strong class="mono">\${it.low>=0?"+":""}\${it.low} / +\${Math.abs(it.up)} \${u}</strong></div>
         <div class="dm-c"><span>\${it.trials.length>=2?it.trials.length+"次均值":"实测值"}</span><strong class="mono" style="color:\${st.c}">\${fmt(it.actual)} \${u}</strong></div>
         <div class="dm-c"><span>\${it.trials.length>=2?"极差 / 占公差":"相对偏差"}</span><strong class="mono">\${it.trials.length>=2 ? fmt(it.range)+" ("+(it.tolUsagePct??"—")+"%)" : (dev==null?"—":(dev>=0?"+":"")+dev.toFixed(4)+" "+u)}</strong></div>
-      </div>
-      <div style="font-size:12.5px;color:var(--text2);border-top:1px dashed var(--bds);padding-top:6px;">\${esc(it.note)}</div>\`;
+      </div><div style="font-size:12.5px;color:var(--text2);border-top:1px dashed var(--bds);padding-top:6px;">\${esc(it.note)}</div>\`;
   }
   const list = $("#rp-dim-list");
   const filtered = D.items.map((x, i) => ({ x, i })).filter(({ x }) => filterMode === "ALL" ? true : (filterMode === "OK" ? x.status === "OK" : x.status !== "OK"));
   list.innerHTML = filtered.map(({ x, i }) => {
     const st = ST[x.status] || ST.PENDING;
     return \`<div class="dim-row \${i===activeIdx?"active":""} \${x.status==="NG"?"is-ng":""}" data-i="\${i}">
-      <div class="dim-top"><span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;"><span class="dim-num">\${x.index}</span>\${esc(x.name)}</span><span class="badge \${st.cls}">\${st.l}</span></div>
+      <div class="dim-top"><span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;"><span class="dim-num">\${x.index}</span>\${D.views.length>1?\`<span class="face-tag">\${esc(x.viewName)}</span>\`:""}\${esc(x.name)}</span><span class="badge \${st.cls}">\${st.l}</span></div>
       <div class="dim-bot"><span class="mono">标 \${fmt(x.nom)} · 测 <strong>\${fmt(x.actual)}</strong> \${x.unit||"mm"}\${x.trials.length>=2 ? " · R "+fmt(x.range) : ""}</span>\${tolGaugeSvg(x)}</div></div>\`;
-  }).join("") || '<div style="color:var(--muted);font-size:12.5px;padding:12px;">当前筛选下暂无检测项</div>';
+  }).join("") || '<div style="color:var(--muted);font-size:12.5px;padding:12px;">暂无检测项</div>';
   list.querySelectorAll(".dim-row").forEach(el => el.addEventListener("click", () => selectItem(Number(el.dataset.i))));
 }
+
 function renderSpc() {
   const host = $("#spc-box"), it = D.items[activeIdx];
   if (!it) { host.innerHTML = '<div style="color:var(--muted);padding:16px;">暂无检测数据</div>'; return; }
   const trials = it.trials || [], u = it.unit || "mm";
   if (trials.length < 2) {
     const rows = D.items.filter(x => x.actual != null).map(x => {
-      const span = Math.max(1e-6, x.up - x.low);
-      const pct = Math.max(0, Math.min(100, ((x.actual - (x.nom + x.low)) / span) * 100));
+      const span = Math.max(1e-6, x.up - x.low), pct = Math.max(0, Math.min(100, ((x.actual - (x.nom + x.low)) / span) * 100));
       const st = ST[x.status] || ST.PENDING;
-      return \`<div style="display:grid;grid-template-columns:120px 1fr 82px;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:12px;">
+      return \`<div style="display:grid;grid-template-columns:130px 1fr 84px;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:12px;">
         <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#\${x.index} \${esc(x.name)}</strong>
         <div style="position:relative;height:14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:99px;"><div style="position:absolute;left:50%;top:0;bottom:0;border-left:1px dashed #64748b;"></div><div style="position:absolute;left:\${pct}%;top:50%;width:10px;height:10px;border-radius:50%;background:\${st.c};transform:translate(-50%,-50%);border:2px solid #fff;box-shadow:0 0 0 1px \${st.c};"></div></div>
         <span class="mono" style="text-align:right;font-weight:700;color:\${st.c}">\${fmt(x.actual)} \${x.unit||"mm"}</span></div>\`;
     }).join("");
-    host.innerHTML = rows || '<div style="color:var(--muted);font-size:12.5px;">尚未导入实测数值</div>';
-    return;
+    host.innerHTML = rows || '<div style="color:var(--muted);font-size:12.5px;">尚未导入实测数值</div>'; return;
   }
   trialIdx = Math.max(0, Math.min(trials.length - 1, trialIdx));
-  const isPortrait = window.innerWidth <= 560;
-  const W = isPortrait ? 360 : 760, H = isPortrait ? 168 : 190;
-  const padL = isPortrait ? 54 : 68, padR = 16, padT = 26, padB = 26;
-  const plotW = W - padL - padR, plotH = H - padT - padB;
-  const usl = it.nom + it.up, lsl = it.nom + it.low;
-  const dMin = Math.min(...trials), dMax = Math.max(...trials);
+  const isP = window.innerWidth <= 560, W = isP ? 360 : 760, H = isP ? 168 : 190;
+  const padL = isP ? 54 : 68, padR = 16, padT = 26, padB = 26, plotW = W - padL - padR, plotH = H - padT - padB;
+  const usl = it.nom + it.up, lsl = it.nom + it.low, dMin = Math.min(...trials), dMax = Math.max(...trials);
   let yMin, yMax;
-  if (spcScale === "tol") {
-    const lo = Math.min(lsl, dMin), hi = Math.max(usl, dMax);
-    const pad = Math.max((hi - lo) * 0.14, 0.002);
-    yMin = lo - pad; yMax = hi + pad;
-  } else {
-    const span = Math.max(dMax - dMin, 0.002);
-    yMin = dMin - span * 0.35; yMax = dMax + span * 0.35;
-  }
+  if (spcScale === "tol") { const lo = Math.min(lsl, dMin), hi = Math.max(usl, dMax), pad = Math.max((hi - lo) * 0.14, 0.002); yMin = lo - pad; yMax = hi + pad; }
+  else { const sp = Math.max(dMax - dMin, 0.002); yMin = dMin - sp * 0.35; yMax = dMax + sp * 0.35; }
   const mapX = i => padL + (trials.length === 1 ? plotW / 2 : (i / (trials.length - 1)) * plotW);
   const mapY = v => padT + (1 - (v - yMin) / Math.max(1e-9, yMax - yMin)) * plotH;
-  const yUsl = mapY(usl), yLsl = mapY(lsl), yNom = mapY(it.nom), yMean = mapY(it.mean);
+  const yU = mapY(usl), yL = mapY(lsl), yN = mapY(it.nom), yM = mapY(it.mean);
   const pts = trials.map((v, i) => \`\${mapX(i).toFixed(1)},\${mapY(v).toFixed(1)}\`).join(" ");
   const tipX = Math.max(padL + 44, Math.min(W - padR - 44, mapX(trialIdx)));
   const tolBand = spcScale === "tol"
-    ? \`<rect x="\${padL}" y="\${Math.min(yUsl,yLsl)}" width="\${plotW}" height="\${Math.abs(yLsl-yUsl)}" fill="#ecfdf5"/>
-       <line x1="\${padL}" y1="\${yUsl}" x2="\${W-padR}" y2="\${yUsl}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5 3"/>
-       <line x1="\${padL}" y1="\${yLsl}" x2="\${W-padR}" y2="\${yLsl}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5 3"/>
-       <text x="\${padL-5}" y="\${yUsl+4}" text-anchor="end" font-size="\${isPortrait?9.5:11}" font-weight="700" fill="#dc2626">U \${usl.toFixed(4)}</text>
-       <text x="\${padL-5}" y="\${yLsl+4}" text-anchor="end" font-size="\${isPortrait?9.5:11}" font-weight="700" fill="#dc2626">L \${lsl.toFixed(4)}</text>
-       <line x1="\${padL}" y1="\${yNom}" x2="\${W-padR}" y2="\${yNom}" stroke="#94a3b8" stroke-dasharray="4 4"/>
-       <text x="\${padL-5}" y="\${yNom+4}" text-anchor="end" font-size="\${isPortrait?9:10.5}" fill="#64748b">\${it.nom.toFixed(4)}</text>\`
-    : \`<line x1="\${padL}" y1="\${yMean}" x2="\${W-padR}" y2="\${yMean}" stroke="#2563eb" stroke-dasharray="4 4" opacity=".6"/>
-       <text x="\${padL-5}" y="\${mapY(dMax)+4}" text-anchor="end" font-size="\${isPortrait?9.5:11}" fill="#475569">\${dMax.toFixed(4)}</text>
-       <text x="\${padL-5}" y="\${yMean+4}" text-anchor="end" font-size="\${isPortrait?9.5:11}" font-weight="700" fill="#2563eb">\${it.mean.toFixed(4)}</text>
-       <text x="\${padL-5}" y="\${mapY(dMin)+4}" text-anchor="end" font-size="\${isPortrait?9.5:11}" fill="#475569">\${dMin.toFixed(4)}</text>\`;
+    ? \`<rect x="\${padL}" y="\${Math.min(yU,yL)}" width="\${plotW}" height="\${Math.abs(yL-yU)}" fill="#ecfdf5"/>
+       <line x1="\${padL}" y1="\${yU}" x2="\${W-padR}" y2="\${yU}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5 3"/>
+       <line x1="\${padL}" y1="\${yL}" x2="\${W-padR}" y2="\${yL}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5 3"/>
+       <text x="\${padL-5}" y="\${yU+4}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#dc2626">U \${usl.toFixed(4)}</text>
+       <text x="\${padL-5}" y="\${yL+4}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#dc2626">L \${lsl.toFixed(4)}</text>
+       <line x1="\${padL}" y1="\${yN}" x2="\${W-padR}" y2="\${yN}" stroke="#94a3b8" stroke-dasharray="4 4"/>
+       <text x="\${padL-5}" y="\${yN+4}" text-anchor="end" font-size="\${isP?9:10.5}" fill="#64748b">\${it.nom.toFixed(4)}</text>\`
+    : \`<line x1="\${padL}" y1="\${yM}" x2="\${W-padR}" y2="\${yM}" stroke="#2563eb" stroke-dasharray="4 4" opacity=".6"/>
+       <text x="\${padL-5}" y="\${mapY(dMax)+4}" text-anchor="end" font-size="\${isP?9.5:11}" fill="#475569">\${dMax.toFixed(4)}</text>
+       <text x="\${padL-5}" y="\${yM+4}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#2563eb">\${it.mean.toFixed(4)}</text>
+       <text x="\${padL-5}" y="\${mapY(dMin)+4}" text-anchor="end" font-size="\${isP?9.5:11}" fill="#475569">\${dMin.toFixed(4)}</text>\`;
   const xTicks = [0, Math.floor((trials.length - 1) / 4), Math.floor((trials.length - 1) / 2), Math.floor((trials.length - 1) * 3 / 4), trials.length - 1]
-    .filter((v, i, a) => a.indexOf(v) === i).map(i => \`<text x="\${mapX(i)}" y="\${H-6}" text-anchor="middle" font-size="\${isPortrait?9.5:11}" fill="#64748b">#\${i+1}</text>\`).join("");
+    .filter((v, i, a) => a.indexOf(v) === i).map(i => \`<text x="\${mapX(i)}" y="\${H-6}" text-anchor="middle" font-size="\${isP?9.5:11}" fill="#64748b">#\${i+1}</text>\`).join("");
   const dots = trials.map((v, i) => {
     const act = i === trialIdx, oot = v > usl + 1e-9 || v < lsl - 1e-9;
     return \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="\${act?5.5:(oot?4.2:3.1)}" fill="\${act?"#0f172a":(oot?"#dc2626":"#2563eb")}" stroke="#fff" stroke-width="1.5" style="cursor:pointer" data-t="\${i}"/>\`;
   }).join("");
   const curOot = trials[trialIdx] > usl + 1e-9 || trials[trialIdx] < lsl - 1e-9;
   host.innerHTML = \`<div class="spc-banner \${it.status==="NG"?"is-ng":""}">
-      <div><div style="font-size:14px;font-weight:800;">#\${it.index} \${esc(it.name)}</div>
+      <div><div style="font-size:14px;font-weight:800;">#\${it.index} \${esc(it.name)} <span class="face-tag">\${esc(it.viewName)}</span></div>
         <div style="font-size:11.5px;color:var(--text2);">标准 \${fmt(it.nom)} · 公差 \${it.low>=0?"+":""}\${it.low}/+\${Math.abs(it.up)} \${u} · 极差 \${fmt(it.range)} \${u}（占公差 \${it.tolUsagePct??"—"}%）\${it.outOfTolCount ? " · ⚠️ " + it.outOfTolCount + " 次超公差(红点)" : ""}</div></div>
       <div style="text-align:right;"><small style="display:block;font-size:11px;color:var(--muted);">第 \${trialIdx+1} / \${trials.length} 次实测</small><strong class="mono" style="font-size:18px;color:\${curOot?"var(--ng)":"var(--blue)"}">\${fmt(trials[trialIdx])} \${u}</strong></div></div>
     <div class="spc-svg-wrap"><svg class="spc-svg" viewBox="0 0 \${W} \${H}">\${tolBand}<polyline fill="none" stroke="#2563eb" stroke-width="2" points="\${pts}"/>\${dots}
@@ -1355,6 +2120,7 @@ function renderSpc() {
   $("#sc-next")?.addEventListener("click", () => { if (trialIdx < trials.length - 1) { trialIdx++; renderSpc(); highlightRawRow(); } });
   $("#sc-rng")?.addEventListener("input", e => { trialIdx = Number(e.target.value); renderSpc(); highlightRawRow(); });
 }
+
 function renderRawTable() {
   const host = $("#raw-tbl-host");
   if (!D.maxTrials || D.maxTrials < 2) { host.innerHTML = ""; return; }
@@ -1370,7 +2136,13 @@ function renderModel(key) {
   const m = D.models[key] || Object.values(D.models)[0]; if (!m) return;
   $("#model-body").innerHTML = \`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><strong style="font-size:15.5px;">\${esc(m.title)}</strong><span class="badge badge-blue">\${esc(m.badge)}</span></div><p style="margin:6px 0 0;font-size:13px;color:var(--text2);">\${esc(m.summary)}</p><div class="spec-grid">\${m.specs.map(([k,v]) => \`<div class="spec-c"><span>\${esc(k)}</span><strong>\${esc(v)}</strong></div>\`).join("")}</div>\`;
 }
-function selectItem(idx) { activeIdx = Math.max(0, Math.min(D.items.length - 1, idx)); renderDualStages(); renderDetailAndList(); renderSpc(); }
+function selectItem(idx) {
+  activeIdx = Math.max(0, Math.min(D.items.length - 1, idx));
+  const it = D.items[activeIdx];
+  if (it) { activeViewId = it.viewId; activeShotId = it.shotId || ""; }
+  renderAllRp();
+}
+function renderAllRp() { renderFaceSeg(); renderStages(); renderDetailAndList(); renderSpc(); }
 
 $("#rp-view-seg")?.addEventListener("click", e => {
   const b = e.target.closest("button[data-v]"); if (!b) return;
@@ -1380,39 +2152,38 @@ $("#rp-view-seg")?.addEventListener("click", e => {
   if (b.dataset.v === "right") w.classList.add("view-right");
   requestAnimationFrame(drawBridge);
 });
-$("#rp-bridge-toggle")?.addEventListener("click", e => { showBridge = !showBridge; e.target.textContent = showBridge ? "➰ 跨屏连线：开" : "➰ 跨屏连线：关"; drawBridge(); });
+$("#rp-bridge-toggle")?.addEventListener("click", e => { showBridge = !showBridge; e.target.textContent = showBridge ? "➰ 连线：开" : "➰ 连线：关"; drawBridge(); });
 $("#rp-filter")?.addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (!b) return; filterMode = b.dataset.f; $("#rp-filter").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderDetailAndList(); });
 $("#spc-scale-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-scale]"); if (!b) return; spcScale = b.dataset.scale; $("#spc-scale-seg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderSpc(); });
 $("#model-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-model]"); if (!b) return; $("#model-seg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderModel(b.dataset.model); });
 document.querySelectorAll(".rp-zoom-btn").forEach(b => b.addEventListener("click", () => {
-  const meta = b.dataset.lb === "left" ? D.left : D.right; if (!meta.src) return;
-  $("#lb-img").src = meta.src; $("#lb-cap").textContent = meta.name || ""; $("#lb").classList.add("on");
+  const v = curView(), sh = curShot(v);
+  const src = b.dataset.lb === "left" ? D.blueprint.src : sh?.src;
+  if (!src) return;
+  $("#lb-img").src = src; $("#lb-cap").textContent = b.dataset.lb === "left" ? D.blueprint.name : \`\${v.name} · \${sh.name}\`;
+  $("#lb").classList.add("on");
 }));
 $("#lb-close").addEventListener("click", () => $("#lb").classList.remove("on"));
 $("#lb").addEventListener("click", e => { if (e.target.id === "lb") $("#lb").classList.remove("on"); });
 document.querySelectorAll('.nav-links a[href^="#"], .mobile-nav a[href^="#"]').forEach(a => {
   a.addEventListener("click", e => {
-    e.preventDefault();
-    const href = a.getAttribute("href") || "";
+    e.preventDefault(); const href = a.getAttribute("href") || "";
     const target = document.getElementById(href.slice(1));
     if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
     document.querySelectorAll('.nav-links a, .mobile-nav a').forEach(x => x.classList.toggle("active", x.getAttribute("href") === href));
   });
 });
 window.addEventListener("resize", () => { renderSpc(); drawBridge(); });
-renderDualStages(); renderDetailAndList(); renderSpc(); renderRawTable(); renderModel(D.model);
+renderAllRp(); renderRawTable(); renderModel(D.model);
 </script>
 </body>
 </html>`;
   }
 
   async function exportHtmlReport(openAfter = false) {
-    if (!cs.items.length && !cs.right.src && !cs.left.src) {
-      toast("请先收集软件截图或数据表格（也可点「⚡ 双屏样例」体验）");
-      return;
-    }
-    const [l, r] = await Promise.all([toDataUrl(cs.left.src), toDataUrl(cs.right.src)]);
-    const html = buildStandaloneReportHtml(l, r);
+    const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length);
+    if (!anyData) { toast("请先收集软件截图或数据表格（或点「⚡ 双面样例」体验）"); return; }
+    const html = await buildStandaloneReportHtmlAsync();
     const fileName = `${cs.meta.customer || cs.title || "JONVIS"}-${cs.meta.sample || "交互式检测报告"}.html`;
     if (bridge) {
       const res = await bridgeRequest({ type: "exportHtml", html, fileName, openAfter }, 30000);
@@ -1421,8 +2192,7 @@ renderDualStages(); renderDetailAndList(); renderSpc(); renderRawTable(); render
       return;
     }
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = fileName; a.click();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileName; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
     toast("已下载离线 H5 报告：" + fileName);
   }
@@ -1430,531 +2200,23 @@ renderDualStages(); renderDetailAndList(); renderSpc(); renderRawTable(); render
   function schedulePreviewRefresh() {
     if (cs.subTab !== "preview") return;
     clearTimeout(previewTimer);
-    previewTimer = setTimeout(async () => {
-      const [l, r] = await Promise.all([toDataUrl(cs.left.src), toDataUrl(cs.right.src)]);
-      $("previewFrame").srcdoc = buildStandaloneReportHtml(l, r);
-    }, 160);
+    previewTimer = setTimeout(async () => { $("previewFrame").srcdoc = await buildStandaloneReportHtmlAsync(); }, 180);
   }
 
   /* ========================================================================
-     6. 画布渲染、标注绘制与交互事件
-     ======================================================================== */
-  function updateOnion() {
-    const onion = $("onionImg");
-    if (!cs.left.w || !cs.right.w || !cs.right.src || cs.onionOpacity <= 0) {
-      onion.classList.remove("on"); return;
-    }
-    if (onion.getAttribute("src") !== cs.right.src) onion.src = cs.right.src;
-    onion.classList.add("on");
-    onion.style.opacity = String(cs.onionOpacity / 100);
-    onion.style.width = cs.right.w + "px";
-    onion.style.height = cs.right.h + "px";
-    const flip = cs.right.flipX ? -1 : 1;
-    if (cs.align && !!cs.align.flipX === !!cs.right.flipX) {
-      const { a, b, cLx, cLy, cRx, cRy, scaleRtoL, rotDeg } = cs.align;
-      onion.style.left = (cs.left.w / 2 + cLx - (a * cRx - b * cRy)) + "px";
-      onion.style.top = (cs.left.h / 2 + cLy - (b * cRx + a * cRy)) + "px";
-      onion.style.transform = `translate(-50%, -50%) scale(${scaleRtoL}) rotate(${rotDeg}deg) scaleX(${flip})`;
-    } else {
-      const fitS = Math.min(cs.left.w / cs.right.w, cs.left.h / cs.right.h);
-      onion.style.left = (cs.left.w / 2) + "px";
-      onion.style.top = (cs.left.h / 2) + "px";
-      onion.style.transform = `translate(-50%, -50%) scale(${fitS}) rotate(${cs.right.rot || 0}deg) scaleX(${flip})`;
-    }
-  }
-
-  function updateTransforms() {
-    ["left", "right"].forEach(side => {
-      const p = cs[side];
-      const layer = $(side === "left" ? "leftLayer" : "rightLayer");
-      const zp = $(side === "left" ? "leftZoomVal" : "rightZoomVal");
-      if (layer && p.w) {
-        layer.style.transform = `translate(-50%, -50%) translate(${p.tx.toFixed(2)}px, ${p.ty.toFixed(2)}px) scale(${p.scale.toFixed(5)}) rotate(${p.rot || 0}deg) scaleX(${p.flipX ? -1 : 1})`;
-      }
-      if (zp) zp.textContent = Math.round((p.scale || 1) * 100) + "%";
-    });
-    updateOnion();
-    renderPanePins("left");
-    renderPanePins("right");
-    drawBridges();
-  }
-
-  function renderPanePins(side) {
-    const svg = $(side === "left" ? "leftPins" : "rightPins");
-    const p = cs[side];
-    if (!svg || !p.w || !p.h) { if (svg) svg.innerHTML = ""; return; }
-    svg.setAttribute("viewBox", `0 0 ${p.w} ${p.h}`);
-    const invS = 1 / Math.max(0.08, p.scale || 1), flip = p.flipX ? -1 : 1, rot = p.rot || 0;
-    let html = "";
-    cs.items.forEach(it => {
-      const pin = side === "left" ? it.leftPin : it.rightPin;
-      if (!pin) return;
-      const isAct = it.id === cs.activeId, isHov = it.id === cs.hoverId;
-      const st = STATUS_META[it.status] || STATUS_META.PENDING;
-      const col = isAct ? "#cc5a35" : (isHov ? "#2563eb" : st.color);
-      let px, py, lineHtml = "";
-      if (pin.type === "line") {
-        const x1 = pin.u1 * p.w, y1 = pin.v1 * p.h, x2 = pin.u2 * p.w, y2 = pin.v2 * p.h;
-        px = (x1 + x2) / 2; py = (y1 + y2) / 2;
-        const sw = (isAct ? 3.2 : 2.2) * invS, er = 4.2 * invS;
-        lineHtml = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="${sw + 2 * invS}" stroke-linecap="round" opacity=".85"/>
-          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${sw}" stroke-linecap="round"/>
-          <circle cx="${x1}" cy="${y1}" r="${er}" fill="${col}" stroke="#fff" stroke-width="${1.5 * invS}"/>
-          <circle cx="${x2}" cy="${y2}" r="${er}" fill="${col}" stroke="#fff" stroke-width="${1.5 * invS}"/>`;
-      } else { px = pin.u * p.w; py = pin.v * p.h; }
-      const r = isAct ? 13 : (isHov ? 12 : 10.5);
-      html += `<g class="pin-node" data-side="${side}" data-id="${it.id}">${lineHtml}
-        <g transform="translate(${px.toFixed(2)},${py.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
-          <circle r="${r + 7}" fill="${col}" opacity="${isAct || isHov ? 0.35 : 0.14}"/>
-          <circle r="${r}" fill="${col}" stroke="#fff" stroke-width="2.2"/>
-          <text y="4" text-anchor="middle" fill="#fff" font-size="${isAct ? 11.5 : 10.5}" font-weight="800" font-family="Consolas,monospace">${it.index}</text>
-        </g></g>`;
-    });
-
-    if (side === "right" && cs.ghostPin && cs.ghostPin.itemId) {
-      const gx = cs.ghostPin.u * p.w, gy = cs.ghostPin.v * p.h;
-      const gi = cs.items.find(x => x.id === cs.ghostPin.itemId);
-      if (gi) {
-        html += `<g class="ghost-pin" id="ghostPin" data-id="${gi.id}">
-          <g transform="translate(${gx.toFixed(2)},${gy.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
-            <circle class="ghost-ring" r="22" fill="rgba(204,90,53,.18)" stroke="#cc5a35" stroke-width="2" stroke-dasharray="5 3"/>
-            <line x1="-14" y1="0" x2="14" y2="0" stroke="#cc5a35" stroke-width="1.6"/>
-            <line x1="0" y1="-14" x2="0" y2="14" stroke="#cc5a35" stroke-width="1.6"/>
-            <rect x="-46" y="-36" width="92" height="19" rx="6" fill="#1d1b18" opacity=".92"/>
-            <text y="-23" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">点此确认 #${gi.index}</text>
-          </g></g>`;
-      }
-    }
-    if (dragState && dragState.kind === "drawLine" && dragState.side === side) {
-      html += `<line x1="${dragState.u1 * p.w}" y1="${dragState.v1 * p.h}" x2="${dragState.u2 * p.w}" y2="${dragState.v2 * p.h}" stroke="#cc5a35" stroke-width="${2.8 * invS}" stroke-dasharray="${6 * invS} ${4 * invS}"/>`;
-    }
-    svg.innerHTML = html;
-  }
-
-  function drawBridges() {
-    const svg = $("bridgeSvg"), stage = $("compareStage");
-    if (!cs.showBridge || !cs.left.w || !cs.right.w) { svg.innerHTML = ""; return; }
-    const stR = stage.getBoundingClientRect();
-    const lR = $("leftViewport").getBoundingClientRect(), rR = $("rightViewport").getBoundingClientRect();
-    const list = cs.bridgeAll
-      ? cs.items.filter(it => it.leftPin && it.rightPin)
-      : cs.items.filter(it => it.leftPin && it.rightPin && (it.id === cs.hoverId || it.id === cs.activeId));
-    let html = "";
-    for (const it of list) {
-      const lu = it.leftPin.type === "line" ? (it.leftPin.u1 + it.leftPin.u2) / 2 : it.leftPin.u;
-      const lv = it.leftPin.type === "line" ? (it.leftPin.v1 + it.leftPin.v2) / 2 : it.leftPin.v;
-      const ru = it.rightPin.type === "line" ? (it.rightPin.u1 + it.rightPin.u2) / 2 : it.rightPin.u;
-      const rv = it.rightPin.type === "line" ? (it.rightPin.v1 + it.rightPin.v2) / 2 : it.rightPin.v;
-      const lp = imgToViewport("left", lu, lv), rp = imgToViewport("right", ru, rv);
-      if (!lp || !rp || lp.x < 0 || lp.x > lR.width || lp.y < 0 || lp.y > lR.height || rp.x < 0 || rp.x > rR.width || rp.y < 0 || rp.y > rR.height) continue;
-      const x1 = lR.left - stR.left + lp.x, y1 = lR.top - stR.top + lp.y;
-      const x2 = rR.left - stR.left + rp.x, y2 = rR.top - stR.top + rp.y;
-      const foc = (it.id === cs.activeId || it.id === cs.hoverId);
-      const col = foc ? "#cc5a35" : "#4f7a5c";
-      const dx = Math.max(70, Math.abs(x2 - x1) * 0.34);
-      const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-      html += `<path d="${d}" fill="none" stroke="rgba(255,255,255,.78)" stroke-width="${foc ? 5 : 3}" opacity="${foc ? 0.8 : 0.45}"/>
-        <path d="${d}" fill="none" stroke="${col}" stroke-width="${foc ? 2.4 : 1.5}" stroke-dasharray="${foc ? "7 4" : "4 4"}"/>
-        <circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="${foc ? 4.5 : 3}" fill="${col}"/><circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="${foc ? 4.5 : 3}" fill="${col}"/>`;
-    }
-    svg.innerHTML = html;
-  }
-
-  function renderSlotsAndMedia() {
-    const shotOk = !!(cs.right.src && cs.right.w);
-    const bpOk = !!(cs.left.src && cs.left.w);
-    const tblOk = cs.items.length > 0;
-
-    $("slotShot").classList.toggle("done", shotOk);
-    $("thumbShot").innerHTML = shotOk ? `<img src="${esc(cs.right.src)}" alt="软件截图"/>` : `<span>① 软件截图</span>`;
-    $("shotTag").className = "stag " + (shotOk ? "ok" : "req");
-    $("shotTag").textContent = shotOk ? `已存 ${Math.max(1, cs.shots.length)} 张` : "必填";
-    $("shotSub").textContent = shotOk ? `${cs.right.name} (${cs.right.w}×${cs.right.h})` : "拖图 / 截屏存入素材库 / Ctrl+V 粘贴";
-    $("btnShotClear").style.display = shotOk ? "inline-flex" : "none";
-
-    // 截图素材库缩略图条（连截多张可随时点击切换主图）
-    const tray = $("shotTray");
-    if (tray) {
-      tray.classList.toggle("on", cs.shots.length > 0);
-      tray.innerHTML = "";
-      cs.shots.forEach((s, idx) => {
-        const chip = document.createElement("div");
-        chip.className = "shot-chip" + (s.id === cs.activeShotId || s.src === cs.right.src ? " active" : "");
-        chip.title = `${s.name}（点击切换为当前对照截图）`;
-        chip.innerHTML = `<img src="${esc(s.src)}" alt=""/><span class="sc-idx">#${idx + 1}</span><button type="button" class="sc-del" title="从素材库移除">×</button>`;
-        chip.addEventListener("click", e => {
-          if (e.target.closest(".sc-del")) {
-            e.stopPropagation();
-            cs.shots = cs.shots.filter(x => x.id !== s.id);
-            if (cs.right.src === s.src) {
-              const fallback = cs.shots[cs.shots.length - 1];
-              if (fallback) { cs.activeShotId = fallback.id; loadImageToPane("right", fallback.src, fallback.name); }
-              else clearShot();
-            } else { renderAll(); scheduleAutoSave(); }
-            return;
-          }
-          cs.activeShotId = s.id;
-          loadImageToPane("right", s.src, s.name);
-        });
-        tray.appendChild(chip);
-      });
-    }
-
-    $("slotBp").classList.toggle("done", bpOk);
-    $("thumbBp").innerHTML = bpOk ? `<img src="${esc(cs.left.src)}" alt="客户图纸"/>` : `<span>② 客户图纸<br/>(可为空)</span>`;
-    $("bpTag").className = "stag " + (bpOk ? "ok" : "opt");
-    $("bpTag").textContent = bpOk ? "已收集" : "可为空";
-    $("bpSub").textContent = bpOk ? `${cs.left.name}${cs.left.pdfPages > 1 ? ` · 共 ${cs.left.pdfPages} 页` : ""}` : "留空则单屏标点；拖入 PDF/图开启双屏对照";
-    $("btnBpClear").style.display = bpOk ? "inline-flex" : "none";
-
-    $("slotTable").classList.toggle("done", tblOk);
-    $("tableTag").className = "stag " + (tblOk ? "ok" : "req");
-    $("tableTag").textContent = tblOk ? "已收集" : "必填";
-    $("tableSub").textContent = tblOk
-      ? `${cs.tableFileName || "实测表"} · ${cs.items.length} 项${cs.maxTrials >= 2 ? ` × ${cs.maxTrials} 次` : ""}`
-      : "待导入实测表格";
-
-    // 画布显隐（自动单屏/双屏适配）
-    const mainEl = document.querySelector(".main");
-    mainEl.classList.toggle("single-mode", !bpOk);
-    $("compareStage").classList.toggle("no-blueprint", !bpOk);
-
-    if (bpOk) {
-      $("leftImg").src = cs.left.src;
-      $("leftLayer").style.width = cs.left.w + "px"; $("leftLayer").style.height = cs.left.h + "px";
-      $("leftLayer").style.display = "block"; $("leftEmpty").style.display = "none";
-    } else {
-      $("leftLayer").style.display = "none"; $("leftEmpty").style.display = "flex";
-    }
-    if (shotOk) {
-      $("rightImg").src = cs.right.src;
-      $("rightLayer").style.width = cs.right.w + "px"; $("rightLayer").style.height = cs.right.h + "px";
-      $("rightLayer").style.display = "block"; $("rightEmpty").style.display = "none";
-    } else {
-      $("rightLayer").style.display = "none"; $("rightEmpty").style.display = "flex";
-    }
-    $("leftTitle").textContent = cs.left.name || "未载入图纸";
-    $("rightTitle").textContent = cs.right.name || "待收集测量软件截图";
-    $("pdfPager").style.display = cs.left.pdfPages > 1 ? "inline-flex" : "none";
-    $("pdfPageTxt").textContent = `${(cs.left.pdfPage || 0) + 1}/${cs.left.pdfPages}`;
-  }
-
-  function renderItemList() {
-    const host = $("itemList");
-    const hasBp = !!(cs.left.src && cs.left.w);
-    const paired = cs.items.filter(x => x.leftPin && x.rightPin).length;
-    const pinnedR = cs.items.filter(x => x.rightPin).length;
-    $("itemCount").textContent = hasBp ? `${cs.items.length} 项 · 双屏配对 ${paired}` : `${cs.items.length} 项 · 已标点 ${pinnedR}`;
-
-    const al = $("smartAlert");
-    if (cs.smartZeroIds.length) {
-      al.classList.add("show");
-      $("smartAlertMsg").textContent = `检测到 ${cs.smartZeroIds.length} 项标准值为 0（疑似假 NG）`;
-    } else al.classList.remove("show");
-
-    if (!cs.items.length) {
-      host.innerHTML = `<div style="padding:12px 6px;text-align:center;color:var(--ink-3);font-size:11.5px;line-height:1.6;">暂无检测项 · 拖入或粘贴 <b>数据表格</b>，或点 <b>＋ 新增项</b></div>`;
-      return;
-    }
-    host.innerHTML = "";
-    cs.items.forEach((it, idx) => {
-      it.index = idx + 1;
-      const div = document.createElement("div");
-      div.className = "it-row" + (it.id === cs.activeId ? " active" : "");
-      div.dataset.id = it.id;
-      const stOpts = Object.entries(STATUS_META).map(([k, v]) => `<option value="${k}"${it.status === k ? " selected" : ""}>${v.label}</option>`).join("");
-      const u = it.unit || "mm";
-      div.innerHTML = `
-        <div class="it-top">
-          <span class="it-num">${it.index}</span>
-          <input class="it-name" value="${esc(it.name)}"/>
-          <span style="display:inline-flex;gap:3px;flex:none;">
-            ${hasBp ? `<span class="bp-pill${it.leftPin ? " ok" : ""}">L${it.leftPin ? "✓" : "○"}</span>` : ""}
-            <span class="bp-pill${it.rightPin ? " ok" : ""}">${hasBp ? "R" : "标"}${it.rightPin ? "✓" : "○"}</span>
-          </span>
-        </div>
-        <div class="it-bot">
-          <span class="it-nums">标 ${fmtNum(it.nom, 3)} · 测 ${fmtNum(it.actual, 3)} ${u}${it.trials?.length >= 2 ? ` · R ${fmtNum(it.range, 4)}` : ""}${it.outOfTolCount ? ` · ⚠️${it.outOfTolCount}超` : ""}</span>
-          <div style="display:flex;align-items:center;gap:4px;">
-            <select class="st-sel st-${it.status}">${stOpts}</select>
-            <button type="button" class="mini-btn it-del" title="删除">×</button>
-          </div>
-        </div>
-        <div class="it-edit">
-          <div><label>标准值</label><input data-f="nom" value="${it.nom ?? ""}"/></div>
-          <div><label>上公差</label><input data-f="up" value="${it.up ?? ""}"/></div>
-          <div><label>下公差</label><input data-f="low" value="${it.low ?? ""}"/></div>
-          <div><label>实测值</label><input data-f="actual" value="${it.actual ?? ""}"/></div>
-        </div>`;
-
-      div.addEventListener("click", e => {
-        if (e.target.closest("input,select,button")) return;
-        cs.activeId = it.id;
-        if (it.leftPin) focusPin("left", it.leftPin);
-        if (it.rightPin) focusPin("right", it.rightPin);
-        if (hasBp && it.leftPin && !it.rightPin && cs.align) {
-          const pred = predictRightUV(it.leftPin);
-          cs.ghostPin = pred ? { itemId: it.id, u: pred.u, v: pred.v } : null;
-        } else cs.ghostPin = null;
-        renderItemList(); renderControls(); updateTransforms();
-      });
-      div.querySelector(".it-name").addEventListener("input", e => {
-        it.name = e.target.value; it.unit = detectUnit(it.name); schedulePreviewRefresh(); scheduleAutoSave();
-      });
-      div.querySelector(".st-sel").addEventListener("change", e => {
-        it.status = e.target.value; e.target.className = "st-sel st-" + it.status; updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave();
-      });
-      div.querySelector(".it-del").addEventListener("click", e => {
-        e.stopPropagation();
-        cs.items = cs.items.filter(x => x.id !== it.id);
-        if (cs.activeId === it.id) cs.activeId = cs.items[0]?.id || null;
-        renderAll(); scheduleAutoSave();
-      });
-      div.querySelectorAll(".it-edit input").forEach(inp => inp.addEventListener("change", () => {
-        const v = toNum(inp.value);
-        if (v !== null) {
-          it[inp.dataset.f] = round(v, 4);
-          if (inp.dataset.f === "actual" && (!it.trials || it.trials.length <= 1)) it.trials = [it.actual];
-          recalcItem(it); renderItemList(); updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave();
-        }
-      }));
-      host.appendChild(div);
-    });
-  }
-
-  function renderControls() {
-    const hasBp = !!(cs.left.src && cs.left.w);
-    $("btnSync").classList.toggle("on", cs.syncView);
-    $("btnBridge").classList.toggle("on", cs.showBridge);
-    $("btnBridgeAll").classList.toggle("on", cs.bridgeAll);
-    $("btnPinMode").classList.toggle("primary-on", cs.pinMode);
-    $("btnPinMode").textContent = cs.pinMode ? "✓ 退出标点模式" : (hasBp ? "＋ 双屏绑定标注" : "＋ 实景连点标点");
-    $("btnFlipX").classList.toggle("on", cs.right.flipX);
-
-    const paired = cs.items.filter(x => x.leftPin && x.rightPin).length;
-    const alBtn = $("btnAutoAlign");
-    alBtn.classList.toggle("ok-on", !!cs.align);
-    alBtn.textContent = cs.align ? `🧲 已对齐 (${cs.align.rotDeg}°)` : `🧲 两点自动对齐 (${paired}/2)`;
-
-    $("rotSlider").value = String(cs.right.rot || 0);
-    $("rotVal").textContent = (cs.right.rot || 0) + "°";
-    $("onionSlider").value = String(cs.onionOpacity || 0);
-    $("onionVal").textContent = (cs.onionOpacity || 0) + "%";
-
-    $("leftViewport").classList.toggle("pin-mode", cs.pinMode);
-    $("rightViewport").classList.toggle("pin-mode", cs.pinMode);
-    $("paneLeft").classList.toggle("awaiting-pin", hasBp && cs.pinMode && cs.pinTargetSide === "left");
-    $("paneRight").classList.toggle("awaiting-pin", cs.pinMode && (!hasBp || cs.pinTargetSide === "right"));
-
-    const act = cs.items.find(x => x.id === cs.activeId);
-    if (cs.pinMode) {
-      if (!hasBp) {
-        $("guideText").innerHTML = `<strong>🎯 单屏标点中：请在测量实景图上点击特征 #${act ? act.index : cs.items.length + 1}「${esc(act ? act.name : "新特征")}」位置</strong>`;
-      } else {
-        const s = cs.pinTargetSide === "left"
-          ? `步骤 1/2：点击左侧【客户图纸】标定 #${act ? act.index : cs.items.length + 1}`
-          : `步骤 2/2：点击右侧【测量截图】标定 #${act ? act.index : ""}${cs.ghostPin ? "（可直接点虚线预测点）" : ""}`;
-        $("guideText").innerHTML = `<strong>🎯 双屏绑定中 · ${esc(s)}</strong>`;
-      }
-    } else {
-      $("guideText").innerHTML = hasBp
-        ? `滚轮缩放 · 拖拽平移（${cs.syncView ? "<b>双屏已联动</b>" : "独立视角"}）· 点「<b>＋ 双屏绑定标注</b>」开始左右连点`
-        : `当前为<b>无图纸单屏模式</b>（客户图纸可为空）· 滚轮缩放拖拽 · 点「<b>＋ 实景连点标点</b>」快速标注，或直接导出离线 H5`;
-    }
-
-    $("compareStage").classList.toggle("hidden", cs.subTab !== "stage");
-    $("previewStage").classList.toggle("on", cs.subTab === "preview");
-    document.querySelectorAll("#subTabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === cs.subTab));
-    document.querySelectorAll("#toolSeg button").forEach(b => b.classList.toggle("on", b.dataset.tool === cs.pinTool));
-    document.querySelectorAll("#previewDevices button").forEach(b => b.classList.toggle("on", b.dataset.dev === cs.previewDevice));
-    const sh = $("previewShell");
-    sh.classList.remove("mode-landscape", "mode-desktop");
-    if (cs.previewDevice === "landscape") sh.classList.add("mode-landscape");
-    if (cs.previewDevice === "desktop") sh.classList.add("mode-desktop");
-  }
-
-  function renderMeta() {
-    if (document.activeElement !== $("docTitleInput")) $("docTitleInput").value = cs.title || "未命名检测报告";
-    [["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"], ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"]]
-      .forEach(([id, k]) => { const el = $(id); if (el && document.activeElement !== el) el.value = cs.meta[k] || ""; });
-  }
-
-  function renderAll() {
-    renderMeta();
-    renderSlotsAndMedia();
-    renderItemList();
-    renderControls();
-    updateTransforms();
-    pushCollectorSync();
-    schedulePreviewRefresh();
-  }
-
-  /* ---- 视口缩放/平移/标点事件 ---- */
-  function zoomPaneAt(side, factor, vx, vy) {
-    const p = cs[side], vp = $(side === "left" ? "leftViewport" : "rightViewport");
-    if (!p.w) return;
-    const oldS = p.scale, newS = clamp(oldS * factor, 0.08, 12), ratio = newS / oldS;
-    if (Math.abs(ratio - 1) < 1e-5) return;
-    const x2 = (vx - vp.clientWidth / 2 - p.tx) / oldS, y2 = (vy - vp.clientHeight / 2 - p.ty) / oldS;
-    p.scale = newS; p.tx = vx - vp.clientWidth / 2 - x2 * newS; p.ty = vy - vp.clientHeight / 2 - y2 * newS;
-
-    if (cs.syncView && cs.left.w && cs.right.w) {
-      const oSide = side === "left" ? "right" : "left", op = cs[oSide], ovp = $(oSide === "left" ? "leftViewport" : "rightViewport");
-      const oOld = op.scale, oNew = clamp(oOld * ratio, 0.08, 12);
-      let fx = ovp.clientWidth / 2, fy = ovp.clientHeight / 2;
-      if (cs.align && side === "left") {
-        const uv = viewportToImgUV("left", vx, vy);
-        const pt = uv && predictRightUV({ type: "point", u: uv.u, v: uv.v });
-        const vpt = pt && imgToViewport("right", pt.u, pt.v);
-        if (vpt) { fx = vpt.x; fy = vpt.y; }
-      }
-      const ox2 = (fx - ovp.clientWidth / 2 - op.tx) / oOld, oy2 = (fy - ovp.clientHeight / 2 - op.ty) / oOld;
-      op.scale = oNew; op.tx = fx - ovp.clientWidth / 2 - ox2 * oNew; op.ty = fy - ovp.clientHeight / 2 - oy2 * oNew;
-    }
-    updateTransforms();
-  }
-
-  function applyPan(side, dx, dy) {
-    cs[side].tx += dx; cs[side].ty += dy;
-    if (cs.syncView && cs.left.w && cs.right.w) {
-      const oSide = side === "left" ? "right" : "left", op = cs[oSide], p = cs[side];
-      const base = cs.align ? (side === "left" ? cs.align.scaleLtoR : cs.align.scaleRtoL) : (side === "left" ? op.w / p.w : p.w / op.w);
-      const ratio = clamp((base * op.scale) / Math.max(1e-5, p.scale), 0.15, 6);
-      op.tx += dx * ratio; op.ty += dy * ratio;
-    }
-    updateTransforms();
-  }
-
-  function placePin(side, pinObj) {
-    let it = cs.items.find(x => x.id === cs.activeId);
-    if (!it) {
-      it = buildMeasuredItem({ index: cs.items.length + 1, name: `检测项 ${cs.items.length + 1}`, nom: 0, up: 0.05, low: -0.05, actual: null, trials: [] });
-      cs.items.push(it); cs.activeId = it.id;
-    }
-    const hasBp = !!(cs.left.src && cs.left.w);
-    if (side === "left") {
-      it.leftPin = pinObj;
-      const pred = predictRightUV(pinObj);
-      cs.ghostPin = pred ? { itemId: it.id, u: pred.u, v: pred.v } : null;
-      cs.pinTargetSide = "right";
-      toast(`已标左图 #${it.index} → 请点击右图同一特征${pred ? "（已预测落点）" : ""}`);
-    } else {
-      it.rightPin = pinObj;
-      cs.ghostPin = null;
-      const next = hasBp ? cs.items.find(x => !x.leftPin || !x.rightPin) : cs.items.find(x => !x.rightPin);
-      if (next) {
-        cs.activeId = next.id;
-        cs.pinTargetSide = hasBp ? (next.leftPin ? "right" : "left") : "right";
-      } else {
-        cs.pinTargetSide = hasBp ? "left" : "right";
-      }
-      toast(`已标定 #${it.index}「${it.name}」`);
-    }
-    renderAll(); scheduleAutoSave();
-  }
-
-  function bindViewport(side) {
-    const vp = $(side === "left" ? "leftViewport" : "rightViewport");
-    vp.addEventListener("wheel", e => {
-      e.preventDefault();
-      const r = vp.getBoundingClientRect();
-      zoomPaneAt(side, e.deltaY < 0 ? 1.14 : 1 / 1.14, e.clientX - r.left, e.clientY - r.top);
-    }, { passive: false });
-
-    vp.addEventListener("pointerdown", e => {
-      if (e.button === 2) return;
-      const r = vp.getBoundingClientRect(), vx = e.clientX - r.left, vy = e.clientY - r.top;
-      if (side === "right" && e.target.closest("#ghostPin") && cs.ghostPin) {
-        e.stopPropagation();
-        cs.activeId = cs.ghostPin.itemId;
-        placePin("right", { type: "point", u: cs.ghostPin.u, v: cs.ghostPin.v });
-        return;
-      }
-      const pinEl = e.target.closest(".pin-node");
-      if (pinEl && e.button === 0 && !e.altKey) {
-        e.stopPropagation();
-        const id = pinEl.dataset.id; cs.activeId = id;
-        const it = cs.items.find(x => x.id === id);
-        renderItemList(); updateTransforms();
-        const uv = viewportToImgUV(side, vx, vy);
-        if (it && uv) {
-          dragState = { kind: "movePin", side, id, sx: e.clientX, sy: e.clientY, orig: JSON.parse(JSON.stringify(side === "left" ? it.leftPin : it.rightPin)), su: uv.u, sv: uv.v, moved: false };
-          vp.setPointerCapture(e.pointerId);
-        }
-        return;
-      }
-      if (e.button === 1 || !cs.pinMode || !cs[side].w) {
-        dragState = { kind: "pan", side, lx: e.clientX, ly: e.clientY };
-        vp.classList.add("panning"); vp.setPointerCapture(e.pointerId); return;
-      }
-      const uv = viewportToImgUV(side, vx, vy);
-      if (!uv) return;
-      if (cs.pinTool === "line") {
-        dragState = { kind: "drawLine", side, u1: uv.u, v1: uv.v, u2: uv.u, v2: uv.v };
-        vp.setPointerCapture(e.pointerId);
-      } else placePin(side, { type: "point", u: uv.u, v: uv.v });
-    });
-
-    vp.addEventListener("pointermove", e => {
-      const pinEl = e.target.closest(".pin-node"), nh = pinEl ? pinEl.dataset.id : null;
-      if (!dragState && nh !== cs.hoverId) { cs.hoverId = nh; renderPanePins("left"); renderPanePins("right"); drawBridges(); }
-      if (!dragState || dragState.side !== side) return;
-      const r = vp.getBoundingClientRect(), vx = e.clientX - r.left, vy = e.clientY - r.top;
-      if (dragState.kind === "pan") {
-        applyPan(side, e.clientX - dragState.lx, e.clientY - dragState.ly);
-        dragState.lx = e.clientX; dragState.ly = e.clientY;
-      } else if (dragState.kind === "movePin") {
-        if (Math.hypot(e.clientX - dragState.sx, e.clientY - dragState.sy) < 3) return;
-        dragState.moved = true;
-        const uv = viewportToImgUV(side, vx, vy), it = cs.items.find(x => x.id === dragState.id);
-        if (!uv || !it) return;
-        const du = uv.u - dragState.su, dv = uv.v - dragState.sv, o = dragState.orig;
-        const upd = o.type === "line"
-          ? { type: "line", u1: clamp(o.u1 + du, 0, 1), v1: clamp(o.v1 + dv, 0, 1), u2: clamp(o.u2 + du, 0, 1), v2: clamp(o.v2 + dv, 0, 1) }
-          : { type: "point", u: clamp(o.u + du, 0, 1), v: clamp(o.v + dv, 0, 1) };
-        if (side === "left") it.leftPin = upd; else it.rightPin = upd;
-        updateTransforms();
-      } else if (dragState.kind === "drawLine") {
-        const uv = viewportToImgUV(side, vx, vy);
-        if (uv) { dragState.u2 = uv.u; dragState.v2 = uv.v; renderPanePins(side); }
-      }
-    });
-
-    vp.addEventListener("pointerup", e => {
-      if (!dragState || dragState.side !== side) return;
-      const st = dragState; dragState = null; vp.classList.remove("panning");
-      try { vp.releasePointerCapture(e.pointerId); } catch {}
-      if (st.kind === "drawLine") {
-        if (Math.hypot(st.u2 - st.u1, st.v2 - st.v1) < 0.012) placePin(side, { type: "point", u: st.u1, v: st.v1 });
-        else placePin(side, { type: "line", u1: st.u1, v1: st.v1, u2: st.u2, v2: st.v2 });
-      } else if (st.kind === "movePin" && st.moved) {
-        if (cs.align) computeTwoPointAlignment(false);
-        schedulePreviewRefresh(); scheduleAutoSave();
-      }
-    });
-
-    vp.addEventListener("dragover", e => { e.preventDefault(); e.stopPropagation(); vp.style.outline = "2px dashed var(--accent)"; });
-    vp.addEventListener("dragleave", () => { vp.style.outline = ""; });
-    vp.addEventListener("drop", async e => {
-      e.preventDefault(); e.stopPropagation(); vp.style.outline = "";
-      const f = e.dataTransfer?.files?.[0]; if (!f) return;
-      if (/\.(csv|tsv|txt|xlsx)$/i.test(f.name)) await handleTableFile(f);
-      else if (/\.pdf$/i.test(f.name) || side === "left") await handleBlueprintFile(f);
-      else loadImageToPane("right", await readFileAsDataUrl(f), f.name);
-    });
-  }
-
-  /* ========================================================================
-     7. 序列化 / 历史方案管理 / 初始化
+     11. 序列化 / 历史项目 / OCR 复核 / 全局事件接线
      ======================================================================== */
   function serializeState() {
     return {
-      title: cs.title, meta: cs.meta,
+      v: 2, title: cs.title, meta: cs.meta,
       left: { src: cs.left.src, name: cs.left.name, w: cs.left.w, h: cs.left.h, pdfPages: cs.left.pdfPages, pdfPage: cs.left.pdfPage },
-      right: { src: cs.right.src, name: cs.right.name, w: cs.right.w, h: cs.right.h, rot: cs.right.rot, flipX: cs.right.flipX },
-      shots: cs.shots, activeShotId: cs.activeShotId,
-      syncView: cs.syncView, showBridge: cs.showBridge, bridgeAll: cs.bridgeAll,
-      align: cs.align, items: cs.items, maxTrials: cs.maxTrials, rawTableText: cs.rawTableText, tableFileName: cs.tableFileName
+      activeViewId: cs.activeViewId,
+      views: cs.views.map(v => ({
+        id: v.id, name: v.name, shots: v.shots, activeShotId: v.activeShotId,
+        right: { src: v.right.src, name: v.right.name, w: v.right.w, h: v.right.h, rot: v.right.rot, flipX: v.right.flipX },
+        align: v.align, tableName: v.tableName, rawTableText: v.rawTableText, maxTrials: v.maxTrials, items: v.items
+      })),
+      syncView: cs.syncView, showBridge: cs.showBridge, bridgeAll: cs.bridgeAll
     };
   }
 
@@ -1963,47 +2225,90 @@ renderDualStages(); renderDetailAndList(); renderSpc(); renderRawTable(); render
     cs.title = d.title || "未命名检测报告";
     cs.meta = { ...cs.meta, ...(d.meta || {}) };
     cs.left = { ...cs.left, ...(d.left || {}), tx: 0, ty: 0, scale: 1, rot: 0, flipX: false, diskPath: "", _pdfB64: "" };
-    cs.right = { ...cs.right, ...(d.right || {}), tx: 0, ty: 0, scale: 1 };
-    cs.shots = Array.isArray(d.shots) ? d.shots : (cs.right.src ? [{ id: "sh1", src: cs.right.src, name: cs.right.name }] : []);
-    cs.activeShotId = d.activeShotId || cs.shots[0]?.id || "";
-    cs.align = d.align || null; cs.ghostPin = null;
-    cs.items = Array.isArray(d.items) ? d.items : [];
-    cs.maxTrials = Number(d.maxTrials || 0);
-    cs.rawTableText = d.rawTableText || "";
-    cs.tableFileName = d.tableFileName || "";
-    cs.activeId = cs.items[0]?.id || null;
-    $("tablePaste").value = cs.rawTableText;
+    if (Array.isArray(d.views) && d.views.length) {
+      cs.views = d.views.map(v => ({
+        ...createView(v.name, v.id), ...v,
+        right: { tx: 0, ty: 0, scale: 1, rot: 0, flipX: false, ...(v.right || {}) },
+        shots: Array.isArray(v.shots) ? v.shots : [],
+        items: Array.isArray(v.items) ? v.items : []
+      }));
+      cs.activeViewId = d.activeViewId || cs.views[0].id;
+    } else {
+      // 兼容 v1.0 单面旧项目
+      const v1 = createView("正面", "v1");
+      v1.right = { tx: 0, ty: 0, scale: 1, rot: 0, flipX: false, ...(d.right || {}) };
+      v1.shots = Array.isArray(d.shots) ? d.shots : (v1.right.src ? [{ id: "sh1", src: v1.right.src, name: v1.right.name, w: v1.right.w, h: v1.right.h }] : []);
+      v1.activeShotId = d.activeShotId || v1.shots[0]?.id || "";
+      v1.items = Array.isArray(d.items) ? d.items : [];
+      v1.rawTableText = d.rawTableText || ""; v1.tableName = d.tableFileName || ""; v1.maxTrials = Number(d.maxTrials || 0);
+      v1.align = d.align || null;
+      cs.views = [v1]; cs.activeViewId = v1.id;
+    }
+    cs.pendingPin = null; cs.ghostPin = null;
+    $("tablePaste").value = activeView().rawTableText || "";
     renderAll();
-    requestAnimationFrame(() => { if (cs.left.w) fitPane("left"); if (cs.right.w) fitPane("right"); updateTransforms(); });
+    requestAnimationFrame(() => { if (cs.left.w) fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
+  }
+
+  function openReviewModal(res) {
+    cs.lastOcrResult = res;
+    $("rdTitle").textContent = `${res.mode_label || "图纸离线识别结果"}（${res.item_count || 0} 项 · 耗时 ${res.elapsed_sec || 0}s）`;
+    $("rdSub").textContent = `客户：${res.customer || "未识别"} · 图号：${res.drawing_no || "—"} · 将应用到【${activeView().name}】`;
+    const tb = $("rdTbody"); tb.innerHTML = "";
+    (res.items || []).forEach((it, idx) => {
+      const tr = document.createElement("tr");
+      if (it.needs_review) tr.className = "is-warn";
+      tr.innerHTML = `<td style="text-align:center;font-family:var(--mono);font-weight:700;">#${it.index || idx + 1}</td>
+        <td>${it.crop_uri ? `<img class="rd-crop" src="${it.crop_uri}" alt="切片"/>` : "—"}</td>
+        <td><input data-k="name" value="${esc(it.name || it.symbol || "")}"/></td>
+        <td><input data-k="view" value="${esc(it.view || activeView().name)}" style="width:76px;"/></td>
+        <td><input data-k="nom" value="${esc(it.nom_str ?? it.nom ?? "")}" style="width:76px;font-family:var(--mono);"/></td>
+        <td><input data-k="up" value="${esc(it.up_str ?? it.up ?? "+0.05")}" style="width:70px;font-family:var(--mono);"/></td>
+        <td><input data-k="low" value="${esc(it.low_str ?? it.low ?? "-0.05")}" style="width:70px;font-family:var(--mono);"/></td>
+        <td style="font-size:11px;color:var(--ink-2);">${it.needs_review ? "⚠️ 建议复核" : "✅ 高置信"}<div style="font-size:10px;color:var(--ink-3);">${esc(it.note || "")}</div></td>`;
+      tb.appendChild(tr);
+    });
+    $("reviewModal").classList.add("on");
+  }
+
+  function applyReviewModal() {
+    const res = cs.lastOcrResult, v = activeView();
+    if (!res) return;
+    const rows = Array.from(document.querySelectorAll("#rdTbody tr"));
+    const [pw, ph] = res.preview_size || [cs.left.w || 1000, cs.left.h || 750];
+    v.items = rows.map((tr, i) => {
+      const orig = (res.items || [])[i] || {};
+      const g = k => tr.querySelector(`input[data-k="${k}"]`)?.value ?? "";
+      const nom = toNum(g("nom")) ?? orig.nom ?? 0, up = toNum(g("up")) ?? orig.up ?? 0.05;
+      let low = toNum(g("low")) ?? orig.low ?? -0.05; if (low > 0) low = -low;
+      const item = buildMeasuredItem({ index: i + 1, name: g("name") || `尺寸 ${i + 1}`, nom, up, low, actual: null, trials: [], note: orig.note || "" });
+      if (orig.hotspot && pw > 0 && ph > 0) item.leftPin = { type: "point", u: clamp((orig.hotspot.cx || 0) / pw, 0.02, 0.98), v: clamp((orig.hotspot.cy || 0) / ph, 0.02, 0.98) };
+      return item;
+    });
+    if (res.customer && res.customer !== "客户" && !cs.meta.customer) cs.meta.customer = res.customer;
+    if (res.sample && !cs.meta.sample) cs.meta.sample = res.sample;
+    $("reviewModal").classList.remove("on");
+    if (res.preview_uri && !cs.left.src) loadBlueprintImage(res.preview_uri, res.source_file || "客户图纸");
+    else { renderAll(); scheduleAutoSave(); }
+    toast(`已将 ${v.items.length} 项图纸尺寸导入【${v.name}】`);
   }
 
   async function openHistoryModal() {
-    const listEl = $("histList");
-    $("historyModal").classList.add("on");
-    if (!bridge) { listEl.innerHTML = `<div style="padding:20px;text-align:center;color:var(--ink-3);">历史方案保存在桌面应用本地目录中</div>`; return; }
+    const listEl = $("histList"); $("historyModal").classList.add("on");
+    if (!bridge) { listEl.innerHTML = `<div style="padding:20px;text-align:center;color:var(--ink-3);">历史项目保存在桌面应用本地目录中</div>`; return; }
     listEl.innerHTML = `<div style="padding:16px;text-align:center;color:var(--ink-3);">正在读取…</div>`;
     const res = await bridgeRequest({ type: "projectList" });
     const items = (res && res.items) || [];
-    if (!items.length) { listEl.innerHTML = `<div style="padding:20px;text-align:center;color:var(--ink-3);">暂无历史检测项目 · 导入素材后会自动保存</div>`; return; }
+    if (!items.length) { listEl.innerHTML = `<div style="padding:20px;text-align:center;color:var(--ink-3);">暂无历史项目</div>`; return; }
     listEl.innerHTML = "";
     items.forEach(p => {
-      const row = document.createElement("div");
-      row.className = "hist-item";
-      row.innerHTML = `<div style="min-width:0;">
-          <div style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.name)}</div>
-          <div style="font-size:11px;color:var(--ink-3);margin-top:2px;">${p.itemCount} 项 · ${p.hasBlueprint ? "双屏对照" : "单屏实景"} · ${(p.updatedAt || "").slice(0, 16).replace("T", " ")}</div>
-        </div>
-        <div style="display:flex;gap:5px;flex:none;">
-          <button type="button" class="btn btn-primary btn-sm" data-a="open">打开</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-a="del">删除</button>
-        </div>`;
+      const row = document.createElement("div"); row.className = "hist-item";
+      row.innerHTML = `<div style="min-width:0;"><div style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.name)}</div>
+          <div style="font-size:11px;color:var(--ink-3);margin-top:2px;">${p.itemCount} 项 · ${p.hasBlueprint ? "双屏对照" : "单图标注"} · ${(p.updatedAt || "").slice(0, 16).replace("T", " ")}</div></div>
+        <div style="display:flex;gap:5px;flex:none;"><button type="button" class="btn btn-primary btn-sm" data-a="open">打开</button><button type="button" class="btn btn-ghost btn-sm" data-a="del">删除</button></div>`;
       row.querySelector('[data-a="open"]').addEventListener("click", async () => {
         const ld = await bridgeRequest({ type: "projectLoad", id: p.id });
-        if (ld && ld.ok) {
-          restoreState(JSON.parse(ld.payload || "{}"), p.id);
-          $("historyModal").classList.remove("on");
-          toast("已载入历史项目：" + p.name);
-        }
+        if (ld && ld.ok) { restoreState(JSON.parse(ld.payload || "{}"), p.id); $("historyModal").classList.remove("on"); toast("已载入：" + p.name); }
       });
       row.querySelector('[data-a="del"]').addEventListener("click", async () => {
         if (!confirm(`删除「${p.name}」？`)) return;
@@ -2015,23 +2320,78 @@ renderDualStages(); renderDetailAndList(); renderSpc(); renderRawTable(); render
     });
   }
 
+  function openShotMenu(anchorEl) {
+    closeAllPopovers(false);
+    const v = activeView();
+    $("smTitle").textContent = `【${v.name}】软件截图素材库 (${v.shots.length})`;
+    const grid = $("smGrid");
+    if (!v.shots.length) {
+      grid.innerHTML = `<div style="grid-column:1/-1;padding:16px;text-align:center;color:var(--ink-3);font-size:11.5px;">暂无截图 · 点击下方截屏或从本地选图</div>`;
+    } else {
+      grid.innerHTML = "";
+      v.shots.forEach((s, i) => {
+        const t = document.createElement("div");
+        t.className = "sm-tile" + (s.id === v.activeShotId ? " active" : "");
+        t.title = s.name;
+        t.innerHTML = `<img src="${esc(s.src)}" alt=""/><button type="button" class="sm-del" title="移除">×</button>`;
+        t.addEventListener("click", e => {
+          if (e.target.closest(".sm-del")) {
+            e.stopPropagation();
+            v.shots = v.shots.filter(x => x.id !== s.id);
+            if (v.activeShotId === s.id) {
+              if (v.shots.length) selectShotInActiveView(v.shots[0].id);
+              else { v.activeShotId = ""; v.right = { src: "", name: "", w: 0, h: 0, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false }; renderAll(); }
+            } else renderAll();
+            openShotMenu(anchorEl); scheduleAutoSave(); return;
+          }
+          selectShotInActiveView(s.id); closeAllPopovers(false);
+        });
+        grid.appendChild(t);
+      });
+    }
+    const r = anchorEl.getBoundingClientRect();
+    positionPopoverNear($("shotMenuPop"), r.left, r.bottom - 6);
+  }
+
+  function openBpMenu(anchorEl) {
+    closeAllPopovers(false);
+    const ok = hasBlueprint();
+    $("bmInfo").textContent = ok ? `当前共享图纸：${cs.left.name} (${cs.left.w}×${cs.left.h})` : "未选择客户图纸（留空自动进入单图标注模式）";
+    $("bmClear").style.display = ok ? "inline-flex" : "none";
+    const r = anchorEl.getBoundingClientRect();
+    positionPopoverNear($("bpMenuPop"), r.left, r.bottom - 6);
+  }
+
   function setRightRot(deg) {
+    const v = activeView();
     let d = Number(deg) || 0;
-    while (d > 180) d -= 360;
-    while (d < -180) d += 360;
-    cs.right.rot = Number(d.toFixed(1));
-    cs.align = null; cs.ghostPin = null;
+    while (d > 180) d -= 360; while (d < -180) d += 360;
+    v.right.rot = Number(d.toFixed(1)); v.align = null; cs.ghostPin = null;
     renderControls(); updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave();
   }
 
   function wireAll() {
-    // 顶栏
     $("docTitleInput").addEventListener("input", e => { cs.title = e.target.value; scheduleAutoSave(); });
+    $("cpShot").addEventListener("click", e => { e.stopPropagation(); openShotMenu($("cpShot")); });
+    $("cpBp").addEventListener("click", e => { e.stopPropagation(); openBpMenu($("cpBp")); });
+    $("cpTable").addEventListener("click", () => { cs.drawerOpen = true; renderControls(); $("tablePaste").focus(); });
+
+    $("btnDrawer").addEventListener("click", () => { cs.drawerOpen = !cs.drawerOpen; renderControls(); });
+    $("btnDrawerClose").addEventListener("click", () => { cs.drawerOpen = false; renderControls(); });
+    $("drawerScopeSeg").addEventListener("click", e => { const b = e.target.closest("button[data-sc]"); if (!b) return; cs.drawerScope = b.dataset.sc; renderControls(); renderDrawer(); });
+
+    $("btnMeta").addEventListener("click", () => $("metaModal").classList.add("on"));
+    $("metaClose").addEventListener("click", () => $("metaModal").classList.remove("on"));
+    $("metaSave").addEventListener("click", () => { $("metaModal").classList.remove("on"); schedulePreviewRefresh(); scheduleAutoSave(); });
+    $("btnNewBlank").addEventListener("click", () => { $("metaModal").classList.remove("on"); resetBlankProject(); });
+    $("btnMetaDemo").addEventListener("click", () => { $("metaModal").classList.remove("on"); loadTwoFaceDemo(); });
+    $("btnDemoDual").addEventListener("click", loadTwoFaceDemo);
+    $("btnEmptyDemo").addEventListener("click", loadTwoFaceDemo);
+
     $("btnHistory").addEventListener("click", openHistoryModal);
     $("histClose").addEventListener("click", () => $("historyModal").classList.remove("on"));
-    $("historyModal").addEventListener("click", e => { if (e.target.id === "historyModal") $("historyModal").classList.remove("on"); });
     $("btnFloating").addEventListener("click", async () => {
-      if (!bridge) { toast("置顶悬浮进度窗需在桌面应用中运行"); return; }
+      if (!bridge) { toast("48px 超薄桌面悬浮条需在桌面应用中运行"); return; }
       const r = await bridgeRequest({ type: "toggleFloating" });
       if (r && r.ok) $("btnFloating").classList.toggle("btn-primary", !!r.visible);
     });
@@ -2044,110 +2404,144 @@ renderDualStages(); renderDetailAndList(); renderSpc(); renderRawTable(); render
     $("btnPreviewExport").addEventListener("click", () => exportHtmlReport(false));
     $("btnExportOpen").addEventListener("click", () => exportHtmlReport(true));
 
-    // 顶部进度胶囊点击直达对应导入动作
-    $("cpShot").addEventListener("click", () => bridge ? bridgeRequest({ type: "startShot", slot: "shot" }) : $("inShot").click());
-    $("cpBp").addEventListener("click", () => $("inBp").click());
-    $("cpTable").addEventListener("click", () => $("inTable").click());
+    // 截屏 / 选图 / 选图纸 / 选表
+    const triggerShotCap = () => { closeAllPopovers(false); if (bridge) bridgeRequest({ type: "startShot", slot: "shot" }); else toast("截屏需在桌面端运行，当前可直接 Ctrl+V 粘贴截图"); };
+    const triggerBpCap = () => { closeAllPopovers(false); if (bridge) bridgeRequest({ type: "startShot", slot: "blueprint" }); else toast("截屏需在桌面端运行"); };
+    ["btnRightCap", "btnEmptyCap", "smCap"].forEach(id => $(id).addEventListener("click", triggerShotCap));
+    ["btnRightPick", "btnEmptyPickShot", "smPick"].forEach(id => $(id).addEventListener("click", () => { closeAllPopovers(false); $("inShot").click(); }));
+    $("smClear").addEventListener("click", () => {
+      const v = activeView(); v.shots = []; v.activeShotId = "";
+      v.right = { src: "", name: "", w: 0, h: 0, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
+      closeAllPopovers(false); renderAll(); scheduleAutoSave();
+    });
+    $("smClose").addEventListener("click", () => closeAllPopovers(false));
+    $("bmClose").addEventListener("click", () => closeAllPopovers(false));
+    ["btnAddBpQuick", "bmPick"].forEach(id => $(id).addEventListener("click", () => { closeAllPopovers(false); $("inBp").click(); }));
+    $("bmCap").addEventListener("click", triggerBpCap);
+    ["btnRunOcrTop", "bmOcr"].forEach(id => $(id).addEventListener("click", runLocalOcr));
+    ["btnBpClearTop", "bmClear"].forEach(id => $(id).addEventListener("click", clearBlueprint));
 
-    // 侧边 3 槽位按钮与拖拽
-    $("btnDemoDual").addEventListener("click", loadDualDemo);
-    $("btnNewBlank").addEventListener("click", resetBlankProject);
-    $("btnShotCap").addEventListener("click", () => bridge ? bridgeRequest({ type: "startShot", slot: "shot" }) : toast("截屏需桌面端，当前可直接 Ctrl+V 粘贴图片"));
-    $("btnShotPick").addEventListener("click", () => $("inShot").click());
-    $("thumbShot").addEventListener("click", () => $("inShot").click());
-    $("inShot").addEventListener("change", async e => { const f = e.target.files?.[0]; if (f) loadImageToPane("right", await readFileAsDataUrl(f), f.name); e.target.value = ""; });
-    $("btnShotClear").addEventListener("click", clearShot);
-
-    $("btnBpPick").addEventListener("click", () => $("inBp").click());
-    $("btnAddBpQuick").addEventListener("click", () => $("inBp").click());
-    $("thumbBp").addEventListener("click", () => $("inBp").click());
+    $("inShot").addEventListener("change", async e => {
+      for (const f of [...(e.target.files || [])]) addShotToActiveView(await readFileAsDataUrl(f), f.name);
+      e.target.value = "";
+    });
     $("inBp").addEventListener("change", e => { const f = e.target.files?.[0]; if (f) handleBlueprintFile(f); e.target.value = ""; });
-    $("btnBpCap").addEventListener("click", () => bridge ? bridgeRequest({ type: "startShot", slot: "blueprint" }) : toast("截屏需桌面端运行"));
-    $("btnRunOcr").addEventListener("click", runLocalOcr);
-    $("btnBpClear").addEventListener("click", clearBlueprint);
-
-    $("btnTablePick").addEventListener("click", () => $("inTable").click());
+    ["btnEmptyPickTbl", "btnDrawerPickTbl"].forEach(id => $(id).addEventListener("click", () => $("inTable").click()));
     $("inTable").addEventListener("change", e => { const f = e.target.files?.[0]; if (f) handleTableFile(f); e.target.value = ""; });
-    $("btnTableParse").addEventListener("click", () => applyImportedTableText($("tablePaste").value, "粘贴表格"));
+    $("btnDrawerParse").addEventListener("click", () => applyImportedTableText($("tablePaste").value, `${activeView().name}粘贴表`));
+    $("btnDrawerAddItem").addEventListener("click", () => {
+      const v = activeView();
+      const it = buildMeasuredItem({ index: v.items.length + 1, name: `检测项 ${v.items.length + 1}`, nom: 0, up: 0.05, low: -0.05, actual: null, trials: [] });
+      v.items.push(it); cs.activeItemId = it.id; renderAll(); scheduleAutoSave();
+    });
     $("btnFixZero").addEventListener("click", () => {
-      cs.items.forEach(it => {
-        if (cs.smartZeroIds.includes(it.id)) {
-          it.status = "RISK";
-          it.note = "原实测表标准值填 0 导致误判 NG，建议按客户图纸名义值复核。";
-        }
-      });
-      cs.smartZeroIds = []; renderAll(); scheduleAutoSave(); toast("已为标准值=0 的项补齐说明");
+      const v = activeView();
+      v.items.forEach(it => { if (v.smartZeroIds.includes(it.id)) { it.status = "RISK"; it.note = "原表标准值为 0（疑似假 NG），建议核对图纸。"; } });
+      v.smartZeroIds = []; renderAll(); scheduleAutoSave(); toast("已补齐说明");
     });
 
-    // 侧边槽位独立拖拽
-    [["slotShot", "shot"], ["slotBp", "bp"], ["tableDrop", "table"]].forEach(([id, kind]) => {
-      const el = $(id);
-      el.addEventListener("dragover", e => { e.preventDefault(); e.stopPropagation(); el.classList.add("drag-over"); });
-      el.addEventListener("dragleave", () => el.classList.remove("drag-over"));
-      el.addEventListener("drop", async e => {
-        e.preventDefault(); e.stopPropagation(); el.classList.remove("drag-over");
-        const f = e.dataTransfer?.files?.[0]; if (!f) return;
-        if (/\.(csv|tsv|txt|xlsx)$/i.test(f.name) || kind === "table") await handleTableFile(f);
-        else if (/\.pdf$/i.test(f.name) || kind === "bp") await handleBlueprintFile(f);
-        else loadImageToPane("right", await readFileAsDataUrl(f), f.name);
-      });
+    // 双屏选一：左图点完后的引导条动作
+    $("btnBindLeftOnly").addEventListener("click", () => {
+      if (!cs.pendingPin || !cs.pendingPin.leftPin) return;
+      cs.ghostPin = null;
+      openBindPopover(cs.pendingPin.anchorX, cs.pendingPin.anchorY);
+    });
+    $("btnCancelPending").addEventListener("click", () => closeAllPopovers(true));
+
+    // 原地「绑定表格尺寸」浮窗事件
+    $("bpPopClose").addEventListener("click", () => closeAllPopovers(true));
+    $("bpScopeSeg").addEventListener("click", e => {
+      const b = e.target.closest("button[data-s]"); if (!b) return;
+      cs.bindScope = b.dataset.s; cs.bindKbdIdx = 0;
+      document.querySelectorAll("#bpScopeSeg button").forEach(x => x.classList.toggle("on", x === b));
+      renderBindPopoverList();
+    });
+    $("bpStatusBar").addEventListener("click", e => {
+      const b = e.target.closest("button[data-st]"); if (!b) return;
+      cs.bindStatusOverride = b.dataset.st;
+      document.querySelectorAll("#bpStatusBar .st-chip").forEach(x => x.classList.toggle("on", x === b));
+    });
+    $("bpSearch").addEventListener("input", () => { cs.bindKbdIdx = 0; renderBindPopoverList(); });
+    $("bpSearch").addEventListener("keydown", e => {
+      const n = cs.bindRenderedIds.length;
+      if (e.key === "Escape") { e.preventDefault(); closeAllPopovers(true); return; }
+      if (e.key === "ArrowDown" && n) { e.preventDefault(); cs.bindKbdIdx = (cs.bindKbdIdx + 1) % n; renderBindPopoverList(); return; }
+      if (e.key === "ArrowUp" && n) { e.preventDefault(); cs.bindKbdIdx = (cs.bindKbdIdx - 1 + n) % n; renderBindPopoverList(); return; }
+      if (e.key === "Enter" && n) { e.preventDefault(); commitBindToItem(cs.bindRenderedIds[cs.bindKbdIdx]); }
+    });
+    $("bpToggleCustom").addEventListener("click", () => {
+      const r = $("bpCustomRow");
+      r.style.display = r.style.display === "none" ? "flex" : "none";
+      if (r.style.display === "flex") $("bpCustomName").focus();
+    });
+    $("bpCustomOk").addEventListener("click", () => {
+      const v = activeView();
+      const name = ($("bpCustomName").value || "").trim() || `特征 ${v.items.length + 1}`;
+      const nom = toNum($("bpCustomNom").value) ?? 0;
+      const it = buildMeasuredItem({ index: v.items.length + 1, name, nom, up: 0.05, low: -0.05, actual: null, trials: [] });
+      v.items.push(it);
+      $("bpCustomName").value = ""; $("bpCustomNom").value = "";
+      commitBindToItem(it.id);
+    });
+    $("bpImportTbl").addEventListener("click", () => {
+      closeAllPopovers(true);
+      cs.drawerOpen = true; renderControls(); $("tablePaste").focus();
     });
 
-    // 全窗口任意区域拖放兜底路由
-    document.addEventListener("dragover", e => e.preventDefault());
-    document.addEventListener("drop", async e => {
-      e.preventDefault();
-      const f = e.dataTransfer?.files?.[0]; if (!f) return;
-      if (/\.(csv|tsv|txt|xlsx)$/i.test(f.name)) await handleTableFile(f);
-      else if (/\.pdf$/i.test(f.name)) await handleBlueprintFile(f);
-      else if (f.type && f.type.startsWith("image/")) loadImageToPane("right", await readFileAsDataUrl(f), f.name);
-    });
-
-    // 元数据
-    [["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"], ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"]]
-      .forEach(([id, k]) => $(id).addEventListener("input", e => { cs.meta[k] = e.target.value; schedulePreviewRefresh(); scheduleAutoSave(); }));
-
-    // 检测项新增
-    $("btnAddItem").addEventListener("click", () => {
-      const it = buildMeasuredItem({ index: cs.items.length + 1, name: `检测项 ${cs.items.length + 1}`, nom: 0, up: 0.05, low: -0.05, actual: null, trials: [] });
-      cs.items.push(it); cs.activeId = it.id; cs.pinMode = true;
-      cs.pinTargetSide = cs.left.w ? "left" : "right";
+    // 已有标点编辑泡事件
+    $("epClose").addEventListener("click", () => closeAllPopovers(false));
+    $("epStatusBar").addEventListener("click", e => {
+      const b = e.target.closest("button[data-st]"); if (!b) return;
+      const f = findItemById(cs.editPinItemId); if (!f) return;
+      f.item.status = b.dataset.st;
+      document.querySelectorAll("#epStatusBar .st-chip").forEach(x => x.classList.toggle("on", x === b));
       renderAll(); scheduleAutoSave();
     });
+    $("epNoteInp").addEventListener("input", e => {
+      const f = findItemById(cs.editPinItemId); if (!f) return;
+      f.item.note = e.target.value; schedulePreviewRefresh(); scheduleAutoSave();
+    });
+    $("epRebind").addEventListener("click", () => {
+      const f = findItemById(cs.editPinItemId); if (!f) return;
+      const r = $("pinEditPopover").getBoundingClientRect();
+      cs.pendingPin = {
+        leftPin: f.item.leftPin ? JSON.parse(JSON.stringify(f.item.leftPin)) : null,
+        rightPin: f.item.rightPin ? JSON.parse(JSON.stringify(f.item.rightPin)) : null,
+        shotId: f.item.shotId || activeView().activeShotId,
+        anchorX: r.left, anchorY: r.top, rebindItemId: f.item.id
+      };
+      openBindPopover(r.left, r.top);
+    });
+    $("epDelete").addEventListener("click", () => {
+      const f = findItemById(cs.editPinItemId); if (!f) return;
+      f.item.leftPin = null; f.item.rightPin = null; f.item.shotId = "";
+      closeAllPopovers(false); renderAll(); scheduleAutoSave();
+      toast(`已移除 #${f.item.globalIndex} 的画布标点（表格数据仍保留）`);
+    });
 
-    // 主工具栏
+    // 画布工具栏
     $("subTabs").addEventListener("click", e => {
       const b = e.target.closest("button[data-tab]"); if (!b) return;
-      cs.subTab = b.dataset.tab; renderControls();
+      cs.subTab = b.dataset.tab; closeAllPopovers(false); renderControls();
       if (cs.subTab === "preview") schedulePreviewRefresh(); else requestAnimationFrame(updateTransforms);
     });
+    $("interactSeg").addEventListener("click", e => { const b = e.target.closest("button[data-mode]"); if (!b) return; cs.interactMode = b.dataset.mode; renderControls(); });
     $("toolSeg").addEventListener("click", e => { const b = e.target.closest("button[data-tool]"); if (!b) return; cs.pinTool = b.dataset.tool; renderControls(); });
     $("previewDevices").addEventListener("click", e => { const b = e.target.closest("button[data-dev]"); if (!b) return; cs.previewDevice = b.dataset.dev; renderControls(); });
-    $("btnPinMode").addEventListener("click", () => {
-      cs.pinMode = !cs.pinMode;
-      const hasBp = !!(cs.left.src && cs.left.w);
-      if (cs.pinMode) {
-        const act = cs.items.find(x => x.id === cs.activeId);
-        cs.pinTargetSide = hasBp ? ((act && act.leftPin && !act.rightPin) ? "right" : "left") : "right";
-      } else cs.ghostPin = null;
-      renderControls(); updateTransforms();
-    });
     $("btnSync").addEventListener("click", () => { cs.syncView = !cs.syncView; renderControls(); });
     $("btnBridge").addEventListener("click", () => { cs.showBridge = !cs.showBridge; renderControls(); drawBridges(); });
     $("btnBridgeAll").addEventListener("click", () => { cs.bridgeAll = !cs.bridgeAll; if (cs.bridgeAll) cs.showBridge = true; renderControls(); drawBridges(); });
     $("btnAutoAlign").addEventListener("click", () => computeTwoPointAlignment(true));
-    $("btnFitView").addEventListener("click", () => { if (cs.left.w) fitPane("left"); if (cs.right.w) fitPane("right"); updateTransforms(); });
+    $("btnFitView").addEventListener("click", () => { if (cs.left.w) fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
 
-    // 右图姿态与叠图
-    $("btnRotM90").addEventListener("click", () => setRightRot((cs.right.rot || 0) - 90));
-    $("btnRotP90").addEventListener("click", () => setRightRot((cs.right.rot || 0) + 90));
-    $("btnRot180").addEventListener("click", () => setRightRot((cs.right.rot || 0) + 180));
+    $("btnRotM90").addEventListener("click", () => setRightRot((activeView().right.rot || 0) - 90));
+    $("btnRotP90").addEventListener("click", () => setRightRot((activeView().right.rot || 0) + 90));
+    $("btnRot180").addEventListener("click", () => setRightRot((activeView().right.rot || 0) + 180));
     $("btnRotReset").addEventListener("click", () => setRightRot(0));
     $("rotSlider").addEventListener("input", e => setRightRot(Number(e.target.value)));
-    $("btnFlipX").addEventListener("click", () => { cs.right.flipX = !cs.right.flipX; cs.align = null; cs.ghostPin = null; renderControls(); updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave(); });
+    $("btnFlipX").addEventListener("click", () => { const v = activeView(); v.right.flipX = !v.right.flipX; v.align = null; cs.ghostPin = null; renderControls(); updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave(); });
     $("onionSlider").addEventListener("input", e => { cs.onionOpacity = Number(e.target.value) || 0; $("onionVal").textContent = cs.onionOpacity + "%"; updateOnion(); });
 
-    // 缩放 & PDF 翻页
     $("leftZoomIn").addEventListener("click", () => { const v = $("leftViewport"); zoomPaneAt("left", 1.25, v.clientWidth / 2, v.clientHeight / 2); });
     $("leftZoomOut").addEventListener("click", () => { const v = $("leftViewport"); zoomPaneAt("left", 0.8, v.clientWidth / 2, v.clientHeight / 2); });
     $("leftZoomVal").addEventListener("click", () => { fitPane("left"); updateTransforms(); });
@@ -2157,12 +2551,23 @@ renderDualStages(); renderDetailAndList(); renderSpc(); renderRawTable(); render
     $("pdfPrev").addEventListener("click", () => switchPdfPage(-1));
     $("pdfNext").addEventListener("click", () => switchPdfPage(1));
 
-    // OCR 复核弹窗
+    [["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"], ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"]]
+      .forEach(([id, k]) => $(id).addEventListener("input", e => { cs.meta[k] = e.target.value; }));
     $("rdClose").addEventListener("click", () => $("reviewModal").classList.remove("on"));
     $("rdCancel").addEventListener("click", () => $("reviewModal").classList.remove("on"));
     $("rdApply").addEventListener("click", applyReviewModal);
 
-    // Ctrl+V 全局粘贴图片（进软件截图）或制表符表格
+    // 全局拖放（CSV/XLSX → 当前面表格，PDF → 共享图纸，图片 → 当前面截图素材库）
+    document.addEventListener("dragover", e => e.preventDefault());
+    document.addEventListener("drop", async e => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0]; if (!f) return;
+      if (/\.(csv|tsv|txt|xlsx)$/i.test(f.name)) await handleTableFile(f);
+      else if (/\.pdf$/i.test(f.name)) await handleBlueprintFile(f);
+      else if (f.type && f.type.startsWith("image/")) addShotToActiveView(await readFileAsDataUrl(f), f.name);
+    });
+
+    // 全局 Ctrl+V 粘贴截图（入当前面素材库）或粘贴表格（入当前面数据表）
     document.addEventListener("paste", async e => {
       const tag = (e.target?.tagName || "").toLowerCase();
       const cd = e.clipboardData; if (!cd) return;
@@ -2170,10 +2575,7 @@ renderDualStages(); renderDetailAndList(); renderSpc(); renderRawTable(); render
         if (item.type && item.type.startsWith("image/")) {
           e.preventDefault();
           const f = item.getAsFile();
-          if (f) {
-            loadImageToPane("right", await readFileAsDataUrl(f), "剪贴板截图_" + new Date().toTimeString().slice(0, 8).replace(/:/g, "") + ".png");
-            toast("已粘贴到「① 软件截图」");
-          }
+          if (f) { addShotToActiveView(await readFileAsDataUrl(f), `${activeView().name}粘贴图_${new Date().toTimeString().slice(0, 8).replace(/:/g, "")}.png`); toast(`已粘贴到【${activeView().name}】素材库`); }
           return;
         }
       }
@@ -2181,9 +2583,21 @@ renderDualStages(); renderDetailAndList(); renderSpc(); renderRawTable(); render
         const txt = cd.getData("text/plain");
         if (txt && (txt.includes("\t") || txt.includes(",")) && txt.split(/\r?\n/).length >= 2) {
           e.preventDefault();
-          applyImportedTableText(txt, "剪贴板表格");
+          applyImportedTableText(txt, `${activeView().name}剪贴板表`);
         }
       }
+    });
+
+    // 点击空白关闭轻菜单泡；Esc 取消待绑定锚点与浮窗
+    document.addEventListener("pointerdown", e => {
+      if (!e.target.closest(".popover, #cpShot, #cpBp, .pin-node, #ghostPin")) {
+        if ($("shotMenuPop").classList.contains("on") || $("bpMenuPop").classList.contains("on") || $("pinEditPopover").classList.contains("on")) {
+          closeAllPopovers(false);
+        }
+      }
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") closeAllPopovers(true);
     });
 
     bindViewport("left");
@@ -2199,8 +2613,7 @@ renderDualStages(); renderDetailAndList(); renderSpc(); renderRawTable(); render
       if (r && r.ok) cs.ocrStatus = { available: !!r.available, bundled: !!r.bundled, engineLabel: r.engineLabel, message: r.message };
     }
     setOcrBusy(false);
-    // 方便自动化测试与调试
-    window.InspectStudio = { cs, loadDualDemo, parseTableText, applyImportedTableText, clearBlueprint, exportHtmlReport, buildStandaloneReportHtml };
+    window.InspectStudio = { cs, loadTwoFaceDemo, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, exportHtmlReport };
   }
 
   boot();

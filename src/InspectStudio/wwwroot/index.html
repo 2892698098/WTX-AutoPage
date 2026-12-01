@@ -1,264 +1,340 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-mode="light">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>检测对照与交互报告 · InspectStudio</title>
-<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="studio.css"/>
 </head>
 <body>
 <div class="app" id="app">
-  <!-- 顶栏：品牌 + 实时 3 项素材收集进度胶囊 + 历史 / 悬浮窗 / 导出 -->
+  <!-- 顶栏：报告名 + 正面/侧面多工位标签 + 3枚素材收集胶囊 + 抽屉/抬头/悬浮条/导出 -->
   <header class="topbar">
     <div class="bar-l">
       <span class="brand-badge">JONVIS</span>
       <input class="doc-title-inp" id="docTitleInput" value="未命名检测报告" maxlength="80" title="点击重命名当前检测报告"/>
-      <div class="collect-strip" id="collectStrip" title="实时素材收集进度（与桌面悬浮窗双向同步）">
-        <button type="button" class="cpill" id="cpShot" data-jump="shot"><i class="cdot"></i><span>① 软件截图</span></button>
-        <button type="button" class="cpill optional" id="cpBp" data-jump="bp"><i class="cdot"></i><span>② 客户图纸(选填)</span></button>
-        <button type="button" class="cpill" id="cpTable" data-jump="table"><i class="cdot"></i><span>③ 数据表格</span></button>
-        <span class="cready" id="cpReady">0/2 必填</span>
-      </div>
+      <span class="vsep"></span>
+      <!-- 多测量面切换（正面 / 侧面 / 反面 / +新增面） -->
+      <div class="face-tabs" id="faceTabs" role="tablist" aria-label="测量面切换"></div>
     </div>
 
     <div class="bar-r">
+      <!-- 3 枚实时素材交互胶囊（点击管理当前面素材，与桌面悬浮条实时同步） -->
+      <div class="collect-strip" id="collectStrip">
+        <button type="button" class="cpill" id="cpShot" title="管理当前测量面的软件截图（截屏 / 选图 / 多图切换）"><i class="cdot"></i><span>① 截图 0</span></button>
+        <button type="button" class="cpill optional" id="cpBp" title="管理共享客户图纸（选填可为空 · 选图 / 离线OCR / 清空）"><i class="cdot"></i><span>② 图纸(可空)</span></button>
+        <button type="button" class="cpill" id="cpTable" title="为当前测量面导入或粘贴 CSV / XLSX 数据表格"><i class="cdot"></i><span>③ 数据表</span></button>
+      </div>
+
       <span class="ocr-pill" id="ocrPill">检测离线 OCR…</span>
-      <button type="button" class="btn btn-ghost btn-sm" id="btnHistory" title="打开本地保存的历史检测项目">📂 历史方案</button>
-      <button type="button" class="btn btn-outline btn-sm" id="btnFloating" title="打开 / 隐藏桌面置顶素材收集进度悬浮窗">📌 悬浮进度窗</button>
+      <button type="button" class="btn btn-outline btn-sm" id="btnDrawer" title="展开/收起尺寸总清单与表格粘贴抽屉">📋 清单 <b id="bindProgressTxt">0/0</b></button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btnMeta" title="填写客户名称、样品、机型与工装结论，或载入双面样例">⚙ 抬头</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btnHistory" title="打开本地保存的历史检测项目">📂 历史</button>
+      <button type="button" class="btn btn-outline btn-sm" id="btnFloating" title="打开 / 隐藏 48px 超薄桌面悬浮进度条">📌 悬浮条</button>
       <button type="button" class="ib" id="btnTheme" title="切换深色 / 浅色模式">◐</button>
       <span class="vsep"></span>
-      <button type="button" class="btn btn-outline btn-sm" id="btnExportOpen" title="导出离线 H5 并在浏览器打开">🌐 导出并预览</button>
-      <button type="button" class="btn btn-primary btn-sm" id="btnExportH5" title="导出单文件横竖屏交互式 H5 报告">⬇ 导出离线 H5</button>
+      <button type="button" class="btn btn-outline btn-sm" id="btnExportOpen" title="导出离线 H5 并在浏览器打开">🌐 预览导出</button>
+      <button type="button" class="btn btn-primary btn-sm" id="btnExportH5" title="导出合并全部测量面的离线横竖屏交互式 H5 报告">⬇ 导出 H5</button>
     </div>
   </header>
 
-  <!-- 主工作区：左 344px 素材与清单 · 右 1fr 自适应单/双屏画布与 H5 实时预览 -->
-  <div class="workspace">
-    <aside class="side">
-      <div class="side-body">
-        <!-- 1. 三项素材收集卡（与悬浮窗一一对应） -->
-        <section class="card">
-          <div class="sec-head">
-            <span class="sec-title">素材收集清单</span>
-            <div style="display:flex;gap:4px;">
-              <button type="button" class="mini-btn accent" id="btnDemoDual" title="载入 9项×20次 双屏图纸对照样例">⚡ 双屏样例</button>
-              <button type="button" class="mini-btn" id="btnNewBlank" title="清空开始新的检测报告">新建空白</button>
-            </div>
-          </div>
-
-          <!-- Slot 1: 软件截图（素材库，可连截多张切换） -->
-          <div class="slot-card slot-shot-wrap" id="slotShot">
-            <div style="display:flex;gap:9px;">
-              <div class="slot-thumb" id="thumbShot" title="点击选图或按 Ctrl+V 粘贴"><span>① 软件截图</span></div>
-              <div class="slot-info">
-                <div class="slot-row">
-                  <strong id="shotLabel">软件截图素材库</strong>
-                  <span class="stag req" id="shotTag">必填</span>
-                </div>
-                <div class="slot-sub" id="shotSub">拖图 / 截屏存入素材库 / Ctrl+V 粘贴</div>
-                <div class="slot-acts">
-                  <button type="button" class="mini-btn accent" id="btnShotCap">📷 截屏入库</button>
-                  <button type="button" class="mini-btn" id="btnShotPick">选图</button>
-                  <button type="button" class="mini-btn" id="btnShotClear" style="display:none;">清空</button>
-                </div>
-              </div>
-            </div>
-            <div class="shot-tray" id="shotTray"></div>
-          </div>
-
-          <!-- Slot 2: 客户图纸 (选填 · 可为空) -->
-          <div class="slot-card" id="slotBp">
-            <div class="slot-thumb" id="thumbBp" title="可选：点击选择 PDF / 图纸图片"><span>② 客户图纸<br/>(可为空)</span></div>
-            <div class="slot-info">
-              <div class="slot-row">
-                <strong id="bpLabel">客户图纸</strong>
-                <span class="stag opt" id="bpTag">可为空</span>
-              </div>
-              <div class="slot-sub" id="bpSub">留空则自动单屏标点；拖入 PDF/图开启双屏对照</div>
-              <div class="slot-acts">
-                <button type="button" class="mini-btn" id="btnBpPick">选图纸</button>
-                <button type="button" class="mini-btn" id="btnBpCap" title="截取屏幕上的 CAD / PDF 图纸">截屏</button>
-                <button type="button" class="mini-btn ok" id="btnRunOcr" title="纯本地离线 RapidOCR 识别图纸尺寸">🔍 OCR识图</button>
-                <button type="button" class="mini-btn" id="btnBpClear" style="display:none;">清空</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Slot 3: 数据表格 (必填) -->
-          <div class="slot-card slot-table" id="slotTable">
-            <div class="slot-row" style="margin-bottom:5px;">
-              <strong id="tableLabel">③ 数据表格（XLSX / CSV / 粘贴）</strong>
-              <div style="display:flex;align-items:center;gap:5px;">
-                <span class="stag req" id="tableTag">必填</span>
-                <button type="button" class="mini-btn" id="btnTablePick">导入文件</button>
-              </div>
-            </div>
-            <div class="table-drop" id="tableDrop">
-              <textarea id="tablePaste" placeholder="把 .xlsx / .csv 拖到这里，或从 Excel / 闪测软件复制后直接 Ctrl+V 粘贴（自动支持 10×36 宽表、空列跳过、角度 ° 识别与超差红点检测）…"></textarea>
-              <div class="table-foot">
-                <span class="slot-sub" id="tableSub">待导入实测表格</span>
-                <button type="button" class="mini-btn accent" id="btnTableParse">解析表格</button>
-              </div>
-            </div>
-            <div class="smart-alert" id="smartAlert">
-              <span id="smartAlertMsg"></span>
-              <button type="button" class="mini-btn" id="btnFixZero">补说明</button>
-            </div>
-          </div>
-
-          <input type="file" id="inShot" accept="image/*" hidden/>
-          <input type="file" id="inBp" accept=".pdf,image/*" hidden/>
-          <input type="file" id="inTable" accept=".xlsx,.csv,.tsv,.txt" hidden/>
-        </section>
-
-        <!-- 2. 方案信息（可折叠紧凑表单） -->
-        <details class="card" open>
-          <summary class="sec-title" style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;">
-            <span>方案基础信息</span>
-            <span style="font-size:10.5px;color:var(--ink-3);font-weight:500;">写入 H5 抬头</span>
-          </summary>
-          <div class="meta-grid" style="margin-top:8px;">
-            <div class="fld"><label>客户名称</label><input id="mCustomer" placeholder="客户名称"/></div>
-            <div class="fld"><label>推荐机型</label>
-              <select id="mModel">
-                <option value="WTX-SC系列">WTX-SC 闪测仪</option>
-                <option value="WTX-EC3020">WTX-EC3020 二次元</option>
-                <option value="WTX-SPT">WTX-SPT 3D平台</option>
-              </select>
-            </div>
-            <div class="fld"><label>样品名称</label><input id="mSample" placeholder="精密待测零件"/></div>
-            <div class="fld"><label>实测节拍</label><input id="mCycle" placeholder="2.4 s / 件"/></div>
-            <div class="fld"><label>工程师</label><input id="mEngineer" placeholder="姓名"/></div>
-            <div class="fld"><label>工装结论</label><input id="mFixture" placeholder="免定制工装"/></div>
-          </div>
-        </details>
-
-        <!-- 3. 绑定检测项清单 -->
-        <section class="card" style="flex:1;">
-          <div class="sec-head">
-            <span class="sec-title">检测项清单 <span class="sec-sub" id="itemCount">0 项</span></span>
-            <button type="button" class="mini-btn accent" id="btnAddItem">＋ 新增项</button>
-          </div>
-          <div class="item-list" id="itemList"></div>
-        </section>
+  <!-- 100% 全屏主舞台（无左侧表单栏！） -->
+  <main class="main single-mode" id="mainStage">
+    <!-- 紧凑画布工具条 -->
+    <div class="toolbar">
+      <div class="tb-grp">
+        <div class="seg" id="subTabs">
+          <button type="button" class="on" data-tab="stage">📐 标注画布</button>
+          <button type="button" class="btn-tab" data-tab="preview">📱 H5 实时预览</button>
+        </div>
+        <span class="vsep"></span>
+        <div class="seg" id="interactSeg" title="切换左键行为：标点落点后立即弹出绑定尺寸框，或纯拖动平移画布">
+          <button type="button" class="on" data-mode="pin">🎯 点击标点</button>
+          <button type="button" data-mode="pan">✋ 拖动画布</button>
+        </div>
+        <div class="seg" id="toolSeg" title="标注形状：圆点或测量线段">
+          <button type="button" class="on" data-tool="point">⭕ 圆点</button>
+          <button type="button" data-tool="line">📏 线段</button>
+        </div>
+        <button type="button" class="tbtn on dual-only" id="btnSync" title="开关左右同步缩放与平移">🔗 同步缩放</button>
+        <button type="button" class="tbtn on dual-only" id="btnBridge" title="绘制跨屏 Bezier 弧线">➰ 跨屏连线</button>
+        <button type="button" class="tbtn dual-only" id="btnBridgeAll" title="同时连接全部配对项">全连</button>
+        <button type="button" class="tbtn dual-only" id="btnAutoAlign" title="本面绑定 ≥2 组点后自动旋转比例对齐并开启右图预测点">🧲 两点对齐 (0/2)</button>
       </div>
+
+      <div class="tb-grp">
+        <span class="posture-lbl">姿态:</span>
+        <button type="button" class="mini-btn" id="btnRotM90">↺ -90°</button>
+        <button type="button" class="mini-btn" id="btnRotP90">↻ +90°</button>
+        <button type="button" class="mini-btn" id="btnRot180">180°</button>
+        <button type="button" class="mini-btn" id="btnFlipX">⇄ 镜像</button>
+        <label class="slider-ctrl" title="微调当前面实测图旋转角">
+          <input type="range" id="rotSlider" min="-180" max="180" step="0.5" value="0"/>
+          <span class="mono-val" id="rotVal">0°</span>
+        </label>
+        <button type="button" class="mini-btn" id="btnRotReset">归零</button>
+        <span class="vsep dual-only"></span>
+        <label class="slider-ctrl dual-only" title="将对齐后的实测图半透明叠加到客户图纸上验证">
+          <span>◐ 叠图</span>
+          <input type="range" id="onionSlider" min="0" max="85" step="1" value="0"/>
+          <span class="mono-val" id="onionVal">0%</span>
+        </label>
+        <span class="vsep"></span>
+        <button type="button" class="tbtn single-only" id="btnAddBpQuick" title="补充上传客户图纸以切换至左右双屏对比">＋ 补充图纸(可选)</button>
+        <button type="button" class="mini-btn accent" id="btnDemoDual" title="一键体验「正面 + 侧面」双面双表 + 双屏对齐完整流程">⚡ 双面样例</button>
+        <button type="button" class="tbtn" id="btnFitView">复位</button>
+      </div>
+    </div>
+
+    <!-- A. 全屏自适应画布（无图纸 = 100% 单图标注；有图纸 = 50/50 左右双屏对比） -->
+    <div class="compare-stage no-blueprint" id="compareStage">
+      <!-- 双屏流 1 引导浮条（先点左图后出现：引导点右图或仅标左图） -->
+      <div class="pending-banner" id="pendingBanner">
+        <span id="pendingBannerTxt">已选左图锚点 · 请点击右侧测量截图对应位置以弹出绑定尺寸框</span>
+        <button type="button" class="mini-btn accent" id="btnBindLeftOnly" title="适合 2D 不可测特征：不标右图直接弹出绑定尺寸框">仅标左图并绑定</button>
+        <button type="button" class="mini-btn" id="btnCancelPending">取消 (Esc)</button>
+      </div>
+
+      <!-- 左屏：共享客户图纸（为空时自动隐藏，释放 100% 宽度给单图标注） -->
+      <div class="pane pane-left" id="paneLeft">
+        <div class="pane-head">
+          <div class="pane-title">
+            <span class="ptag">客户图纸（全项目共享）</span>
+            <span id="leftTitle">未载入图纸</span>
+          </div>
+          <div class="pane-tools">
+            <button type="button" class="mini-btn ok" id="btnRunOcrTop" title="纯本地 RapidOCR + PyMuPDF 离线识图">🔍 OCR识图</button>
+            <span id="pdfPager" style="display:none;align-items:center;gap:3px;">
+              <button type="button" class="mini-btn" id="pdfPrev">◀</button>
+              <span class="zoom-pill" id="pdfPageTxt">1/1</span>
+              <button type="button" class="mini-btn" id="pdfNext">▶</button>
+            </span>
+            <button type="button" class="mini-btn" id="leftZoomOut">−</button>
+            <span class="zoom-pill" id="leftZoomVal" title="点击复位">100%</span>
+            <button type="button" class="mini-btn" id="leftZoomIn">+</button>
+            <button type="button" class="mini-btn" id="btnBpClearTop" title="移除客户图纸，退回单图标注模式">×</button>
+          </div>
+        </div>
+        <div class="viewport" id="leftViewport">
+          <div class="empty-hint" id="leftEmpty">
+            <b>📐 拖入客户图纸（PDF / JPG / PNG）</b>
+            <span>支持纯本地离线 RapidOCR 自动识表与红圈气泡提取</span>
+          </div>
+          <div class="transform-layer" id="leftLayer" style="display:none;">
+            <img class="stage-img" id="leftImg" alt="客户图纸"/>
+            <img class="onion-layer" id="onionImg" alt="叠图透视"/>
+            <svg class="pins-svg" id="leftPins"></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右屏 / 全屏单图标注画布：当前测量面的软件截图 -->
+      <div class="pane pane-right" id="paneRight">
+        <div class="pane-head">
+          <div class="pane-title">
+            <span class="ptag right" id="rightFaceTag">正面 · 测量截图</span>
+            <span id="rightTitle">待收集测量软件截图</span>
+          </div>
+          <div class="pane-tools">
+            <button type="button" class="mini-btn accent" id="btnRightCap">📷 截屏入库</button>
+            <button type="button" class="mini-btn" id="btnRightPick">选图</button>
+            <button type="button" class="mini-btn" id="rightZoomOut">−</button>
+            <span class="zoom-pill" id="rightZoomVal" title="点击复位">100%</span>
+            <button type="button" class="mini-btn" id="rightZoomIn">+</button>
+          </div>
+        </div>
+        <div class="viewport" id="rightViewport">
+          <div class="empty-hint" id="rightEmpty">
+            <div class="empty-card">
+              <b>📷 收集「<span id="emptyFaceName">正面</span>」素材开始标注</b>
+              <p>点击顶部或桌面悬浮条 <b>「截图」</b>、拖入软件截图/CSV 表格，或直接按 <b>Ctrl+V</b> 粘贴。<br/>
+                 无客户图纸时直接进入 <b>全屏单图标注模式</b>，每标一个点自动弹出表格尺寸绑定框！</p>
+              <div class="empty-acts">
+                <button type="button" class="btn btn-primary btn-sm" id="btnEmptyCap">📷 立即截屏</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btnEmptyPickShot">📁 选软件截图</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btnEmptyPickTbl">📊 导入 CSV / XLSX</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnEmptyDemo">⚡ 载入正面+侧面样例</button>
+              </div>
+            </div>
+          </div>
+          <div class="transform-layer" id="rightLayer" style="display:none;">
+            <img class="stage-img" id="rightImg" alt="测量软件截图"/>
+            <svg class="pins-svg" id="rightPins"></svg>
+          </div>
+          <!-- 多截图浮动缩略图条（当前面截了 ≥2 张时自动浮现在左下角） -->
+          <div class="shot-float-strip" id="shotFloatStrip"></div>
+        </div>
+      </div>
+
+      <!-- 跨屏 Bezier 连线层 -->
+      <svg class="bridge-svg" id="bridgeSvg"></svg>
+    </div>
+
+    <!-- B. 交互式 H5 报告实时预览 -->
+    <div class="preview-stage" id="previewStage">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+        <div class="seg" id="previewDevices">
+          <button type="button" class="on" data-dev="portrait">📱 手机竖屏 390px</button>
+          <button type="button" data-dev="landscape">📲 手机横屏 844px</button>
+          <button type="button" data-dev="desktop">🖥 桌面宽屏</button>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btnPreviewExport">⬇ 导出合并版离线 H5</button>
+      </div>
+      <div class="preview-shell" id="previewShell">
+        <iframe class="preview-frame" id="previewFrame" title="交互式检测报告实时预览"></iframe>
+      </div>
+    </div>
+
+    <!-- 右侧按需滑出抽屉：尺寸总清单 + 表格粘贴/导入（默认隐藏，0 常驻占地） -->
+    <aside class="drawer" id="drawer">
+      <div class="drawer-head">
+        <div>
+          <strong id="drawerTitle">尺寸清单与数据表</strong>
+          <div style="font-size:11px;color:var(--ink-3);" id="drawerSub">支持分面导入多张表，点任意行聚焦定位</div>
+        </div>
+        <div style="display:flex;gap:5px;align-items:center;">
+          <div class="seg" id="drawerScopeSeg">
+            <button type="button" class="on" data-sc="cur">本面</button>
+            <button type="button" data-sc="all">全部面</button>
+          </div>
+          <button type="button" class="ib" id="btnDrawerClose">✕</button>
+        </div>
+      </div>
+
+      <div class="drawer-table-box" id="drawerTableDrop">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+          <span style="font-size:11.5px;font-weight:700;" id="drawerTblLabel">为【正面】导入数据表（CSV / XLSX / 粘贴）</span>
+          <div style="display:flex;gap:4px;">
+            <button type="button" class="mini-btn" id="btnDrawerPickTbl">📁 选文件</button>
+            <button type="button" class="mini-btn accent" id="btnDrawerParse">解析表格</button>
+          </div>
+        </div>
+        <textarea id="tablePaste" placeholder="把 .xlsx / .csv 拖进来，或从 Excel / 闪测软件复制后 Ctrl+V 粘贴到此处（测完正面切到「侧面」再导第二张表，互不覆盖）…"></textarea>
+        <div class="smart-alert" id="smartAlert">
+          <span id="smartAlertMsg"></span>
+          <button type="button" class="mini-btn" id="btnFixZero">一键补说明</button>
+        </div>
+      </div>
+
+      <div class="drawer-list-head">
+        <span id="drawerListCount" style="font-size:11.5px;font-weight:700;">0 项</span>
+        <button type="button" class="mini-btn accent" id="btnDrawerAddItem">＋ 手动加一项</button>
+      </div>
+      <div class="drawer-body" id="drawerList"></div>
     </aside>
+  </main>
+</div>
 
-    <!-- 右侧主舞台 -->
-    <main class="main">
-      <div class="toolbar">
-        <div class="tb-grp">
-          <div class="seg" id="subTabs">
-            <button type="button" class="on" data-tab="stage">📐 标点对照画布</button>
-            <button type="button" data-tab="preview">📱 H5 报告实时预览</button>
-          </div>
-          <span class="vsep"></span>
-          <button type="button" class="tbtn" id="btnPinMode" title="开启点击标点模式">＋ 开始标点标注</button>
-          <div class="seg" id="toolSeg">
-            <button type="button" class="on" data-tool="point">⭕ 圆点</button>
-            <button type="button" data-tool="line">📏 线段</button>
-          </div>
-          <button type="button" class="tbtn on dual-only" id="btnSync" title="开关左右同步缩放与平移">🔗 同步缩放/平移</button>
-          <button type="button" class="tbtn on dual-only" id="btnBridge" title="绘制跨屏 Bezier 弧线">➰ 跨屏连线</button>
-          <button type="button" class="tbtn dual-only" id="btnBridgeAll" title="全部配对同时连线">全连</button>
-          <button type="button" class="tbtn dual-only" id="btnAutoAlign" title="绑定 ≥2 组点后自动旋转比例对齐并开启预测点">🧲 两点自动对齐 (0/2)</button>
-        </div>
-        <div class="tb-grp">
-          <button type="button" class="tbtn single-only" id="btnAddBpQuick" title="补充上传客户图纸以切换至左右双屏对照">＋ 补充客户图纸(可选)</button>
-          <button type="button" class="tbtn" id="btnFitView">复位视图</button>
-        </div>
+<!-- 原地弹出：「绑定表格尺寸」浮窗（每标一个点自动弹出在落点旁） -->
+<div class="popover bind-pop" id="bindPopover">
+  <div class="pop-head">
+    <div style="display:flex;align-items:center;gap:6px;">
+      <strong id="bpPopTitle">绑定表格尺寸</strong>
+      <div class="seg seg-xs" id="bpScopeSeg">
+        <button type="button" class="on" data-s="cur">仅本面</button>
+        <button type="button" data-s="all">全部面</button>
       </div>
+    </div>
+    <button type="button" class="ib" id="bpPopClose" style="width:22px;height:22px;font-size:12px;">✕</button>
+  </div>
+  <div class="pop-search-wrap">
+    <input type="text" id="bpSearch" placeholder="搜编号/名称 · ↑↓选择 · Enter 绑首项" autocomplete="off"/>
+  </div>
+  <div class="pop-status-bar" id="bpStatusBar" title="可选：在绑定时顺手标记现场边界状态">
+    <button type="button" class="st-chip on" data-st="AUTO">自动判定</button>
+    <button type="button" class="st-chip" data-st="OK">OK</button>
+    <button type="button" class="st-chip" data-st="NG">NG</button>
+    <button type="button" class="st-chip" data-st="RISK">风险/正光</button>
+    <button type="button" class="st-chip" data-st="UNMEAS">2D不可测</button>
+  </div>
+  <div class="pop-list" id="bpPopList"></div>
+  <div class="pop-custom" id="bpCustomRow" style="display:none;">
+    <input id="bpCustomName" placeholder="特征名称，如 槽宽 / 台阶R"/>
+    <input id="bpCustomNom" placeholder="标准值" style="width:72px;"/>
+    <button type="button" class="mini-btn accent" id="bpCustomOk">创建并绑</button>
+  </div>
+  <div class="pop-foot">
+    <button type="button" class="mini-btn" id="bpToggleCustom">＋ 自定义项</button>
+    <button type="button" class="mini-btn" id="bpImportTbl">📊 导入/粘贴表</button>
+  </div>
+</div>
 
-      <div class="subbar">
-        <div class="guide-txt" id="guideText"></div>
-        <div class="tb-grp">
-          <span style="font-size:11px;color:var(--ink-3);font-weight:700;">实测图姿态:</span>
-          <button type="button" class="mini-btn" id="btnRotM90">↺ -90°</button>
-          <button type="button" class="mini-btn" id="btnRotP90">↻ +90°</button>
-          <button type="button" class="mini-btn" id="btnRot180">180°</button>
-          <button type="button" class="mini-btn" id="btnFlipX">⇄ 镜像</button>
-          <label class="slider-ctrl">
-            <input type="range" id="rotSlider" min="-180" max="180" step="0.5" value="0"/>
-            <span class="mono-val" id="rotVal">0°</span>
-          </label>
-          <button type="button" class="mini-btn" id="btnRotReset">归零</button>
-          <span class="vsep dual-only"></span>
-          <label class="slider-ctrl dual-only" title="将旋转对齐后的实测图半透明叠到客户图纸上验证">
-            <span>◐ 叠图透视</span>
-            <input type="range" id="onionSlider" min="0" max="85" step="1" value="0"/>
-            <span class="mono-val" id="onionVal">0%</span>
-          </label>
-        </div>
+<!-- 原地弹出：点击已有标点时的紧凑查看/改绑泡 -->
+<div class="popover edit-pop" id="pinEditPopover">
+  <div class="pop-head">
+    <strong id="epTitle">#1 名称</strong>
+    <button type="button" class="ib" id="epClose" style="width:22px;height:22px;font-size:12px;">✕</button>
+  </div>
+  <div class="ep-metrics" id="epMetrics"></div>
+  <div class="pop-status-bar" id="epStatusBar">
+    <button type="button" class="st-chip" data-st="OK">OK</button>
+    <button type="button" class="st-chip" data-st="NG">NG</button>
+    <button type="button" class="st-chip" data-st="RISK">风险/正光</button>
+    <button type="button" class="st-chip" data-st="UNMEAS">2D不可测</button>
+  </div>
+  <input type="text" class="ep-note-inp" id="epNoteInp" placeholder="补充现场说明（如：正光弱边缘、需治具…）"/>
+  <div class="pop-foot">
+    <button type="button" class="mini-btn accent" id="epRebind">🔄 换绑尺寸</button>
+    <button type="button" class="mini-btn" id="epDelete" style="color:#dc2626;">🗑 删除此点</button>
+  </div>
+</div>
+
+<!-- 顶栏胶囊点击浮窗：截图库管理 / 图纸管理 -->
+<div class="popover menu-pop" id="shotMenuPop">
+  <div class="pop-head">
+    <strong id="smTitle">当前面软件截图素材库</strong>
+    <button type="button" class="ib" id="smClose" style="width:22px;height:22px;font-size:12px;">✕</button>
+  </div>
+  <div class="sm-grid" id="smGrid"></div>
+  <div class="pop-foot">
+    <button type="button" class="mini-btn accent" id="smCap">📷 框选截屏</button>
+    <button type="button" class="mini-btn" id="smPick">📁 从本地选图</button>
+    <button type="button" class="mini-btn" id="smClear">清空本面截图</button>
+  </div>
+</div>
+
+<div class="popover menu-pop" id="bpMenuPop">
+  <div class="pop-head">
+    <strong>共享客户图纸（可为空）</strong>
+    <button type="button" class="ib" id="bmClose" style="width:22px;height:22px;font-size:12px;">✕</button>
+  </div>
+  <div id="bmInfo" style="padding:8px 10px;font-size:11.5px;color:var(--ink-2);">未选择客户图纸（留空自动进入单图标注模式）</div>
+  <div class="pop-foot" style="flex-wrap:wrap;">
+    <button type="button" class="mini-btn accent" id="bmPick">📁 从文件夹选图纸</button>
+    <button type="button" class="mini-btn" id="bmCap">📷 截屏图纸</button>
+    <button type="button" class="mini-btn ok" id="bmOcr">🔍 离线OCR识图</button>
+    <button type="button" class="mini-btn" id="bmClear" style="display:none;">清空图纸</button>
+  </div>
+</div>
+
+<!-- 报告抬头弹窗（客户/样品/机型/工装 + 新建空白） -->
+<div class="modal" id="metaModal">
+  <div class="dialog" style="width:min(92vw,460px);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h3 style="margin:0;font-size:15px;">报告抬头与基础信息</h3>
+      <button type="button" class="btn btn-ghost btn-sm" id="metaClose">✕</button>
+    </div>
+    <div class="meta-grid">
+      <div class="fld"><label>客户名称</label><input id="mCustomer" placeholder="客户名称"/></div>
+      <div class="fld"><label>推荐机型</label>
+        <select id="mModel">
+          <option value="WTX-SC系列">WTX-SC 闪测仪</option>
+          <option value="WTX-EC3020">WTX-EC3020 二次元</option>
+          <option value="WTX-SPT">WTX-SPT 3D平台</option>
+        </select>
       </div>
-
-      <!-- A. 自适应单屏 / 双屏对照画布 -->
-      <div class="compare-stage no-blueprint" id="compareStage">
-        <div class="pane pane-left" id="paneLeft">
-          <div class="pane-head">
-            <div class="pane-title"><span class="ptag">客户图纸</span><span id="leftTitle">未载入图纸</span></div>
-            <div class="pane-tools">
-              <span id="pdfPager" style="display:none;align-items:center;gap:3px;">
-                <button type="button" class="mini-btn" id="pdfPrev">◀</button>
-                <span class="zoom-pill" id="pdfPageTxt">1/1</span>
-                <button type="button" class="mini-btn" id="pdfNext">▶</button>
-              </span>
-              <button type="button" class="mini-btn" id="leftZoomOut">−</button>
-              <span class="zoom-pill" id="leftZoomVal" title="点击复位">100%</span>
-              <button type="button" class="mini-btn" id="leftZoomIn">+</button>
-            </div>
-          </div>
-          <div class="viewport" id="leftViewport">
-            <div class="empty-hint" id="leftEmpty">
-              <b>📐 拖入客户图纸（PDF / JPG / PNG）</b>
-              <span>支持纯本地离线 RapidOCR 识别尺寸与红圈气泡</span>
-            </div>
-            <div class="transform-layer" id="leftLayer" style="display:none;">
-              <img class="stage-img" id="leftImg" alt="客户图纸"/>
-              <img class="onion-layer" id="onionImg" alt="叠图透视"/>
-              <svg class="pins-svg" id="leftPins"></svg>
-            </div>
-          </div>
-        </div>
-
-        <div class="pane pane-right" id="paneRight">
-          <div class="pane-head">
-            <div class="pane-title"><span class="ptag right">测量软件截图</span><span id="rightTitle">待收集测量软件截图</span></div>
-            <div class="pane-tools">
-              <button type="button" class="mini-btn" id="rightZoomOut">−</button>
-              <span class="zoom-pill" id="rightZoomVal" title="点击复位">100%</span>
-              <button type="button" class="mini-btn" id="rightZoomIn">+</button>
-            </div>
-          </div>
-          <div class="viewport" id="rightViewport">
-            <div class="empty-hint" id="rightEmpty">
-              <b>📷 截取或拖入测量软件截图（也可 Ctrl+V 直接粘贴）</b>
-              <span>当前未上传客户图纸：可直接单屏连点标点出报告；随时拖入客户图纸即可自动展开双屏对照</span>
-            </div>
-            <div class="transform-layer" id="rightLayer" style="display:none;">
-              <img class="stage-img" id="rightImg" alt="测量软件截图"/>
-              <svg class="pins-svg" id="rightPins"></svg>
-            </div>
-          </div>
-        </div>
-
-        <svg class="bridge-svg" id="bridgeSvg"></svg>
+      <div class="fld"><label>样品名称</label><input id="mSample" placeholder="精密待测零件"/></div>
+      <div class="fld"><label>实测节拍</label><input id="mCycle" placeholder="2.4 s / 件"/></div>
+      <div class="fld"><label>工程师</label><input id="mEngineer" placeholder="姓名"/></div>
+      <div class="fld"><label>工装结论</label><input id="mFixture" placeholder="免定制工装"/></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:10px;border-top:1px solid var(--line);">
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="btn btn-outline btn-sm" id="btnNewBlank">新建空白项目</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnMetaDemo">⚡ 载入双面样例</button>
       </div>
-
-      <!-- B. 交互式 H5 报告实时预览 -->
-      <div class="preview-stage" id="previewStage">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-          <div class="seg" id="previewDevices">
-            <button type="button" class="on" data-dev="portrait">📱 手机竖屏 390px</button>
-            <button type="button" data-dev="landscape">📲 手机横屏 844px</button>
-            <button type="button" data-dev="desktop">🖥 桌面宽屏</button>
-          </div>
-          <button type="button" class="btn btn-primary btn-sm" id="btnPreviewExport">⬇ 导出此离线 H5</button>
-        </div>
-        <div class="preview-shell" id="previewShell">
-          <iframe class="preview-frame" id="previewFrame" title="交互式检测报告实时预览"></iframe>
-        </div>
-      </div>
-    </main>
+      <button type="button" class="btn btn-primary btn-sm" id="metaSave">完成</button>
+    </div>
   </div>
 </div>
 
@@ -279,10 +355,10 @@
       </table>
     </div>
     <div class="rd-foot">
-      <span style="font-size:11.5px;color:var(--ink-3);">纯本地 RapidOCR + PyMuPDF 离线解析 · 可直接修改任意单元格后应用</span>
+      <span style="font-size:11.5px;color:var(--ink-3);">纯本地 RapidOCR + PyMuPDF 离线解析 · 应用到当前测量面</span>
       <div style="display:flex;gap:8px;">
         <button type="button" class="btn btn-ghost" id="rdCancel">取消</button>
-        <button type="button" class="btn btn-primary" id="rdApply">确认应用到工作台</button>
+        <button type="button" class="btn btn-primary" id="rdApply">确认应用</button>
       </div>
     </div>
   </div>
@@ -299,6 +375,9 @@
   </div>
 </div>
 
+<input type="file" id="inShot" accept="image/*" multiple hidden/>
+<input type="file" id="inBp" accept=".pdf,image/*" hidden/>
+<input type="file" id="inTable" accept=".xlsx,.csv,.tsv,.txt" hidden/>
 <div class="toast" id="toast"></div>
 <script src="studio.js"></script>
 </body>

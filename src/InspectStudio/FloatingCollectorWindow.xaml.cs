@@ -8,7 +8,18 @@ using Microsoft.Win32;
 
 namespace InspectStudio;
 
+public sealed record ViewBrief(
+    string Id,
+    string Name,
+    int ShotCount,
+    int ItemCount,
+    int MaxTrials,
+    bool Ready);
+
 public sealed record CollectorProgressSnapshot(
+    string ActiveViewId,
+    string ActiveViewName,
+    List<ViewBrief> Views,
     bool ShotReady,
     int ShotCount,
     string ShotInfo,
@@ -18,14 +29,13 @@ public sealed record CollectorProgressSnapshot(
     string TableInfo,
     int ItemCount,
     int MaxTrials,
-    int PairedCount);
+    int TotalItemsAllViews,
+    bool AnyViewReady);
 
 /// <summary>
-/// 风格 B 超薄单行悬浮进度条（本体仅 48px 高）：
-/// - 点击「截图」或空白区域快速框选截屏存入素材库（支持连截多张）
-/// - 点击「+图纸(可空)」从文件夹选择 PDF/图片客户图纸（右键清空）
-/// - 点击「粘贴/拖表」优先秒读剪贴板 CSV/Excel 数据，剪贴板无表格则自动弹选文件（右键直接选文件）
-/// - 拖入图片 / PDF / CSV / XLSX 到悬浮条任意位置自动归类
+/// 风格 B 超薄单行悬浮进度条（48px 高）：
+/// - 支持 正面 / 侧面 / 反面 多测量面实时切换与「+ 下一面」快捷新增
+/// - 截图存当前面素材库、图纸全项目共享（可为空）、CSV/XLSX 支持拖拽或点击一键粘贴剪贴板
 /// </summary>
 public partial class FloatingCollectorWindow : Window
 {
@@ -37,7 +47,8 @@ public partial class FloatingCollectorWindow : Window
     private double _startLeft, _startTop;
     private bool _pressed, _moving, _dark;
     private DispatcherTimer? _toastTimer;
-    private CollectorProgressSnapshot _snap = new(false, 0, "", false, "", false, "", 0, 0, 0);
+    private CollectorProgressSnapshot _snap = new(
+        "v1", "正面", new List<ViewBrief>(), false, 0, "", false, "", false, "", 0, 0, 0, false);
 
     public event Action? CaptureShotRequested;
     public event Action<string>? ShotFileSelected;
@@ -45,6 +56,8 @@ public partial class FloatingCollectorWindow : Window
     public event Action? BlueprintClearRequested;
     public event Action<string>? TableFileSelected;
     public event Action<string>? TableTextPasted;
+    public event Action<string>? SwitchViewRequested;
+    public event Action? AddNextViewRequested;
     public event Action? OpenMainRequested;
     public event Action? ExportH5Requested;
     public event Action? UserClosed;
@@ -62,8 +75,8 @@ public partial class FloatingCollectorWindow : Window
     private void PositionAtCorner()
     {
         var wa = SystemParameters.WorkArea;
-        double w = ActualWidth > 100 ? ActualWidth : 540;
-        Left = wa.Right - w - 24;
+        double w = ActualWidth > 100 ? ActualWidth : 600;
+        Left = Math.Max(wa.Left + 16, wa.Right - w - 24);
         Top = wa.Bottom - Height - 36;
     }
 
@@ -99,24 +112,33 @@ public partial class FloatingCollectorWindow : Window
         bool shotOk = _snap.ShotReady || _snap.ShotCount > 0;
         bool bpOk = _snap.BlueprintReady;
         bool tblOk = _snap.TableReady;
-        bool coreReady = shotOk && tblOk;
+        bool curReady = shotOk && tblOk;
+        bool canExport = curReady || _snap.AnyViewReady;
 
-        // 1. 软件截图进度胶囊
+        // 0. 测量面切换胶囊
+        string vName = string.IsNullOrWhiteSpace(_snap.ActiveViewName) ? "正面" : _snap.ActiveViewName;
+        int vCount = Math.Max(1, _snap.Views.Count);
+        TxtViewName.Text = vCount > 1 ? $"{vName} ({vCount}面)" : vName;
+        ChipView.Background = BrushOf(_dark ? "#2B2823" : "#F3F0EA");
+        ChipView.BorderBrush = BrushOf(_dark ? "#433E36" : "#D6CFC4");
+        ChipView.Foreground = BrushOf(_dark ? "#F2EEE7" : "#1D1B18");
+
+        // 1. 当前面截图胶囊
         int sc = Math.Max(_snap.ShotCount, shotOk ? 1 : 0);
         TxtShot.Text = shotOk ? $"截图 ×{sc}" : "截图 0";
         ChipShot.ToolTip = shotOk
-            ? $"素材库已有 {sc} 张截图（最新：{_snap.ShotInfo}）· 点击继续截屏"
-            : "点击框选截屏存入素材库 · 也可直接拖图片进来";
+            ? $"【{vName}】素材库已有 {sc} 张截图（最新：{_snap.ShotInfo}）· 点击继续截屏"
+            : $"点击为【{vName}】框选截屏存入素材库 · 也可直接拖图进来";
         StyleChip(ChipShot, DotShot, ready: shotOk, optional: false);
 
-        // 2. 客户图纸（可为空）进度胶囊
+        // 2. 共享客户图纸（可为空）
         TxtBlueprint.Text = bpOk ? "图纸 ✓" : "+图纸(可空)";
         ChipBlueprint.ToolTip = bpOk
-            ? $"已选图纸：{_snap.BlueprintInfo} · 左键更换，右键清空"
-            : "可选（可为空）：点击从文件夹选择客户图纸 PDF/图片";
+            ? $"共享客户图纸：{_snap.BlueprintInfo} · 左键更换，右键清空"
+            : "可选（可为空 · 正/侧面共享）：点击从文件夹选择客户图纸 PDF/图片";
         StyleChip(ChipBlueprint, DotBlueprint, ready: bpOk, optional: true);
 
-        // 3. 检测数据表进度胶囊
+        // 3. 当前面数据表胶囊
         if (tblOk)
         {
             TxtTable.Text = _snap.MaxTrials >= 2
@@ -128,14 +150,20 @@ public partial class FloatingCollectorWindow : Window
             TxtTable.Text = "粘贴/拖表";
         }
         ChipTable.ToolTip = tblOk
-            ? $"已导入数据表：{_snap.TableInfo} · 左键粘贴覆盖，右键重选文件"
-            : "左键一键粘贴剪贴板 CSV/Excel 数据（无数据时弹选文件），或直接把 CSV/XLSX 拖到悬浮条上";
+            ? $"【{vName}】已导入：{_snap.TableInfo} · 左键粘贴替换，右键重选文件"
+            : $"为【{vName}】导入实测表：左键一键粘贴剪贴板数据（无数据时弹选文件），或直接拖 CSV/XLSX 到悬浮条";
         StyleChip(ChipTable, DotTable, ready: tblOk, optional: false);
 
-        // 4. 必填两项齐全后自动显示「⚡ 出报告」
-        BtnExportH5.Visibility = coreReady ? Visibility.Visible : Visibility.Collapsed;
+        // 4. 当前面一旦收集了截图或表格，亮出「+ 下一面」方便立刻去测侧面！
+        BtnNextFace.Visibility = (shotOk || tblOk) ? Visibility.Visible : Visibility.Collapsed;
+        BtnNextFace.Background = BrushOf(_dark ? "#2A2621" : "#FFFFFF");
+        BtnNextFace.BorderBrush = BrushOf(_dark ? "#4A433A" : "#D8D0C4");
+        BtnNextFace.Foreground = BrushOf(_dark ? "#E8E2D9" : "#433E37");
+
+        // 5. 至少有一面核心素材齐全就亮出「⚡ 出报告」
+        BtnExportH5.Visibility = canExport ? Visibility.Visible : Visibility.Collapsed;
         BtnExportH5.Background = BrushOf(_dark ? "#5E9670" : "#4F7A5C");
-        Shell.BorderBrush = BrushOf(coreReady
+        Shell.BorderBrush = BrushOf(canExport
             ? (_dark ? "#3B5744" : "#B8D4C0")
             : (_dark ? "#36322C" : "#E2DDD5"));
     }
@@ -177,7 +205,7 @@ public partial class FloatingCollectorWindow : Window
         ApplySnapshot();
     }
 
-    /* ---- 拖动与空白单击快速截屏 ---- */
+    /* ---- 拖动悬浮条 ---- */
     private void Interactive_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         _pressed = false;
@@ -213,7 +241,36 @@ public partial class FloatingCollectorWindow : Window
         Shell.ReleaseMouseCapture();
     }
 
-    /* ---- 按钮与胶囊点击动作 ---- */
+    /* ---- 测量面切换菜单 & 动作 ---- */
+    private void ChipView_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu();
+        var list = _snap.Views.Count > 0
+            ? _snap.Views
+            : new List<ViewBrief> { new(_snap.ActiveViewId, _snap.ActiveViewName, _snap.ShotCount, _snap.ItemCount, _snap.MaxTrials, _snap.ShotReady && _snap.TableReady) };
+
+        foreach (var v in list)
+        {
+            string mark = v.Ready ? "✓ " : "● ";
+            string cur = v.Id == _snap.ActiveViewId ? "（当前）" : "";
+            string detail = $"{v.ShotCount}图 · {v.ItemCount}项" + (v.MaxTrials >= 2 ? $"×{v.MaxTrials}次" : "");
+            var mi = new MenuItem { Header = $"{mark}{v.Name}{cur}  [{detail}]" };
+            string vid = v.Id;
+            mi.Click += (_, _) => SwitchViewRequested?.Invoke(vid);
+            menu.Items.Add(mi);
+        }
+
+        menu.Items.Add(new Separator());
+        var addMi = new MenuItem { Header = "＋ 新增测量面（侧面 / 反面…）" };
+        addMi.Click += (_, _) => AddNextViewRequested?.Invoke();
+        menu.Items.Add(addMi);
+
+        menu.PlacementTarget = ChipView;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+        menu.IsOpen = true;
+    }
+
+    private void BtnNextFace_Click(object sender, RoutedEventArgs e) => AddNextViewRequested?.Invoke();
     private void BtnCapture_Click(object sender, RoutedEventArgs e) => CaptureShotRequested?.Invoke();
     private void MainBtn_Click(object sender, RoutedEventArgs e) => OpenMainRequested?.Invoke();
     private void CloseBtn_Click(object sender, RoutedEventArgs e) { Hide(); UserClosed?.Invoke(); }
@@ -239,7 +296,6 @@ public partial class FloatingCollectorWindow : Window
 
     private void ChipTable_Click(object sender, RoutedEventArgs e)
     {
-        // 优先尝试一键读取剪贴板里的 CSV / Excel 表格文本；若剪贴板不是表格，直接弹文件选择框！
         try
         {
             if (Clipboard.ContainsText())
@@ -269,20 +325,20 @@ public partial class FloatingCollectorWindow : Window
     {
         var dlg = new OpenFileDialog
         {
-            Title = "选择 CSV / Excel 检测结果表格",
+            Title = $"为【{_snap.ActiveViewName}】选择 CSV / Excel 检测结果表格",
             Filter = "检测数据表 (*.csv;*.xlsx;*.tsv;*.txt)|*.csv;*.xlsx;*.tsv;*.txt"
         };
         if (dlg.ShowDialog() == true) TableFileSelected?.Invoke(dlg.FileName);
     }
 
-    /* ---- 全胶囊拖拽自动路由（CSV/XLSX → 表格，PDF → 图纸，图片 → 截图素材库） ---- */
+    /* ---- 拖拽自动归类到当前测量面 ---- */
     private void Shell_DragEnter(object sender, DragEventArgs e)
     {
         if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         e.Effects = DragDropEffects.Copy;
         Shell.BorderBrush = BrushOf(_dark ? "#E07450" : "#CC5A35");
         Shell.Background = BrushOf(_dark ? "#3A241B" : "#FBECE5");
-        FlashStatus("松手导入素材 / CSV / 图纸", sticky: true);
+        FlashStatus($"松手导入到【{_snap.ActiveViewName}】", sticky: true);
         e.Handled = true;
     }
 
@@ -318,7 +374,7 @@ public partial class FloatingCollectorWindow : Window
             if (imgCnt > 0) parts.Add($"{imgCnt}张图入库");
             if (tblCnt > 0) parts.Add($"{tblCnt}份表");
             if (pdfCnt > 0) parts.Add($"{pdfCnt}份图纸");
-            FlashStatus(parts.Count > 0 ? "已收下 " + string.Join("+", parts) : "支持图片、PDF图纸、CSV/XLSX");
+            FlashStatus(parts.Count > 0 ? $"【{_snap.ActiveViewName}】已收下 " + string.Join("+", parts) : "支持图片、PDF图纸、CSV/XLSX");
         }
         e.Handled = true;
     }

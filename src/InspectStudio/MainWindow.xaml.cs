@@ -38,7 +38,8 @@ public partial class MainWindow : Window
     private readonly HashSet<string> _allowedPaths = new(StringComparer.OrdinalIgnoreCase);
     private bool _webReady;
     private bool _isDark;
-    private CollectorProgressSnapshot _lastProgress = new(false, 0, "", false, "", false, "", 0, 0, 0);
+    private CollectorProgressSnapshot _lastProgress = new(
+        "v1", "正面", new List<ViewBrief>(), false, 0, "", false, "", false, "", 0, 0, 0, false);
 
     public MainWindow()
     {
@@ -109,7 +110,6 @@ public partial class MainWindow : Window
         TitleBar.BorderBrush = bd;
         TitleAppText.Foreground = fg;
         TitleVerText.Foreground = muted;
-        BtnFloatQuick.Foreground = btnFg;
         BtnMin.Foreground = btnFg;
         BtnMax.Foreground = btnFg;
         BtnClose.Foreground = btnFg;
@@ -145,6 +145,7 @@ public partial class MainWindow : Window
             wv.SetVirtualHostNameToFolderMapping("inspectstudio.inbox", _inboxDir, CoreWebView2HostResourceAccessKind.Allow);
 
             wv.WebMessageReceived += OnWebMessageReceived;
+            _webReady = true;
             wv.NavigationCompleted += (_, _) =>
             {
                 _webReady = true;
@@ -186,6 +187,8 @@ public partial class MainWindow : Window
                 PushHostEvent(new { @event = "tableImported", fileName = "剪贴板表格", text = txt });
                 _floating?.FlashStatus("已粘贴表格 ✓");
             };
+            _floating.SwitchViewRequested += vid => PushHostEvent(new { @event = "switchView", viewId = vid });
+            _floating.AddNextViewRequested += () => PushHostEvent(new { @event = "addNextView" });
             _floating.OpenMainRequested += ShowMainWindow;
             _floating.ExportH5Requested += () =>
             {
@@ -400,7 +403,24 @@ public partial class MainWindow : Window
                     break;
                 case "collectorSync":
                 {
+                    var views = new List<ViewBrief>();
+                    if (root.TryGetProperty("views", out var vArr) && vArr.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var v in vArr.EnumerateArray())
+                        {
+                            views.Add(new ViewBrief(
+                                Id: Str(v, "id"),
+                                Name: Str(v, "name", "正面"),
+                                ShotCount: Num(v, "shotCount"),
+                                ItemCount: Num(v, "itemCount"),
+                                MaxTrials: Num(v, "maxTrials"),
+                                Ready: Flag(v, "ready")));
+                        }
+                    }
                     _lastProgress = new CollectorProgressSnapshot(
+                        ActiveViewId: Str(root, "activeViewId", "v1"),
+                        ActiveViewName: Str(root, "activeViewName", "正面"),
+                        Views: views,
                         ShotReady: Flag(root, "shotReady"),
                         ShotCount: Num(root, "shotCount"),
                         ShotInfo: Str(root, "shotInfo"),
@@ -410,7 +430,8 @@ public partial class MainWindow : Window
                         TableInfo: Str(root, "tableInfo"),
                         ItemCount: Num(root, "itemCount"),
                         MaxTrials: Num(root, "maxTrials"),
-                        PairedCount: Num(root, "pairedCount"));
+                        TotalItemsAllViews: Num(root, "totalItemsAllViews"),
+                        AnyViewReady: Flag(root, "anyViewReady"));
                     _floating?.UpdateProgress(_lastProgress);
                     reply = Serialize(new { ok = true });
                     break;
