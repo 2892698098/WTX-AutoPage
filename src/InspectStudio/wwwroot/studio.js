@@ -90,7 +90,7 @@
     subTab: "stage",          // "stage" | "preview"
     interactMode: "pin",      // "pin" | "pan"
     pinTool: "point",         // "point" | "line"
-    previewDevice: "portrait",
+    previewDevice: "desktop",
     drawerOpen: false,
     drawerScope: "cur",       // "cur" | "all"
     ocrStatus: { available: false, bundled: false, engineLabel: "检测中…", message: "" },
@@ -1711,7 +1711,7 @@
       models: MODELS_DB, blueprint: { src: bpInline || "", name: cs.left.name || "客户图纸" }
     };
 
-    const spcNav = maxTrials >= 2 ? `${maxTrials}次SPC` : "偏差总览";
+    const spcTitle = maxTrials >= 2 ? `${maxTrials}次重复性SPC` : "实测偏差";
     const modelBtns = Object.entries(MODELS_DB).map(([k, m]) =>
       `<button type="button" class="${k === modelKey ? "active" : ""}" data-model="${esc(k)}">${esc(m.short)}${k === modelKey ? "（推荐）" : ""}</button>`
     ).join("");
@@ -1726,16 +1726,16 @@
 <style>
 :root{color-scheme:light;--navy:#0f172a;--blue:#1d4ed8;--blue-b:#2563eb;--blue-s:#eff6ff;--blue-l:#bfdbfe;--ok:#059669;--ok-s:#ecfdf5;--ok-l:#a7f3d0;--ng:#dc2626;--ng-s:#fef2f2;--ng-l:#fecaca;--warn:#b45309;--warn-s:#fffbeb;--warn-l:#fde68a;--bg:#f1f5f9;--card:#fff;--sub:#f8fafc;--text:#0f172a;--text2:#334155;--muted:#64748b;--bd:#e2e8f0;--bds:#cbd5e1;--top:58px}
 *{box-sizing:border-box}html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-body{margin:0;font-family:"Microsoft YaHei","PingFang SC",-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.55;overflow-x:hidden}
+body{margin:0;font-family:"Microsoft YaHei","PingFang SC",-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;overflow-x:hidden}
 button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .mono{font-family:Consolas,"Cascadia Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
-.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
 .badge-ok{background:var(--ok-s);color:var(--ok);border:1px solid var(--ok-l)}
 .badge-ng{background:var(--ng-s);color:var(--ng);border:1px solid var(--ng-l)}
 .badge-warn{background:var(--warn-s);color:var(--warn);border:1px solid var(--warn-l)}
 .badge-blue{background:var(--blue-s);color:var(--blue);border:1px solid var(--blue-l)}
-.topbar{background:var(--navy);color:#fff;padding:9px 18px;position:sticky;top:0;z-index:40;box-shadow:0 2px 12px rgba(15,23,42,.2)}
-.topbar-in{max-width:1240px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.topbar{background:var(--navy);color:#fff;padding:9px clamp(12px,2vw,28px);position:sticky;top:0;z-index:40;box-shadow:0 2px 12px rgba(15,23,42,.2)}
+.topbar-in{width:100%;max-width:none;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px}
 .brand-l{min-width:0}.brand-row{display:flex;align-items:center;gap:8px;min-width:0}
 .brand-pill{background:rgba(59,130,246,.22);border:1px solid rgba(147,197,253,.38);color:#93c5fd;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;flex-shrink:0}
 .topbar h1{margin:0;font-size:15.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1745,127 +1745,127 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .nav-links a{color:#cbd5e1;text-decoration:none;font-size:12px;font-weight:600;padding:5px 10px;border-radius:6px;white-space:nowrap}
 .nav-links a.active,.nav-links a:hover{background:var(--blue-b);color:#fff}
 .pbtn{border:1px solid var(--blue-b);background:var(--blue-b);color:#fff;padding:6px 12px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
-.mobile-nav{display:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--bd);padding:6px 8px;position:sticky;top:var(--top);z-index:30}
-.mobile-nav a{text-decoration:none;text-align:center;color:var(--text2);background:var(--sub);border:1px solid var(--bd);font-size:11.5px;font-weight:700;padding:6px 3px;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mobile-nav{display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--bd);padding:6px 8px;position:sticky;top:var(--top);z-index:30}
+.mobile-nav a{text-decoration:none;text-align:center;color:var(--text2);background:var(--sub);border:1px solid var(--bd);font-size:11.5px;font-weight:700;padding:6px 4px;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mobile-nav a.active{background:var(--blue-s);color:var(--blue);border-color:var(--blue-l)}
-.wrap{max-width:1240px;margin:14px auto;padding:0 16px 36px}
-.kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
-.kpi{background:var(--card);border:1px solid var(--bd);border-radius:13px;padding:12px 14px;min-width:0}
+.wrap{width:100%;max-width:none;margin:12px auto;padding:0 clamp(12px,2vw,28px) 32px}
+.kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 14px;min-width:0}
 .kpi.hl{border-color:var(--blue-l);background:linear-gradient(135deg,#fff 60%,#eff6ff 100%)}
-.kpi .k{font-size:11.5px;color:var(--muted);font-weight:600}.kpi .v{font-size:17px;font-weight:800;margin-top:3px;line-height:1.25}.kpi .s{font-size:11px;color:var(--muted);margin-top:3px}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px 18px;margin-bottom:14px;box-shadow:0 4px 16px rgba(15,23,42,.04);scroll-margin-top:calc(var(--top) + 12px);min-width:0}
-.card-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.card-head h2{margin:0;font-size:17px;font-weight:800}.card-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.kpi .k{font-size:11px;color:var(--muted);font-weight:600}.kpi .v{font-size:16.5px;font-weight:800;margin-top:2px;line-height:1.25}.kpi .s{font-size:11px;color:var(--muted);margin-top:2px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px 16px;margin-bottom:12px;box-shadow:0 4px 16px rgba(15,23,42,.04);scroll-margin-top:calc(var(--top) + 10px);min-width:0}
+.card-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.card-head h2{margin:0;font-size:16.5px;font-weight:800}.card-sub{font-size:12px;color:var(--muted);margin-top:2px}
 .seg{display:inline-flex;background:#e2e8f0;padding:3px;border-radius:9px;gap:3px;max-width:100%;overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}
-.seg button{border:none;background:transparent;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;color:#475569;white-space:nowrap;flex-shrink:0}
+.seg button{border:none;background:transparent;padding:4px 10px;border-radius:6px;font-size:11.5px;font-weight:700;cursor:pointer;color:#475569;white-space:nowrap;flex-shrink:0}
 .seg button.active{background:#fff;color:var(--text);box-shadow:0 1px 4px rgba(15,23,42,.12)}
-.dual-wrap{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.dual-wrap{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
 .dual-wrap.single,.dual-wrap.view-left,.dual-wrap.view-right{grid-template-columns:1fr}
 .dual-wrap.view-left .rp-pane-right,.dual-wrap.view-right .rp-pane-left{display:none}
 .rp-pane{border:1px solid var(--bds);border-radius:12px;overflow:hidden;background:#0f172a;display:flex;flex-direction:column;min-width:0}
 .rp-pane-head{padding:6px 10px;background:#1e293b;color:#e2e8f0;font-size:11.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
-.rp-stage{position:relative;min-height:240px;max-height:430px;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:10px}
+.rp-stage{position:relative;min-height:280px;max-height:540px;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:10px}
 .rp-rot-box{position:relative;display:inline-block;line-height:0;transform-origin:center center}
-.rp-rot-box img{display:block;max-width:100%;max-height:390px;width:auto;height:auto}
+.rp-rot-box img{display:block;max-width:100%;max-height:500px;width:auto;height:auto}
 .rp-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .rp-pin-dot{position:absolute;transform-origin:center center;width:24px;height:24px;border-radius:50%;border:2px solid #fff;color:#fff;font-size:11px;font-weight:800;font-family:Consolas,"Cascadia Mono",monospace;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;z-index:4;box-shadow:0 2px 7px rgba(15,23,42,.42);transition:width .12s,height .12s,box-shadow .12s}
 .rp-pin-dot:hover{z-index:7;box-shadow:0 0 0 5px rgba(37,99,235,.28),0 3px 10px rgba(15,23,42,.45)}
 .rp-pin-dot.is-act{width:28px;height:28px;font-size:12.5px;z-index:8;box-shadow:0 0 0 6px rgba(37,99,235,.32),0 3px 12px rgba(15,23,42,.48)}
 .rp-zoom-btn{border:1px solid rgba(255,255,255,.25);background:rgba(15,23,42,.75);color:#fff;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;cursor:pointer}
-.rp-pin-card{position:absolute;z-index:25;width:342px;max-width:calc(100% - 16px);background:rgba(255,255,255,.98);backdrop-filter:blur(10px);border:1px solid #cbd5e1;border-top:3px solid var(--blue-b);border-radius:12px;padding:10px 12px;box-shadow:0 14px 36px rgba(15,23,42,.28);display:none;color:var(--text)}
+/* 轻量化点击序号实测气泡（仅保留最核心实测值，不拥挤、不遮挡） */
+.rp-pin-card{position:absolute;z-index:25;width:248px;max-width:calc(100% - 16px);background:rgba(255,255,255,.97);backdrop-filter:blur(10px);border:1px solid #cbd5e1;border-top:3px solid var(--blue-b);border-radius:11px;padding:9px 11px;box-shadow:0 12px 30px rgba(15,23,42,.26);display:none;color:var(--text)}
 .rp-pin-card.on{display:block}
 .rp-pin-card.is-ok{border-top-color:var(--ok)}.rp-pin-card.is-ng{border-top-color:var(--ng)}.rp-pin-card.is-warn{border-top-color:var(--warn)}
-.rpc-head{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px}
-.rpc-title{font-size:13px;font-weight:800;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rpc-x{width:22px;height:22px;border-radius:6px;border:1px solid var(--bd);background:var(--sub);color:var(--muted);font-weight:700;cursor:pointer;flex-shrink:0;display:inline-grid;place-items:center;padding:0}
-.rpc-x:hover{color:var(--text);background:#e2e8f0}
-.rpc-hero{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--sub);border:1px solid var(--bd);border-radius:9px;padding:8px 10px;margin-bottom:8px}
-.rpc-hero-lbl{font-size:10.5px;color:var(--muted);font-weight:700}
-.rpc-hero-val{font-size:20px;font-weight:800;line-height:1.15;margin-top:2px}
-.rpc-dev{font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:#fff;border:1px solid var(--bd);color:var(--text2);white-space:nowrap}
-.rpc-dev.bad{background:var(--ng-s);border-color:var(--ng-l);color:var(--ng)}
-.rpc-mini{display:grid;grid-template-columns:0.82fr 1.38fr 1fr;gap:5px;margin-bottom:7px}
-.rpc-m{background:var(--sub);border:1px solid var(--bd);border-radius:7px;padding:5px 6px;min-width:0}
-.rpc-m span{display:block;font-size:9.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rpc-m strong{display:block;font-size:11px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rpc-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:7px}
-.rpc-ch{font-size:10.5px;padding:2px 6px;border-radius:5px;background:var(--sub);border:1px solid var(--bd);color:var(--text2)}
-.rpc-ch.oot{background:var(--ng-s);border-color:var(--ng-l);color:var(--ng);font-weight:700}
-.rpc-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;border-top:1px dashed var(--bd);font-size:11px;color:var(--muted)}
-.rpc-link{border:none;background:var(--blue-s);color:var(--blue);font-size:11px;font-weight:700;padding:4px 9px;border-radius:7px;cursor:pointer;white-space:nowrap}
-.rpc-link:hover{background:var(--blue-b);color:#fff}
-.dm-c.hl-actual{background:linear-gradient(135deg,#fff 45%,var(--blue-s) 100%);border-color:var(--blue-l)}
-.dm-c.hl-actual strong{font-size:16px}
-.trials-fold{margin-top:8px;border-top:1px dashed var(--bds);padding-top:6px}
-.trials-fold summary{cursor:pointer;font-size:11.5px;font-weight:700;color:var(--blue);user-select:none}
-.trials-pills{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px;margin-top:6px;max-height:140px;overflow-y:auto}
-.tpill{font-size:11px;padding:3px 6px;border-radius:6px;background:#fff;border:1px solid var(--bd);display:flex;justify-content:space-between;gap:4px;cursor:pointer}
-.tpill:hover{border-color:var(--blue-b);background:var(--blue-s)}
-.tpill.oot{background:var(--ng-s);border-color:var(--ng-l);color:var(--ng);font-weight:700}
-.quick-chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}.quick-chips::-webkit-scrollbar{display:none}
+.rpc-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.rpc-title{font-size:12.5px;font-weight:800;display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rpc-x{width:20px;height:20px;border-radius:5px;border:none;background:transparent;color:var(--muted);font-weight:700;cursor:pointer;flex-shrink:0;display:inline-grid;place-items:center;padding:0}
+.rpc-x:hover{color:var(--text);background:var(--sub)}
+.rpc-val-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:6px}
+.rpc-val{font-size:21px;font-weight:800;line-height:1.15}
+.rpc-val small{font-size:12px;font-weight:700}
+.rpc-lbl{font-size:10.5px;color:var(--muted);font-weight:600}
+.rpc-meta{margin-top:5px;padding-top:5px;border-top:1px dashed var(--bd);font-size:11px;color:var(--text2);display:flex;justify-content:space-between;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 桌面端隐藏多余横向条，移动端显示便捷单手切项 */
+.mobile-chips{display:none;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}.mobile-chips::-webkit-scrollbar{display:none}
 .qchip{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--bds);background:#fff;color:var(--text2);font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;flex-shrink:0}
 .qchip .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}.qchip.is-ng .dot{background:var(--ng)}.qchip.is-warn .dot{background:var(--warn)}
 .qchip.active{background:var(--blue-b);border-color:var(--blue-b);color:#fff}.qchip.active .dot{background:#fff}
-.detail-box{background:var(--sub);border:1px solid var(--bds);border-left:4px solid var(--blue-b);border-radius:10px;padding:11px 13px;margin-bottom:12px}
-.detail-box.is-ng{border-left-color:var(--ng);background:#fffafb}.detail-box.is-warn{border-left-color:var(--warn);background:#fffdf5}
-.dm-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:8px 0}
-.dm-c{background:#fff;border:1px solid var(--bd);border-radius:8px;padding:6px 8px;min-width:0}
-.dm-c span{display:block;font-size:10.5px;color:var(--muted)}.dm-c strong{display:block;font-size:13.5px;margin-top:2px}
-.dim-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.dim-row{border:1px solid var(--bd);border-radius:10px;padding:9px 11px;cursor:pointer;background:#fff;min-width:0}
-.dim-row:hover{border-color:#93c5fd;background:var(--sub)}
+/* 融合区：左侧单一尺寸清单 ↔ 右侧跟随当前项的重复性 SPC 面板（零重复！） */
+.fused-grid{display:grid;grid-template-columns:minmax(310px,33%) minmax(0,1fr);gap:12px;align-items:start}
+.dim-panel{border:1px solid var(--bd);border-radius:12px;background:var(--sub);padding:10px;display:flex;flex-direction:column;min-width:0}
+.dim-panel-head{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.dim-list{display:flex;flex-direction:column;gap:6px;max-height:430px;overflow-y:auto;padding-right:2px}
+.dim-row{border:1px solid var(--bd);border-radius:9px;padding:8px 10px;cursor:pointer;background:#fff;min-width:0;transition:border-color .12s,background .12s}
+.dim-row:hover{border-color:#93c5fd;background:#f8fbff}
 .dim-row.active{border-color:var(--blue-b);background:var(--blue-s);box-shadow:0 0 0 2px rgba(37,99,235,.14)}
 .dim-row.is-ng.active{border-color:var(--ng);background:var(--ng-s);box-shadow:0 0 0 2px rgba(220,38,38,.12)}
-.dim-top{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.dim-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.dim-name-grp{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dim-num{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;background:#e2e8f0;color:var(--navy);font-size:11px;font-weight:800;flex-shrink:0}
 .dim-row.active .dim-num{background:var(--blue-b);color:#fff}
-.face-tag{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;background:#f1f5f9;color:#475569}
-.dim-bot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:var(--text2);flex-wrap:wrap}
-.tol-bar{width:146px;flex-shrink:0}.tol-bar svg{width:100%;height:18px;display:block;overflow:visible}
-.spc-box{background:var(--sub);border:1px solid var(--bd);border-radius:12px;padding:12px 14px}
-.spc-banner{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--blue-s);border:1px solid var(--blue-l);border-radius:10px;padding:8px 12px;margin-bottom:9px}
-.spc-banner.is-ng{background:var(--ng-s);border-color:var(--ng-l)}
-.spc-svg-wrap{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:8px 6px 4px}
+.face-tag{font-size:10px;font-weight:700;padding:1px 5px;border-radius:5px;background:#f1f5f9;color:#475569;flex-shrink:0}
+.dim-bot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:5px;font-size:11.5px;color:var(--text2)}
+.tol-bar{width:96px;flex-shrink:0}.tol-bar svg{width:100%;height:16px;display:block;overflow:visible}
+.spc-panel{background:var(--sub);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;min-width:0}
+.spc-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--bd);border-left:4px solid var(--blue-b);border-radius:10px;padding:9px 12px;margin-bottom:10px}
+.spc-head.is-ng{border-left-color:var(--ng);background:#fffafb}.spc-head.is-warn{border-left-color:var(--warn);background:#fffdf5}
+.spc-head-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.spc-cur{text-align:right;padding-right:2px}
+.spc-cur small{display:block;font-size:10.5px;color:var(--muted)}
+.spc-cur strong{font-size:17px;line-height:1.15}
+.spc-svg-wrap{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:8px 8px 4px}
 .spc-svg{width:100%;height:auto;display:block}
-.scrubber{display:grid;grid-template-columns:36px 1fr 36px;align-items:center;gap:8px;margin-top:9px}
-.scrubber button{height:34px;border-radius:8px;border:1px solid var(--bds);background:#fff;font-weight:800;cursor:pointer}
+.scrubber{display:grid;grid-template-columns:32px 1fr 32px;align-items:center;gap:8px;margin-top:8px}
+.scrubber button{height:30px;border-radius:7px;border:1px solid var(--bds);background:#fff;font-weight:800;cursor:pointer}
 .scrubber input{width:100%;accent-color:var(--blue-b);cursor:pointer}
 .spc-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin-top:9px}
-.st-tile{background:#fff;border:1px solid var(--bd);border-radius:9px;padding:7px 8px;min-width:0}
+.st-tile{background:#fff;border:1px solid var(--bd);border-radius:9px;padding:7px 9px;min-width:0}
+.st-tile.hl{background:linear-gradient(135deg,#fff 45%,var(--blue-s) 100%);border-color:var(--blue-l)}
 .st-tile span{display:block;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-tile strong{display:block;font-size:13px;margin-top:2px}
-details.raw-block{margin-top:11px;border:1px solid var(--bd);border-radius:10px;background:#fff;padding:9px 11px}
-details.raw-block summary{cursor:pointer;font-weight:700;font-size:12.5px;color:var(--blue)}
-.tbl-scroll{overflow-x:auto;margin-top:8px;border:1px solid var(--bd);border-radius:8px}
+.st-tile strong{display:block;font-size:13.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spc-note{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:12px}
+details.raw-block{margin-top:10px;border:1px solid var(--bd);border-radius:10px;background:#fff;padding:8px 11px}
+details.raw-block summary{cursor:pointer;font-weight:700;font-size:12px;color:var(--blue)}
+.tbl-scroll{overflow-x:auto;margin-top:8px;border:1px solid var(--bd);border-radius:8px;max-height:300px}
 table.dtbl{width:100%;border-collapse:collapse;font-size:11.5px;min-width:520px}
 table.dtbl th,table.dtbl td{padding:5px 7px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}
-table.dtbl th{background:var(--sub);color:var(--text2);font-weight:700}
+table.dtbl th{background:var(--sub);color:var(--text2);font-weight:700;position:sticky;top:0}
 table.dtbl td:first-child,table.dtbl th:first-child{text-align:center}
 table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
-.spec-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
+.spec-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 .spec-c{background:var(--sub);border:1px solid var(--bd);border-radius:9px;padding:9px 11px}
 .spec-c span{display:block;font-size:11px;color:var(--muted)}.spec-c strong{display:block;font-size:13px;margin-top:2px}
 .caveat-list{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--text2);line-height:1.7}
 .lb{position:fixed;inset:0;background:rgba(2,6,23,.88);z-index:100;display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px}
 .lb.on{display:flex}.lb img{max-width:94vw;max-height:82vh;object-fit:contain;border-radius:8px}
 .lb-bar{color:#fff;margin-top:10px;display:flex;align-items:center;gap:12px;font-size:13px}
+@media(max-width:1080px){
+  .fused-grid{grid-template-columns:1fr}
+  .spc-panel{order:-1}
+  .mobile-chips{display:flex}
+  .dim-list{max-height:320px}
+  .spec-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @media(max-width:860px){
-  .nav-links{display:none}.mobile-nav{display:grid}.dim-list{grid-template-columns:1fr}
+  .nav-links{display:none}.mobile-nav{display:grid}
   .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .dual-wrap{grid-template-columns:1fr}
+  .rp-stage{min-height:220px;max-height:360px}.rp-rot-box img{max-height:330px}
   .spc-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .dm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.spec-grid{grid-template-columns:1fr}
+  .spec-grid{grid-template-columns:1fr}
 }
 @media(max-width:600px){
   .rp-pin-card{left:8px!important;right:8px!important;top:auto!important;bottom:8px!important;width:auto!important;max-width:none}
 }
 @media(max-width:520px){
-  .wrap{padding:0 6px 28px;margin:8px auto}.card{padding:11px 10px;border-radius:12px}.spc-box{padding:9px 8px}
+  .wrap{padding:0 6px 28px;margin:8px auto}.card{padding:11px 10px;border-radius:12px}.spc-panel{padding:9px 8px}
   .topbar{padding:7px 10px}.topbar h1{font-size:14px}
 }
 @media print{
-  .topbar,.mobile-nav,.seg,.scrubber,.pbtn,.rp-zoom-btn,.quick-chips{display:none!important}
+  .topbar,.mobile-nav,.seg,.scrubber,.pbtn,.rp-zoom-btn,.mobile-chips,.rp-pin-card{display:none!important}
   body{background:#fff}.card{box-shadow:none;break-inside:avoid;border:1px solid #cbd5e1}
+  .dim-list{max-height:none;overflow:visible}
 }
 </style>
 </head>
@@ -1878,8 +1878,7 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
     </div>
     <div class="topbar-r">
       <nav class="nav-links">
-        <a href="#sec-compare" class="active">${hasBoth ? "图纸对照看板" : "点位实景看板"}</a>
-        <a href="#sec-spc">${esc(spcNav)}</a>
+        <a href="#sec-compare" class="active">${hasBoth ? "对照与" + esc(spcTitle) : "实景与" + esc(spcTitle)}</a>
         <a href="#sec-model">机型对比</a>
         <a href="#sec-boundary">现场与边界</a>
       </nav>
@@ -1888,8 +1887,7 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
   </div>
 </header>
 <nav class="mobile-nav">
-  <a href="#sec-compare" class="active">${hasBoth ? "图纸对照" : "点位看板"}</a>
-  <a href="#sec-spc">${esc(spcNav)}</a>
+  <a href="#sec-compare" class="active">对照与SPC</a>
   <a href="#sec-model">机型对比</a>
   <a href="#sec-boundary">现场边界</a>
 </nav>
@@ -1898,14 +1896,14 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
     <div class="kpi hl"><div class="k">推荐检测机型</div><div class="v">${esc(modelKey)}</div><div class="s">实测节拍 ${esc(cycle)}</div></div>
     <div class="kpi"><div class="k">${esc(kpi2Label)}</div><div class="v mono">${kpi2Val}</div><div class="s">${esc(kpi2Sub)}</div></div>
     <div class="kpi"><div class="k">全项状态汇总</div><div class="v" style="color:${warnCount ? "var(--warn)" : "var(--ok)"}">${okCount} 合格${warnCount ? ` · ${warnCount} 关注` : " · 全部达标"}</div><div class="s">${exportViews.length} 个测量面共 ${exportItems.length} 项</div></div>
-    <div class="kpi"><div class="k">工装与产线结论</div><div class="v" style="font-size:14.5px;">${esc(fixture)}</div><div class="s">点选特征自动切换对应测量面</div></div>
+    <div class="kpi"><div class="k">工装与产线结论</div><div class="v" style="font-size:14.5px;">${esc(fixture)}</div><div class="s">点选图上序号或列表项，下方 SPC 实时联动</div></div>
   </section>
 
   <section class="card" id="sec-compare">
     <div class="card-head">
       <div>
-        <h2>${hasBoth ? "1. 客户图纸 ↔ 多面实测双向联动看板" : "1. 多面测量实景与特征点位联动看板"}</h2>
-        <div class="card-sub">点击图上的 ① ② ③ 标号，直接在图上弹出设备实测数值卡片（多测量面自动切换同步高亮）</div>
+        <h2>${hasBoth ? `1. 图纸实测对照 & ${esc(spcTitle)} 联动看板` : `1. 测量实景 & ${esc(spcTitle)} 联动看板`}</h2>
+        <div class="card-sub">点击图上 ① ② ③ 标号查看实测值气泡，下方列表与重复性 SPC 曲线同步跟随切换</div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
         <div class="seg" id="rp-face-seg"></div>
@@ -1921,38 +1919,33 @@ table.dtbl tr.active-trial{background:var(--blue-s);font-weight:700}
         <div class="rp-pane-head"><span id="rp-right-head">📷 测量实景</span><button type="button" class="rp-zoom-btn" data-lb="right">全屏放大</button></div>
         <div class="rp-stage" id="rp-stage-right"></div>
       </div>
-      <div class="rp-pin-card" id="rp-pin-card" role="dialog" aria-label="设备实测数值卡片"></div>
+      <div class="rp-pin-card" id="rp-pin-card" role="dialog" aria-label="设备实测值气泡"></div>
     </div>` : ""}
-    <div class="quick-chips" id="rp-qchips"></div>
-    <div class="detail-box" id="rp-detail"></div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-      <strong style="font-size:13px;">全部检测项清单（点击自动定位对应测量面）</strong>
-      <div class="seg" id="rp-filter">
-        <button type="button" class="active" data-f="ALL">全部 (${exportItems.length})</button>
-        <button type="button" data-f="OK">合格 (${okCount})</button>
-        <button type="button" data-f="WARN">超差/关注 (${warnCount})</button>
+    <div class="mobile-chips" id="rp-qchips"></div>
+    <div class="fused-grid">
+      <div class="dim-panel">
+        <div class="dim-panel-head">
+          <strong style="font-size:13px;">检测项 (${exportItems.length})</strong>
+          <div class="seg" id="rp-filter">
+            <button type="button" class="active" data-f="ALL">全部</button>
+            <button type="button" data-f="OK">合格 (${okCount})</button>
+            <button type="button" data-f="WARN">关注 (${warnCount})</button>
+          </div>
+        </div>
+        <div class="dim-list" id="rp-dim-list"></div>
       </div>
+      <div class="spc-panel" id="spc-box"></div>
     </div>
-    <div class="dim-list" id="rp-dim-list"></div>
-  </section>
-
-  <section class="card" id="sec-spc">
-    <div class="card-head">
-      <div><h2>${maxTrials >= 2 ? `2. ${maxTrials} 次重复性 SPC 波动分析` : "2. 全项公差带偏差总览"}</h2><div class="card-sub">${maxTrials >= 2 ? "默认以 USL/LSL 绿色安全公差带全景展示稳定性，超差单次以红点突出标注" : "展示各特征在公差带内的偏移位置"}</div></div>
-      ${maxTrials >= 2 ? `<div class="seg" id="spc-scale-seg"><button type="button" data-scale="zoom">放大波动</button><button type="button" class="active" data-scale="tol">公差全景</button></div>` : ""}
-    </div>
-    <div class="quick-chips" id="spc-chips"></div>
-    <div class="spc-box" id="spc-box"></div>
     <div id="raw-tbl-host"></div>
   </section>
 
   <section class="card" id="sec-model">
-    <div class="card-head"><div><h2>3. 推荐机型与替代方案对比</h2><div class="card-sub">切换查看各系列量程、精度与适用特征边界</div></div><div class="seg" id="model-seg">${modelBtns}</div></div>
+    <div class="card-head"><div><h2>2. 推荐机型与替代方案对比</h2><div class="card-sub">切换查看各系列量程、精度与适用特征边界</div></div><div class="seg" id="model-seg">${modelBtns}</div></div>
     <div id="model-body"></div>
   </section>
 
   <section class="card" id="sec-boundary">
-    <div class="card-head"><div><h2>4. 现场检测边界、工装与维护说明</h2><div class="card-sub">交付前对齐来料一致性、正光角度与操作边界</div></div></div>
+    <div class="card-head"><div><h2>3. 现场检测边界、工装与维护说明</h2><div class="card-sub">交付前对齐来料一致性、正光角度与操作边界</div></div></div>
     <ul class="caveat-list">
       <li><strong>工装与定位：</strong>${esc(fixture)}。</li>
       <li><strong>多测量面装夹：</strong>本方案包含 ${exportViews.map(v => esc(v.name)).join("、")} 共 ${exportViews.length} 个测量面，翻面时建议按程序指引靠齐定位边以保证重复精度。</li>
@@ -2034,71 +2027,41 @@ function renderPinCard() {
   if (!pinCardOpen || !it) { card.classList.remove("on"); return; }
 
   const st = ST[it.status] || ST.PENDING, u = it.unit || "mm";
-  const dev = (it.actual != null && it.nom != null) ? (it.actual - it.nom) : null;
-  const devBad = dev != null && (dev > it.up + 1e-9 || dev < it.low - 1e-9);
   const trials = it.trials || [];
-  const usl = it.nom + it.up, lsl = it.nom + it.low;
-
-  // 精选实测值芯片（优先展示前3次 + 任意超差轮次 + 最后1次，让客户点圆点瞬间看到真实设备读数）
-  let sampleChips = "";
-  if (trials.length >= 2) {
-    const picks = [];
-    const addPick = i => { if (i >= 0 && i < trials.length && !picks.includes(i)) picks.push(i); };
-    addPick(0); addPick(1); addPick(2);
-    trials.forEach((v, i) => { if (v > usl + 1e-9 || v < lsl - 1e-9) addPick(i); });
-    addPick(trials.length - 1);
-    picks.sort((a, b) => a - b);
-    sampleChips = \`<div class="rpc-chips">\` + picks.slice(0, 6).map(i => {
-      const v = trials[i], oot = v > usl + 1e-9 || v < lsl - 1e-9;
-      return \`<span class="rpc-ch mono\${oot?" oot":""}">#\${i+1}: \${v.toFixed(4)}\${oot?" ⚠️":""}</span>\`;
-    }).join("") + (trials.length > picks.slice(0, 6).length ? \`<span class="rpc-ch">共 \${trials.length} 次…</span>\` : "") + \`</div>\`;
-  }
-
   const cls = it.status === "OK" ? "is-ok" : (it.status === "NG" ? "is-ng" : (it.status === "RISK" ? "is-warn" : ""));
+  const rightMeta = it.outOfTolCount
+    ? \`<span style="color:var(--ng);font-weight:700;">⚠️ \${it.outOfTolCount}次超差</span>\`
+    : (trials.length >= 2 ? \`<span class="mono">极差 \${fmt(it.range)}</span>\` : \`<span class="mono">公差 \${it.low>=0?"+":""}\${it.low}/+\${Math.abs(it.up)}</span>\`);
+
   card.className = "rp-pin-card on " + cls;
   card.innerHTML = \`
-    <div class="rpc-head">
+    <div class="rpc-top">
       <div class="rpc-title"><span class="dim-num" style="background:\${st.c};color:#fff;">\${it.index}</span><span>\${esc(dispName(it))}</span>\${D.views.length>1?\`<span class="face-tag">\${esc(it.viewName)}</span>\`:""}</div>
-      <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;"><span class="badge \${st.cls}">\${st.l}</span><button type="button" class="rpc-x" id="rpc-close" title="关闭">✕</button></div>
+      <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;"><span class="badge \${st.cls}">\${st.l}</span><button type="button" class="rpc-x" id="rpc-close" title="关闭">✕</button></div>
     </div>
-    <div class="rpc-hero">
-      <div>
-        <div class="rpc-hero-lbl">\${trials.length>=2?\`设备实测均值（\${trials.length}次）\`:"设备实测值"}</div>
-        <div class="rpc-hero-val mono" style="color:\${st.c}">\${fmt(it.actual)} <small style="font-size:12px;font-weight:700;">\${u}</small></div>
-      </div>
-      \${dev!=null?\`<span class="rpc-dev mono\${devBad?" bad":""}">偏差 \${dev>=0?"+":""}\${dev.toFixed(4)} \${u}</span>\`:""}
+    <div class="rpc-val-row">
+      <span class="rpc-lbl">\${trials.length>=2?\`实测均值 (\${trials.length}次)\`:"设备实测"}</span>
+      <strong class="rpc-val mono" style="color:\${st.c}">\${fmt(it.actual)} <small>\${u}</small></strong>
     </div>
-    <div class="rpc-mini">
-      <div class="rpc-m"><span>标称 / 公差</span><strong class="mono">\${fmt(it.nom)}</strong></div>
-      <div class="rpc-m"><span>\${trials.length>=2?"实测最小~最大":"公差范围"}</span><strong class="mono">\${trials.length>=2?\`\${fmt(it.min)}~\${fmt(it.max)}\`:\`\${it.low>=0?"+":""}\${it.low}/+\${Math.abs(it.up)}\`}</strong></div>
-      <div class="rpc-m"><span>\${trials.length>=2?"极差 / 占比":"检测结论"}</span><strong class="mono" style="color:\${it.outOfTolCount?"var(--ng)":"var(--text)"}">\${trials.length>=2?(it.outOfTolCount?\`⚠️\${it.outOfTolCount}次超差\`:\`\${fmt(it.range)} (\${it.tolUsagePct??"—"}%)\`):st.l}</strong></div>
-    </div>
-    \${sampleChips}
-    <div class="rpc-foot">
-      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">公差 \${it.low>=0?"+":""}\${it.low} / +\${Math.abs(it.up)} \${u}</span>
-      <button type="button" class="rpc-link" id="rpc-go-spc">\${trials.length>=2?\`看 \${trials.length} 次曲线 ↓\`:"看偏差总览 ↓"}</button>
+    <div class="rpc-meta">
+      <span class="mono">标 \${fmt(it.nom)} (\${it.low>=0?"+":""}\${it.low}/+\${Math.abs(it.up)})</span>
+      \${rightMeta}
     </div>\`;
 
   $("#rpc-close")?.addEventListener("click", e => { e.stopPropagation(); pinCardOpen = false; card.classList.remove("on"); });
-  $("#rpc-go-spc")?.addEventListener("click", e => {
-    e.stopPropagation();
-    pinCardOpen = false; card.classList.remove("on");
-    document.getElementById("sec-spc")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
 
-  // 桌面端智能贴靠在所点击标点旁边（自动防遮挡、不出界）
   if (wrap.clientWidth > 600) {
     const wr = wrap.getBoundingClientRect();
     const prefSel = pinCardSide === "left" ? \`#rp-stage-left .rp-pin-dot[data-idx="\${activeIdx}"]\` : \`#rp-stage-right .rp-pin-dot[data-idx="\${activeIdx}"]\`;
     const altSel = pinCardSide === "left" ? \`#rp-stage-right .rp-pin-dot[data-idx="\${activeIdx}"]\` : \`#rp-stage-left .rp-pin-dot[data-idx="\${activeIdx}"]\`;
     const pinEl = document.querySelector(prefSel) || document.querySelector(altSel);
-    const cw = card.offsetWidth || 342, ch = card.offsetHeight || 200;
+    const cw = card.offsetWidth || 248, ch = card.offsetHeight || 110;
     let left = Math.max(8, (wr.width - cw) / 2), top = 12;
     if (pinEl) {
       const pr = pinEl.getBoundingClientRect();
       const px = pr.left + pr.width / 2 - wr.left;
       const py = pr.top + pr.height / 2 - wr.top;
-      left = (px + 22 + cw <= wr.width - 8) ? (px + 22) : Math.max(8, px - cw - 22);
+      left = (px + 20 + cw <= wr.width - 8) ? (px + 20) : Math.max(8, px - cw - 20);
       top = Math.max(8, Math.min(wr.height - ch - 8, py - ch / 2));
     }
     card.style.left = left + "px";
@@ -2110,68 +2073,66 @@ function tolGaugeSvg(it) {
   if (it.actual == null) return "";
   const span = Math.max(1e-6, it.up - it.low);
   const ratio = Math.max(-0.25, Math.min(1.25, (it.actual - (it.nom + it.low)) / span));
-  const x = 10 + ratio * 120, col = it.status === "NG" ? "#dc2626" : (it.status === "RISK" ? "#b45309" : "#059669");
-  return \`<div class="tol-bar"><svg viewBox="0 0 140 18"><rect x="10" y="6" width="120" height="6" rx="3" fill="#e2e8f0"/><rect x="28" y="6" width="84" height="6" rx="3" fill="#bbf7d0"/><line x1="70" y1="3" x2="70" y2="15" stroke="#64748b" stroke-dasharray="2 2"/><circle cx="\${Math.max(4,Math.min(136,x))}" cy="9" r="4.5" fill="\${col}" stroke="#fff" stroke-width="1.5"/></svg></div>\`;
+  const x = 6 + ratio * 84, col = it.status === "NG" ? "#dc2626" : (it.status === "RISK" ? "#b45309" : "#059669");
+  return \`<div class="tol-bar"><svg viewBox="0 0 96 16"><rect x="6" y="5" width="84" height="6" rx="3" fill="#e2e8f0"/><rect x="18" y="5" width="60" height="6" rx="3" fill="#bbf7d0"/><line x1="48" y1="2" x2="48" y2="14" stroke="#64748b" stroke-dasharray="2 2"/><circle cx="\${Math.max(4,Math.min(92,x))}" cy="8" r="4" fill="\${col}" stroke="#fff" stroke-width="1.4"/></svg></div>\`;
 }
 
-function renderDetailAndList() {
-  const it = D.items[activeIdx];
+function renderListAndChips() {
   const chipsHtml = D.items.map((x, i) => \`<button type="button" class="qchip \${x.status==="NG"?"is-ng":(x.status==="RISK"?"is-warn":"")} \${i===activeIdx?"active":""}" data-i="\${i}"><span class="dot"></span>#\${x.index} \${D.views.length>1?"["+esc(x.viewName)+"] ":""}\${esc(dispName(x))}</button>\`).join("");
-  $("#rp-qchips").innerHTML = chipsHtml; $("#spc-chips").innerHTML = chipsHtml;
-  document.querySelectorAll("#rp-qchips .qchip").forEach(b => b.addEventListener("click", () => { pinCardOpen = true; selectItem(Number(b.dataset.i)); }));
-  document.querySelectorAll("#spc-chips .qchip").forEach(b => b.addEventListener("click", () => selectItem(Number(b.dataset.i))));
-
-  if (it) {
-    const st = ST[it.status] || ST.PENDING, u = it.unit || "mm";
-    const dev = (it.actual != null && it.nom != null) ? (it.actual - it.nom) : null;
-    const trials = it.trials || [], usl = it.nom + it.up, lsl = it.nom + it.low;
-    const trialsFold = trials.length >= 2 ? \`<details class="trials-fold"><summary>展开本项全部 \${trials.length} 次设备实测值（点击某次可在下方 SPC 曲线聚焦）</summary><div class="trials-pills">\` +
-      trials.map((v, ti) => {
-        const oot = v > usl + 1e-9 || v < lsl - 1e-9;
-        return \`<div class="tpill mono\${oot?" oot":""}" data-ti="\${ti}"><span>#\${ti+1}</span><b>\${v.toFixed(4)}</b></div>\`;
-      }).join("") + \`</div></details>\` : "";
-    const db = $("#rp-detail");
-    db.className = "detail-box" + (it.status === "NG" ? " is-ng" : (it.status === "RISK" ? " is-warn" : ""));
-    db.innerHTML = \`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><strong style="font-size:15px;">#\${it.index} \${esc(dispName(it))} <span class="face-tag">\${esc(it.viewName)}</span></strong><span class="badge \${st.cls}">\${st.l}</span></div>
-      <div class="dm-grid">
-        <div class="dm-c hl-actual"><span>\${trials.length>=2?trials.length+"次设备实测均值":"设备实测值"}</span><strong class="mono" style="color:\${st.c}">\${fmt(it.actual)} \${u}</strong></div>
-        <div class="dm-c"><span>标准值 / 公差</span><strong class="mono">\${fmt(it.nom)} (\${it.low>=0?"+":""}\${it.low}/+\${Math.abs(it.up)})</strong></div>
-        <div class="dm-c"><span>\${trials.length>=2?"实测最小 ~ 最大":"相对偏差"}</span><strong class="mono">\${trials.length>=2?\`\${fmt(it.min)} ~ \${fmt(it.max)}\`:(dev==null?"—":(dev>=0?"+":"")+dev.toFixed(4)+" "+u)}</strong></div>
-        <div class="dm-c"><span>\${trials.length>=2?"极差 / 占公差":"实测状态"}</span><strong class="mono">\${trials.length>=2 ? fmt(it.range)+" ("+(it.tolUsagePct??"—")+"%)" : st.l}</strong></div>
-      </div><div style="font-size:12.5px;color:var(--text2);border-top:1px dashed var(--bds);padding-top:6px;">\${esc(it.note)}</div>\${trialsFold}\`;
-    db.querySelectorAll(".tpill[data-ti]").forEach(el => el.addEventListener("click", () => {
-      trialIdx = Number(el.dataset.ti); renderSpc(); highlightRawRow();
-      document.getElementById("sec-spc")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }));
+  const qc = $("#rp-qchips");
+  if (qc) {
+    qc.innerHTML = chipsHtml;
+    qc.querySelectorAll(".qchip").forEach(b => b.addEventListener("click", () => selectItem(Number(b.dataset.i))));
   }
   const list = $("#rp-dim-list");
   const filtered = D.items.map((x, i) => ({ x, i })).filter(({ x }) => filterMode === "ALL" ? true : (filterMode === "OK" ? x.status === "OK" : x.status !== "OK"));
   list.innerHTML = filtered.map(({ x, i }) => {
     const st = ST[x.status] || ST.PENDING;
     return \`<div class="dim-row \${i===activeIdx?"active":""} \${x.status==="NG"?"is-ng":""}" data-i="\${i}">
-      <div class="dim-top"><span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px;"><span class="dim-num">\${x.index}</span>\${D.views.length>1?\`<span class="face-tag">\${esc(x.viewName)}</span>\`:""}\${esc(dispName(x))}</span><span class="badge \${st.cls}">\${st.l}</span></div>
-      <div class="dim-bot"><span class="mono">实测 <strong style="color:\${st.c}">\${fmt(x.actual)}</strong> \${x.unit||"mm"} · 标 \${fmt(x.nom)}\${x.trials.length>=2 ? " · R "+fmt(x.range) : ""}</span>\${tolGaugeSvg(x)}</div></div>\`;
-  }).join("") || '<div style="color:var(--muted);font-size:12.5px;padding:12px;">暂无检测项</div>';
+      <div class="dim-top">
+        <span class="dim-name-grp"><span class="dim-num">\${x.index}</span>\${D.views.length>1?\`<span class="face-tag">\${esc(x.viewName)}</span>\`:""}<span>\${esc(dispName(x))}</span></span>
+        <span style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;"><strong class="mono" style="font-size:12.5px;color:\${st.c}">\${fmt(x.actual)} \${x.unit||"mm"}</strong><span class="badge \${st.cls}">\${st.l}</span></span>
+      </div>
+      <div class="dim-bot"><span class="mono">标 \${fmt(x.nom)}\${x.trials.length>=2 ? " · 极差 "+fmt(x.range) : ""}</span>\${tolGaugeSvg(x)}</div>
+    </div>\`;
+  }).join("") || '<div style="color:var(--muted);font-size:12px;padding:12px;text-align:center;">暂无匹配检测项</div>';
   list.querySelectorAll(".dim-row").forEach(el => el.addEventListener("click", () => selectItem(Number(el.dataset.i))));
 }
 
 function renderSpc() {
   const host = $("#spc-box"), it = D.items[activeIdx];
   if (!it) { host.innerHTML = '<div style="color:var(--muted);padding:16px;">暂无检测数据</div>'; return; }
-  const trials = it.trials || [], u = it.unit || "mm";
+  const st = ST[it.status] || ST.PENDING, trials = it.trials || [], u = it.unit || "mm";
+  const dev = (it.actual != null && it.nom != null) ? (it.actual - it.nom) : null;
+  const isAutoSummaryNote = /^\\d+\\s*次均值\\s/.test(it.note || "") || /^实测\\s/.test(it.note || "");
+  const noteHtml = (it.note && (!isAutoSummaryNote || it.outOfTolCount > 0)) ? \`<div class="spc-note">\${esc(it.note)}</div>\` : "";
+
   if (trials.length < 2) {
     const rows = D.items.filter(x => x.actual != null).map(x => {
       const span = Math.max(1e-6, x.up - x.low), pct = Math.max(0, Math.min(100, ((x.actual - (x.nom + x.low)) / span) * 100));
-      const st = ST[x.status] || ST.PENDING;
-      return \`<div style="display:grid;grid-template-columns:130px 1fr 84px;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:12px;">
-        <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#\${x.index} \${esc(x.name)}</strong>
-        <div style="position:relative;height:14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:99px;"><div style="position:absolute;left:50%;top:0;bottom:0;border-left:1px dashed #64748b;"></div><div style="position:absolute;left:\${pct}%;top:50%;width:10px;height:10px;border-radius:50%;background:\${st.c};transform:translate(-50%,-50%);border:2px solid #fff;box-shadow:0 0 0 1px \${st.c};"></div></div>
-        <span class="mono" style="text-align:right;font-weight:700;color:\${st.c}">\${fmt(x.actual)} \${x.unit||"mm"}</span></div>\`;
+      const xst = ST[x.status] || ST.PENDING;
+      return \`<div style="display:grid;grid-template-columns:130px 1fr 90px;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:12px;">
+        <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#\${x.index} \${esc(dispName(x))}</strong>
+        <div style="position:relative;height:14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:99px;"><div style="position:absolute;left:50%;top:0;bottom:0;border-left:1px dashed #64748b;"></div><div style="position:absolute;left:\${pct}%;top:50%;width:10px;height:10px;border-radius:50%;background:\${xst.c};transform:translate(-50%,-50%);border:2px solid #fff;box-shadow:0 0 0 1px \${xst.c};"></div></div>
+        <span class="mono" style="text-align:right;font-weight:700;color:\${xst.c}">\${fmt(x.actual)} \${x.unit||"mm"}</span></div>\`;
     }).join("");
-    host.innerHTML = rows || '<div style="color:var(--muted);font-size:12.5px;">尚未导入实测数值</div>'; return;
+    host.innerHTML = \`<div class="spc-head \${it.status==="NG"?"is-ng":(it.status==="RISK"?"is-warn":"")}">
+        <div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><strong style="font-size:14.5px;">#\${it.index} \${esc(dispName(it))}</strong><span class="face-tag">\${esc(it.viewName)}</span><span class="badge \${st.cls}">\${st.l}</span></div>
+          <div style="font-size:11.5px;color:var(--text2);margin-top:2px;">标称 \${fmt(it.nom)} · 公差 \${it.low>=0?"+":""}\${it.low}/+\${Math.abs(it.up)} \${u}</div></div>
+        <div class="spc-cur"><small>设备实测值</small><strong class="mono" style="color:\${st.c}">\${fmt(it.actual)} \${u}</strong></div>
+      </div>
+      <div class="spc-stats" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:0;margin-bottom:10px;">
+        <div class="st-tile hl"><span>设备实测</span><strong class="mono" style="color:\${st.c}">\${fmt(it.actual)} \${u}</strong></div>
+        <div class="st-tile"><span>标准值</span><strong class="mono">\${fmt(it.nom)} \${u}</strong></div>
+        <div class="st-tile"><span>公差范围</span><strong class="mono">\${it.low>=0?"+":""}\${it.low}/+\${Math.abs(it.up)}</strong></div>
+        <div class="st-tile"><span>相对偏差</span><strong class="mono">\${dev==null?"—":(dev>=0?"+":"")+dev.toFixed(4)}</strong></div>
+      </div>
+      <div class="spc-svg-wrap" style="padding:8px 12px;">\${rows || '<div style="color:var(--muted);font-size:12.5px;">尚未导入实测数值</div>'}</div>\${noteHtml}\`;
+    return;
   }
+
   trialIdx = Math.max(0, Math.min(trials.length - 1, trialIdx));
-  const isP = window.innerWidth <= 560, W = isP ? 360 : 760, H = isP ? 168 : 190;
+  const isP = window.innerWidth <= 560, W = isP ? 360 : 820, H = isP ? 168 : 210;
   const padL = isP ? 54 : 68, padR = 16, padT = 26, padB = 26, plotW = W - padL - padR, plotH = H - padT - padB;
   const usl = it.nom + it.up, lsl = it.nom + it.low, dMin = Math.min(...trials), dMax = Math.max(...trials);
   let yMin, yMax;
@@ -2181,7 +2142,7 @@ function renderSpc() {
   const mapY = v => padT + (1 - (v - yMin) / Math.max(1e-9, yMax - yMin)) * plotH;
   const yU = mapY(usl), yL = mapY(lsl), yN = mapY(it.nom), yM = mapY(it.mean);
   const pts = trials.map((v, i) => \`\${mapX(i).toFixed(1)},\${mapY(v).toFixed(1)}\`).join(" ");
-  const tipX = Math.max(padL + 44, Math.min(W - padR - 44, mapX(trialIdx)));
+  const tipX = Math.max(padL + 46, Math.min(W - padR - 46, mapX(trialIdx)));
   const tolBand = spcScale === "tol"
     ? \`<rect x="\${padL}" y="\${Math.min(yU,yL)}" width="\${plotW}" height="\${Math.abs(yL-yU)}" fill="#ecfdf5"/>
        <line x1="\${padL}" y1="\${yU}" x2="\${W-padR}" y2="\${yU}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5 3"/>
@@ -2201,22 +2162,33 @@ function renderSpc() {
     return \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="\${act?5.5:(oot?4.2:3.1)}" fill="\${act?"#0f172a":(oot?"#dc2626":"#2563eb")}" stroke="#fff" stroke-width="1.5" style="cursor:pointer" data-t="\${i}"/>\`;
   }).join("");
   const curOot = trials[trialIdx] > usl + 1e-9 || trials[trialIdx] < lsl - 1e-9;
-  host.innerHTML = \`<div class="spc-banner \${it.status==="NG"?"is-ng":""}">
-      <div><div style="font-size:14px;font-weight:800;">#\${it.index} \${esc(it.name)} <span class="face-tag">\${esc(it.viewName)}</span></div>
-        <div style="font-size:11.5px;color:var(--text2);">标准 \${fmt(it.nom)} · 公差 \${it.low>=0?"+":""}\${it.low}/+\${Math.abs(it.up)} \${u} · 极差 \${fmt(it.range)} \${u}（占公差 \${it.tolUsagePct??"—"}%）\${it.outOfTolCount ? " · ⚠️ " + it.outOfTolCount + " 次超公差(红点)" : ""}</div></div>
-      <div style="text-align:right;"><small style="display:block;font-size:11px;color:var(--muted);">第 \${trialIdx+1} / \${trials.length} 次实测</small><strong class="mono" style="font-size:18px;color:\${curOot?"var(--ng)":"var(--blue)"}">\${fmt(trials[trialIdx])} \${u}</strong></div></div>
+
+  host.innerHTML = \`<div class="spc-head \${it.status==="NG"?"is-ng":(it.status==="RISK"?"is-warn":"")}">
+      <div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><strong style="font-size:14.5px;">#\${it.index} \${esc(dispName(it))}</strong><span class="face-tag">\${esc(it.viewName)}</span><span class="badge \${st.cls}">\${st.l}</span></div>
+        <div style="font-size:11.5px;color:var(--text2);margin-top:2px;">标称 \${fmt(it.nom)} · 公差 \${it.low>=0?"+":""}\${it.low}/+\${Math.abs(it.up)} \${u}\${it.outOfTolCount ? \` · <strong style="color:var(--ng);">⚠️ \${it.outOfTolCount} 次超公差(红点)</strong>\` : ""}</div>
+      </div>
+      <div class="spc-head-r">
+        <div class="seg" id="spc-scale-seg">
+          <button type="button" class="\${spcScale==="zoom"?"active":""}" data-scale="zoom">放大波动</button>
+          <button type="button" class="\${spcScale==="tol"?"active":""}" data-scale="tol">公差全景</button>
+        </div>
+        <div class="spc-cur"><small>第 \${trialIdx+1} / \${trials.length} 次实测</small><strong class="mono" style="color:\${curOot?"var(--ng)":"var(--blue)"}">\${fmt(trials[trialIdx])} \${u}</strong></div>
+      </div>
+    </div>
     <div class="spc-svg-wrap"><svg class="spc-svg" viewBox="0 0 \${W} \${H}">\${tolBand}<polyline fill="none" stroke="#2563eb" stroke-width="2" points="\${pts}"/>\${dots}
-      <g transform="translate(\${tipX},16)"><rect x="-44" y="-13" width="88" height="20" rx="6" fill="#0f172a"/><text y="1" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="700" font-family="Consolas,monospace">#\${trialIdx+1}: \${trials[trialIdx].toFixed(4)}</text></g>\${xTicks}</svg></div>
+      <g transform="translate(\${tipX},16)"><rect x="-46" y="-13" width="92" height="20" rx="6" fill="#0f172a"/><text y="1" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="700" font-family="Consolas,monospace">#\${trialIdx+1}: \${trials[trialIdx].toFixed(4)}</text></g>\${xTicks}</svg></div>
     <div class="scrubber"><button type="button" id="sc-prev" \${trialIdx<=0?"disabled":""}>−</button><input type="range" id="sc-rng" min="0" max="\${trials.length-1}" value="\${trialIdx}"/><button type="button" id="sc-next" \${trialIdx>=trials.length-1?"disabled":""}>+</button></div>
     <div class="spc-stats">
-      <div class="st-tile"><span>\${trials.length}次均值</span><strong class="mono">\${fmt(it.mean)}</strong></div>
+      <div class="st-tile hl"><span>\${trials.length}次实测均值</span><strong class="mono" style="color:\${st.c}">\${fmt(it.mean)} \${u}</strong></div>
       <div class="st-tile"><span>最大值</span><strong class="mono">\${fmt(it.max)}</strong></div>
       <div class="st-tile"><span>最小值</span><strong class="mono">\${fmt(it.min)}</strong></div>
       <div class="st-tile"><span>\${trials.length}次极差</span><strong class="mono" style="color:var(--blue)">\${fmt(it.range)}</strong></div>
       <div class="st-tile"><span>估算 6σ</span><strong class="mono">\${fmt(it.sigma6)}</strong></div>
       <div class="st-tile"><span>公差占比</span><strong class="mono" style="color:\${(it.tolUsagePct||0)<=30?"var(--ok)":"var(--warn)"}">\${it.tolUsagePct??"—"}%</strong></div>
-    </div>\`;
+    </div>\${noteHtml}\`;
   host.querySelectorAll("circle[data-t]").forEach(c => c.addEventListener("click", () => { trialIdx = Number(c.dataset.t); renderSpc(); highlightRawRow(); }));
+  $("#spc-scale-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-scale]"); if (!b) return; spcScale = b.dataset.scale; renderSpc(); });
   $("#sc-prev")?.addEventListener("click", () => { if (trialIdx > 0) { trialIdx--; renderSpc(); highlightRawRow(); } });
   $("#sc-next")?.addEventListener("click", () => { if (trialIdx < trials.length - 1) { trialIdx++; renderSpc(); highlightRawRow(); } });
   $("#sc-rng")?.addEventListener("input", e => { trialIdx = Number(e.target.value); renderSpc(); highlightRawRow(); });
@@ -2225,12 +2197,16 @@ function renderSpc() {
 function renderRawTable() {
   const host = $("#raw-tbl-host");
   if (!D.maxTrials || D.maxTrials < 2) { host.innerHTML = ""; return; }
-  let th = "<tr><th>轮次</th>" + D.items.map(it => \`<th>#\${it.index} \${esc(it.name)}</th>\`).join("") + "</tr>";
+  let th = "<tr><th>轮次</th>" + D.items.map(it => \`<th>#\${it.index} \${esc(dispName(it))}</th>\`).join("") + "</tr>";
   let tb = "";
   for (let r = 0; r < D.maxTrials; r++) {
-    tb += \`<tr data-tr="\${r}" class="\${r===trialIdx?"active-trial":""}"><td>#\${r+1}</td>\` + D.items.map(it => \`<td class="mono">\${it.trials[r]!=null?it.trials[r].toFixed(4):"—"}</td>\`).join("") + "</tr>";
+    tb += \`<tr data-tr="\${r}" class="\${r===trialIdx?"active-trial":""}"><td>#\${r+1}</td>\` + D.items.map(it => {
+      const val = it.trials[r];
+      const oot = val != null && (val > it.nom + it.up + 1e-9 || val < it.nom + it.low - 1e-9);
+      return \`<td class="mono\${oot?" oot":""}">\${val!=null?val.toFixed(4):"—"}</td>\`;
+    }).join("") + "</tr>";
   }
-  host.innerHTML = \`<details class="raw-block"><summary>展开核对完整原始实测数据表（\${D.items.length} 项 × \${D.maxTrials} 次）</summary><div class="tbl-scroll"><table class="dtbl"><thead>\${th}</thead><tbody>\${tb}</tbody></table></div></details>\`;
+  host.innerHTML = \`<details class="raw-block"><summary>展开核对完整原始实测数据表（\${D.items.length} 项 × \${D.maxTrials} 次，超差单元格已标红）</summary><div class="tbl-scroll"><table class="dtbl"><thead>\${th}</thead><tbody>\${tb}</tbody></table></div></details>\`;
 }
 function highlightRawRow() { document.querySelectorAll("#raw-tbl-host tr[data-tr]").forEach(tr => tr.classList.toggle("active-trial", Number(tr.dataset.tr) === trialIdx)); }
 function renderModel(key) {
@@ -2243,7 +2219,7 @@ function selectItem(idx) {
   if (it) { activeViewId = it.viewId; activeShotId = it.shotId || ""; }
   renderAllRp();
 }
-function renderAllRp() { renderFaceSeg(); renderStages(); renderDetailAndList(); renderSpc(); }
+function renderAllRp() { renderFaceSeg(); renderStages(); renderListAndChips(); renderSpc(); }
 
 $("#rp-view-seg")?.addEventListener("click", e => {
   const b = e.target.closest("button[data-v]"); if (!b) return;
@@ -2259,8 +2235,7 @@ $("#rp-dual")?.addEventListener("click", e => {
     $("#rp-pin-card")?.classList.remove("on");
   }
 });
-$("#rp-filter")?.addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (!b) return; filterMode = b.dataset.f; $("#rp-filter").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderDetailAndList(); });
-$("#spc-scale-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-scale]"); if (!b) return; spcScale = b.dataset.scale; $("#spc-scale-seg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderSpc(); });
+$("#rp-filter")?.addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (!b) return; filterMode = b.dataset.f; $("#rp-filter").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderListAndChips(); });
 $("#model-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-model]"); if (!b) return; $("#model-seg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderModel(b.dataset.model); });
 document.querySelectorAll(".rp-zoom-btn").forEach(b => b.addEventListener("click", () => {
   const v = curView(), sh = curShot(v);
