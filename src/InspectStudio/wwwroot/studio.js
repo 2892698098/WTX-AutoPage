@@ -516,14 +516,16 @@
     return { x: vp.clientWidth / 2 + p.tx + (x1 * c - dy * s) * p.scale, y: vp.clientHeight / 2 + p.ty + (x1 * s + dy * c) * p.scale };
   }
 
-  function viewportToImgUV(side, vx, vy) {
+  function viewportToImgUV(side, vx, vy, unclamped = false) {
     const p = getPaneObj(side);
     const vp = $(side === "left" ? "leftViewport" : "rightViewport");
     if (!p.w || !p.h || !vp) return null;
     const x2 = (vx - vp.clientWidth / 2 - p.tx) / p.scale, y2 = (vy - vp.clientHeight / 2 - p.ty) / p.scale;
     const rad = (p.rot || 0) * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad);
     const x1 = x2 * c + y2 * s, y1 = -x2 * s + y2 * c;
-    return { u: clamp(((p.flipX ? -x1 : x1) + p.w / 2) / p.w, 0, 1), v: clamp((y1 + p.h / 2) / p.h, 0, 1) };
+    const u = ((p.flipX ? -x1 : x1) + p.w / 2) / p.w;
+    const v = (y1 + p.h / 2) / p.h;
+    return unclamped ? { u, v } : { u: clamp(u, 0, 1), v: clamp(v, 0, 1) };
   }
 
   function fitPane(side) {
@@ -592,7 +594,7 @@
     return v.align;
   }
 
-  function predictRightUV(leftPin) {
+  function predictRightUV(leftPin, unclamped = false) {
     const v = activeView();
     if (!v.align || !leftPin || !cs.left.w || !v.right.w || !!v.align.flipX !== !!v.right.flipX) return null;
     const lu = leftPin.type === "line" ? (leftPin.u1 + leftPin.u2) / 2 : leftPin.u;
@@ -604,6 +606,23 @@
     const ry = (-v.align.b * dx + v.align.a * dy) / d2 + v.align.cRy;
     const u = ((v.right.flipX ? -rx : rx) + v.right.w / 2) / v.right.w;
     const vy = (ry + v.right.h / 2) / v.right.h;
+    if (unclamped) return { u, v: vy };
+    if (u < -0.08 || u > 1.08 || vy < -0.08 || vy > 1.08) return null;
+    return { u: clamp(u, 0, 1), v: clamp(vy, 0, 1) };
+  }
+
+  function predictLeftUV(rightPin, unclamped = false) {
+    const v = activeView();
+    if (!v.align || !rightPin || !cs.left.w || !v.right.w || !!v.align.flipX !== !!v.right.flipX) return null;
+    const ru = rightPin.type === "line" ? (rightPin.u1 + rightPin.u2) / 2 : rightPin.u;
+    const rv = rightPin.type === "line" ? (rightPin.v1 + rightPin.v2) / 2 : rightPin.v;
+    const rx = (v.right.flipX ? -1 : 1) * (ru * v.right.w - v.right.w / 2) - v.align.cRx;
+    const ry = (rv * v.right.h - v.right.h / 2) - v.align.cRy;
+    const lx = (v.align.a * rx - v.align.b * ry) + v.align.cLx;
+    const ly = (v.align.b * rx + v.align.a * ry) + v.align.cLy;
+    const u = (lx + cs.left.w / 2) / cs.left.w;
+    const vy = (ly + cs.left.h / 2) / cs.left.h;
+    if (unclamped) return { u, v: vy };
     if (u < -0.08 || u > 1.08 || vy < -0.08 || vy > 1.08) return null;
     return { u: clamp(u, 0, 1), v: clamp(vy, 0, 1) };
   }
@@ -1297,18 +1316,26 @@
     if (!p.w) return;
     const oldS = p.scale, newS = clamp(oldS * factor, 0.08, 12), ratio = newS / oldS;
     if (Math.abs(ratio - 1) < 1e-5) return;
+
+    // 先在变换前计算光标对应的图像坐标，用于双向对齐同步映射
+    const cursorUV = (cs.syncView && cs.left.w && v.right.w) ? viewportToImgUV(side, vx, vy, true) : null;
+
     const x2 = (vx - vp.clientWidth / 2 - p.tx) / oldS, y2 = (vy - vp.clientHeight / 2 - p.ty) / oldS;
     p.scale = newS; p.tx = vx - vp.clientWidth / 2 - x2 * newS; p.ty = vy - vp.clientHeight / 2 - y2 * newS;
 
     if (cs.syncView && cs.left.w && v.right.w) {
       const oSide = side === "left" ? "right" : "left", op = getPaneObj(oSide), ovp = $(oSide === "left" ? "leftViewport" : "rightViewport");
       const oOld = op.scale, oNew = clamp(oOld * ratio, 0.08, 12);
-      let fx = ovp.clientWidth / 2, fy = ovp.clientHeight / 2;
-      if (v.align && side === "left") {
-        const uv = viewportToImgUV("left", vx, vy);
-        const pt = uv && predictRightUV({ type: "point", u: uv.u, v: uv.v });
-        const vpt = pt && imgToViewport("right", pt.u, pt.v);
-        if (vpt) { fx = vpt.x; fy = vpt.y; }
+      // 默认跟随鼠标在视口中的相同相对位置（而不是死锁在另一侧中心点！）
+      let fx = (vx / Math.max(1, vp.clientWidth)) * ovp.clientWidth;
+      let fy = (vy / Math.max(1, vp.clientHeight)) * ovp.clientHeight;
+      // 若已完成两点对齐：双向精确映射到另一侧对应的物理特征点！
+      if (v.align && cursorUV) {
+        const pt = side === "left"
+          ? predictRightUV({ type: "point", u: cursorUV.u, v: cursorUV.v }, true)
+          : predictLeftUV({ type: "point", u: cursorUV.u, v: cursorUV.v }, true);
+        const vpt = pt && imgToViewport(oSide, pt.u, pt.v);
+        if (vpt && Number.isFinite(vpt.x) && Number.isFinite(vpt.y)) { fx = vpt.x; fy = vpt.y; }
       }
       const ox2 = (fx - ovp.clientWidth / 2 - op.tx) / oOld, oy2 = (fy - ovp.clientHeight / 2 - op.ty) / oOld;
       op.scale = oNew; op.tx = fx - ovp.clientWidth / 2 - ox2 * oNew; op.ty = fy - ovp.clientHeight / 2 - oy2 * oNew;
@@ -2194,11 +2221,17 @@ function zoomOneAt(side, factor, vx, vy) {
 }
 
 function zoomStage(side, factor, vx, vy) {
+  const stage = $("#rp-stage-" + side);
   const ratio = zoomOneAt(side, factor, vx, vy);
   if (syncZoom && isDualVisible() && Math.abs(ratio - 1) > 1e-4) {
     const other = side === "left" ? "right" : "left";
     const oStage = $("#rp-stage-" + other);
-    if (oStage) zoomOneAt(other, ratio, oStage.clientWidth / 2, oStage.clientHeight / 2);
+    if (oStage) {
+      // 跟随鼠标在当前画布中的相对位置同步缩放另一侧（不再死锁在中心点！）
+      const ox = (vx != null && stage && stage.clientWidth) ? (vx / stage.clientWidth) * oStage.clientWidth : oStage.clientWidth / 2;
+      const oy = (vy != null && stage && stage.clientHeight) ? (vy / stage.clientHeight) * oStage.clientHeight : oStage.clientHeight / 2;
+      zoomOneAt(other, ratio, ox, oy);
+    }
   }
   applyCamTransforms();
 }
