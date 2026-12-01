@@ -91,6 +91,8 @@
       src: "", name: "", w: 0, h: 0,
       tx: 0, ty: 0, scale: 1, rot: 0, flipX: false
     },
+    shots: [],                // 截图素材库 [{ id, src, name }]
+    activeShotId: "",
     syncView: true,
     showBridge: true,
     bridgeAll: false,
@@ -171,7 +173,8 @@
     cpShot?.classList.toggle("done", shotReady);
     cpBp?.classList.toggle("done", bpReady);
     cpTable?.classList.toggle("done", tableReady);
-    if (cpShot) cpShot.querySelector("span").textContent = shotReady ? "① 软件截图 ✓" : "① 软件截图";
+    const sc = Math.max(cs.shots.length, shotReady ? 1 : 0);
+    if (cpShot) cpShot.querySelector("span").textContent = shotReady ? `① 截图 ×${sc} ✓` : "① 软件截图";
     if (cpBp) cpBp.querySelector("span").textContent = bpReady ? "② 客户图纸 ✓" : "② 客户图纸(选填)";
     if (cpTable) cpTable.querySelector("span").textContent = tableReady ? `③ 表格(${cs.items.length}项) ✓` : "③ 数据表格";
 
@@ -182,11 +185,11 @@
     }
     $("btnExportH5")?.classList.toggle("ready", reqDone === 2);
 
-    // 同步桌面悬浮进度窗
+    // 同步桌面悬浮进度条（含素材库截图张数）
     if (bridge) {
       bridgeRequest({
         type: "collectorSync",
-        shotReady, shotInfo,
+        shotReady, shotCount: cs.shots.length, shotInfo,
         blueprintReady: bpReady, blueprintInfo: bpInfo,
         tableReady, tableInfo,
         itemCount: cs.items.length,
@@ -608,10 +611,26 @@
     });
   }
 
+  function addShotToLibrary(src, name, onDone) {
+    const cleanName = name || `软件截图_${cs.shots.length + 1}.png`;
+    let existing = cs.shots.find(s => s.src === src);
+    if (!existing) {
+      existing = { id: "sh" + (++cs.seq) + "_" + Math.random().toString(36).slice(2, 5), src, name: cleanName };
+      cs.shots.push(existing);
+    }
+    cs.activeShotId = existing.id;
+    loadImageToPane("right", existing.src, existing.name, onDone);
+  }
+
   function loadImageToPane(side, src, name, onDone) {
     const p = cs[side];
     p.src = src;
     p.name = name || (side === "left" ? "客户图纸" : "软件截图");
+    if (side === "right" && src && !cs.shots.some(s => s.src === src)) {
+      const entry = { id: "sh" + (++cs.seq) + "_" + Math.random().toString(36).slice(2, 5), src, name: p.name };
+      cs.shots.push(entry);
+      cs.activeShotId = entry.id;
+    }
     const img = new Image();
     img.onload = () => {
       p.w = img.naturalWidth || 1000;
@@ -642,6 +661,7 @@
   }
 
   function clearShot() {
+    cs.shots = []; cs.activeShotId = "";
     cs.right = { src: "", name: "", w: 0, h: 0, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
     cs.align = null; cs.ghostPin = null;
     renderAll();
@@ -877,6 +897,7 @@
     cs.projectId = ""; cs.title = "未命名检测报告";
     cs.left = { src: "", name: "", diskPath: "", w: 0, h: 0, pdfPages: 1, pdfPage: 0, _pdfB64: "", tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
     cs.right = { src: "", name: "", w: 0, h: 0, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
+    cs.shots = []; cs.activeShotId = "";
     cs.items = []; cs.rawTableText = ""; cs.tableFileName = ""; cs.maxTrials = 0; cs.smartZeroIds = [];
     cs.align = null; cs.ghostPin = null; cs.activeId = null; cs.onionOpacity = 0; cs.pinMode = false;
     $("tablePaste").value = "";
@@ -1547,9 +1568,37 @@ renderDualStages(); renderDetailAndList(); renderSpc(); renderRawTable(); render
     $("slotShot").classList.toggle("done", shotOk);
     $("thumbShot").innerHTML = shotOk ? `<img src="${esc(cs.right.src)}" alt="软件截图"/>` : `<span>① 软件截图</span>`;
     $("shotTag").className = "stag " + (shotOk ? "ok" : "req");
-    $("shotTag").textContent = shotOk ? "已收集" : "必填";
-    $("shotSub").textContent = shotOk ? `${cs.right.name} (${cs.right.w}×${cs.right.h})` : "拖图 / 截屏 / Ctrl+V 粘贴测量画面";
+    $("shotTag").textContent = shotOk ? `已存 ${Math.max(1, cs.shots.length)} 张` : "必填";
+    $("shotSub").textContent = shotOk ? `${cs.right.name} (${cs.right.w}×${cs.right.h})` : "拖图 / 截屏存入素材库 / Ctrl+V 粘贴";
     $("btnShotClear").style.display = shotOk ? "inline-flex" : "none";
+
+    // 截图素材库缩略图条（连截多张可随时点击切换主图）
+    const tray = $("shotTray");
+    if (tray) {
+      tray.classList.toggle("on", cs.shots.length > 0);
+      tray.innerHTML = "";
+      cs.shots.forEach((s, idx) => {
+        const chip = document.createElement("div");
+        chip.className = "shot-chip" + (s.id === cs.activeShotId || s.src === cs.right.src ? " active" : "");
+        chip.title = `${s.name}（点击切换为当前对照截图）`;
+        chip.innerHTML = `<img src="${esc(s.src)}" alt=""/><span class="sc-idx">#${idx + 1}</span><button type="button" class="sc-del" title="从素材库移除">×</button>`;
+        chip.addEventListener("click", e => {
+          if (e.target.closest(".sc-del")) {
+            e.stopPropagation();
+            cs.shots = cs.shots.filter(x => x.id !== s.id);
+            if (cs.right.src === s.src) {
+              const fallback = cs.shots[cs.shots.length - 1];
+              if (fallback) { cs.activeShotId = fallback.id; loadImageToPane("right", fallback.src, fallback.name); }
+              else clearShot();
+            } else { renderAll(); scheduleAutoSave(); }
+            return;
+          }
+          cs.activeShotId = s.id;
+          loadImageToPane("right", s.src, s.name);
+        });
+        tray.appendChild(chip);
+      });
+    }
 
     $("slotBp").classList.toggle("done", bpOk);
     $("thumbBp").innerHTML = bpOk ? `<img src="${esc(cs.left.src)}" alt="客户图纸"/>` : `<span>② 客户图纸<br/>(可为空)</span>`;
@@ -1903,6 +1952,7 @@ renderDualStages(); renderDetailAndList(); renderSpc(); renderRawTable(); render
       title: cs.title, meta: cs.meta,
       left: { src: cs.left.src, name: cs.left.name, w: cs.left.w, h: cs.left.h, pdfPages: cs.left.pdfPages, pdfPage: cs.left.pdfPage },
       right: { src: cs.right.src, name: cs.right.name, w: cs.right.w, h: cs.right.h, rot: cs.right.rot, flipX: cs.right.flipX },
+      shots: cs.shots, activeShotId: cs.activeShotId,
       syncView: cs.syncView, showBridge: cs.showBridge, bridgeAll: cs.bridgeAll,
       align: cs.align, items: cs.items, maxTrials: cs.maxTrials, rawTableText: cs.rawTableText, tableFileName: cs.tableFileName
     };
@@ -1914,6 +1964,8 @@ renderDualStages(); renderDetailAndList(); renderSpc(); renderRawTable(); render
     cs.meta = { ...cs.meta, ...(d.meta || {}) };
     cs.left = { ...cs.left, ...(d.left || {}), tx: 0, ty: 0, scale: 1, rot: 0, flipX: false, diskPath: "", _pdfB64: "" };
     cs.right = { ...cs.right, ...(d.right || {}), tx: 0, ty: 0, scale: 1 };
+    cs.shots = Array.isArray(d.shots) ? d.shots : (cs.right.src ? [{ id: "sh1", src: cs.right.src, name: cs.right.name }] : []);
+    cs.activeShotId = d.activeShotId || cs.shots[0]?.id || "";
     cs.align = d.align || null; cs.ghostPin = null;
     cs.items = Array.isArray(d.items) ? d.items : [];
     cs.maxTrials = Number(d.maxTrials || 0);

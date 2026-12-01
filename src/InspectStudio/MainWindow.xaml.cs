@@ -38,7 +38,7 @@ public partial class MainWindow : Window
     private readonly HashSet<string> _allowedPaths = new(StringComparer.OrdinalIgnoreCase);
     private bool _webReady;
     private bool _isDark;
-    private CollectorProgressSnapshot _lastProgress = new(false, "", false, "", false, "", 0, 0, 0);
+    private CollectorProgressSnapshot _lastProgress = new(false, 0, "", false, "", false, "", 0, 0, 0);
 
     public MainWindow()
     {
@@ -177,7 +177,6 @@ public partial class MainWindow : Window
         {
             _floating = new FloatingCollectorWindow();
             _floating.CaptureShotRequested += () => StartCaptureForSlot("shot");
-            _floating.CaptureBlueprintRequested += () => StartCaptureForSlot("blueprint");
             _floating.ShotFileSelected += path => ImportImageToSlot("shot", path);
             _floating.BlueprintFileSelected += path => _ = ImportBlueprintFileAsync(path);
             _floating.BlueprintClearRequested += () => PushHostEvent(new { @event = "clearBlueprint" });
@@ -185,7 +184,7 @@ public partial class MainWindow : Window
             _floating.TableTextPasted += txt =>
             {
                 PushHostEvent(new { @event = "tableImported", fileName = "剪贴板表格", text = txt });
-                _floating?.FlashStatus("已发送剪贴板表格到工作台解析");
+                _floating?.FlashStatus("已粘贴表格 ✓");
             };
             _floating.OpenMainRequested += ShowMainWindow;
             _floating.ExportH5Requested += () =>
@@ -403,6 +402,7 @@ public partial class MainWindow : Window
                 {
                     _lastProgress = new CollectorProgressSnapshot(
                         ShotReady: Flag(root, "shotReady"),
+                        ShotCount: Num(root, "shotCount"),
                         ShotInfo: Str(root, "shotInfo"),
                         BlueprintReady: Flag(root, "blueprintReady"),
                         BlueprintInfo: Str(root, "blueprintInfo"),

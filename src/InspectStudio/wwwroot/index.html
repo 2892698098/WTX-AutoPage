@@ -46,21 +46,24 @@
             </div>
           </div>
 
-          <!-- Slot 1: 软件截图 (必填) -->
-          <div class="slot-card" id="slotShot">
-            <div class="slot-thumb" id="thumbShot" title="点击选图或按 Ctrl+V 粘贴"><span>① 软件截图</span></div>
-            <div class="slot-info">
-              <div class="slot-row">
-                <strong id="shotLabel">软件截图</strong>
-                <span class="stag req" id="shotTag">必填</span>
-              </div>
-              <div class="slot-sub" id="shotSub">拖图 / 截屏 / Ctrl+V 粘贴测量画面</div>
-              <div class="slot-acts">
-                <button type="button" class="mini-btn accent" id="btnShotCap">📷 截屏</button>
-                <button type="button" class="mini-btn" id="btnShotPick">选图</button>
-                <button type="button" class="mini-btn" id="btnShotClear" style="display:none;">清空</button>
+          <!-- Slot 1: 软件截图（素材库，可连截多张切换） -->
+          <div class="slot-card slot-shot-wrap" id="slotShot">
+            <div style="display:flex;gap:9px;">
+              <div class="slot-thumb" id="thumbShot" title="点击选图或按 Ctrl+V 粘贴"><span>① 软件截图</span></div>
+              <div class="slot-info">
+                <div class="slot-row">
+                  <strong id="shotLabel">软件截图素材库</strong>
+                  <span class="stag req" id="shotTag">必填</span>
+                </div>
+                <div class="slot-sub" id="shotSub">拖图 / 截屏存入素材库 / Ctrl+V 粘贴</div>
+                <div class="slot-acts">
+                  <button type="button" class="mini-btn accent" id="btnShotCap">📷 截屏入库</button>
+                  <button type="button" class="mini-btn" id="btnShotPick">选图</button>
+                  <button type="button" class="mini-btn" id="btnShotClear" style="display:none;">清空</button>
+                </div>
               </div>
             </div>
+            <div class="shot-tray" id="shotTray"></div>
           </div>
 
           <!-- Slot 2: 客户图纸 (选填 · 可为空) -->
