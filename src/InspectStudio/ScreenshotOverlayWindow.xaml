@@ -1,0 +1,24 @@
+<Window x:Class="InspectStudio.ScreenshotOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
+        WindowStartupLocation="Manual" Cursor="Cross" Title="区域截图"
+        Icon="pack://application:,,,/assets/app.ico">
+    <Grid x:Name="Root" Background="#33000000">
+        <Border x:Name="Sel" BorderBrush="#CC5A35" BorderThickness="1.8"
+                Background="#14FFFFFF" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="12" ShadowDepth="0" Opacity="0.55" Color="#CC5A35"/>
+            </Border.Effect>
+        </Border>
+        <Border Background="#EBFAF8F5" CornerRadius="10" Padding="14,7" HorizontalAlignment="Center"
+                VerticalAlignment="Top" Margin="0,24,0,0">
+            <TextBlock x:Name="GuideLabel" Text="框选测量软件界面区域 · 松手直接加入素材进度 · Esc 取消"
+                       FontSize="12.5" FontWeight="SemiBold" Foreground="#1D1B18"
+                       FontFamily="Microsoft YaHei"/>
+        </Border>
+        <TextBlock x:Name="SizeText" Foreground="#FFFFFF" FontSize="11" FontFamily="Consolas"
+                   Background="#CC1D1B18" Padding="7,3" Visibility="Collapsed"/>
+    </Grid>
+</Window>

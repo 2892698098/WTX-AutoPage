@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>InspectStudio</AssemblyName>
+    <RootNamespace>InspectStudio</RootNamespace>
+    <ApplicationIcon>assets\app.ico</ApplicationIcon>
+    <Platforms>x64;AnyCPU</Platforms>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+    <AssemblyTitle>检测对照与交互报告</AssemblyTitle>
+    <Product>检测对照与交互报告</Product>
+    <Company>JONVIS 匠选</Company>
+    <Description>客户图纸 ↔ 测量实景对照标注、离线图纸识别与横竖屏交互式 H5 报告工作台</Description>
+    <Copyright>Copyright © 2026</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="assets\app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="runtime\**" CopyToOutputDirectory="PreserveNewest" Condition="Exists('runtime')" />
+  </ItemGroup>
+
+</Project>

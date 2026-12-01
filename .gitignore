@@ -1,0 +1,10 @@
+bin/
+obj/
+publish/
+release/
+*.log
+*.tmp
+.vs/
+src/InspectStudio/runtime/ocr-python/*
+!src/InspectStudio/runtime/ocr-python/ocr_cli.py
+!src/InspectStudio/runtime/ocr-python/drawing_parser.py

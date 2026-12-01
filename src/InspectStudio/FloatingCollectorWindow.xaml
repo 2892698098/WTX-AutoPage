@@ -1,0 +1,282 @@
+<Window x:Class="InspectStudio.FloatingCollectorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="392" Height="286" WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" Topmost="True" ShowInTaskbar="False"
+        ResizeMode="NoResize" ShowActivated="False" Title="素材收集进度"
+        Icon="pack://application:,,,/assets/app.ico"
+        FontFamily="Microsoft YaHei">
+    <Window.Resources>
+        <Style x:Key="HudIconBtn" TargetType="Button">
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#5D5850"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" CornerRadius="7" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#14000000"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#22000000"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HudPrimaryBtn" TargetType="Button">
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Padding" Value="9,0"/>
+            <Setter Property="Background" Value="#CC5A35"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" CornerRadius="7" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.9"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HudGhostBtn" TargetType="Button">
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="Background" Value="#F3F0EA"/>
+            <Setter Property="Foreground" Value="#5D5850"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="BorderBrush" Value="#DED8CE"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" CornerRadius="7"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Opacity" Value="0.86"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="Shell" Margin="14" CornerRadius="16" Background="#FBFAF7"
+            BorderBrush="#E2DDD5" BorderThickness="1" AllowDrop="True"
+            MouseLeftButtonDown="Shell_MouseLeftButtonDown"
+            MouseMove="Shell_MouseMove"
+            MouseLeftButtonUp="Shell_MouseLeftButtonUp"
+            DragEnter="Shell_DragEnter" DragOver="Shell_DragOver" DragLeave="Shell_DragLeave"
+            Drop="Shell_Drop">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="24" ShadowDepth="5" Direction="270" Opacity="0.22" Color="#2C2218"/>
+        </Border.Effect>
+
+        <Grid Margin="13,10,13,11">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 顶行：标题 + 实时进度胶囊 + 折叠/主界面/隐藏 -->
+            <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border x:Name="HeaderIconBox" Width="22" Height="22" CornerRadius="6" Background="#FBECE5" Margin="0,0,7,0">
+                        <TextBlock Text="◈" FontSize="12" Foreground="#CC5A35" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock x:Name="TitleText" Text="素材收集进度" FontSize="12.5" FontWeight="Bold"
+                               Foreground="#1D1B18" VerticalAlignment="Center"/>
+                    <Border x:Name="ProgressBadge" CornerRadius="99" Background="#FBECE5" Padding="8,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="ProgressBadgeText" Text="0/2 必填" FontSize="10.5" FontWeight="SemiBold" Foreground="#A8431F"/>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="CollapseBtn" Style="{StaticResource HudIconBtn}" Content="▾" FontSize="12"
+                            ToolTip="收起 / 展开悬浮面板" Click="CollapseBtn_Click"
+                            PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown"/>
+                    <Button x:Name="MainBtn" Style="{StaticResource HudIconBtn}" ToolTip="打开对照与报告工作台"
+                            Click="MainBtn_Click" PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown">
+                        <Path Data="M3,10 L10,3 L17,10 M5,9.5 L5,17 L15,17 L15,9.5"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.35" Fill="Transparent" StrokeLineJoin="Round"
+                              Width="13" Height="13" Stretch="Uniform"/>
+                    </Button>
+                    <Button x:Name="CloseBtn" Style="{StaticResource HudIconBtn}" Content="×" FontSize="15"
+                            ToolTip="隐藏悬浮收集窗" Click="CloseBtn_Click"
+                            PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- 进度条 -->
+            <Border x:Name="ProgressTrack" Grid.Row="1" Height="4" CornerRadius="2" Background="#EAE5DD" Margin="0,8,0,9">
+                <Border x:Name="ProgressFill" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#CC5A35"/>
+            </Border>
+
+            <!-- 3 项实时素材槽位（软件截图 / 客户图纸[选填] / 数据表格） -->
+            <StackPanel x:Name="SlotsPanel" Grid.Row="2">
+                <!-- Slot 1: 软件截图（必填） -->
+                <Border x:Name="SlotShot" CornerRadius="10" Background="#FFFFFF" BorderBrush="#E5E0D8" BorderThickness="1"
+                        Padding="9,7" Margin="0,0,0,6" AllowDrop="True"
+                        DragEnter="SlotShot_DragEnter" DragOver="Shell_DragOver" DragLeave="Slot_DragLeave" Drop="SlotShot_Drop">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="22"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="DotShot" Width="18" Height="18" CornerRadius="9" Background="#FBECE5" VerticalAlignment="Center">
+                            <TextBlock x:Name="MarkShot" Text="1" FontSize="10" FontWeight="Bold" Foreground="#CC5A35"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="NameShot" Text="软件截图" FontSize="12" FontWeight="SemiBold" Foreground="#1D1B18"/>
+                                <Border x:Name="TagShot" CornerRadius="4" Background="#FBECE5" Padding="4,0" Margin="5,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TagShotText" Text="必填" FontSize="9.5" FontWeight="SemiBold" Foreground="#A8431F"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="SubShot" Text="待截屏或拖入测量软件画面" FontSize="10.5" Foreground="#9A948A"
+                                       TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnShotCapture" Style="{StaticResource HudPrimaryBtn}" Content="截屏"
+                                    ToolTip="框选截取测量软件画面" Click="BtnShotCapture_Click"
+                                    PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown"/>
+                            <Button x:Name="BtnShotPick" Style="{StaticResource HudGhostBtn}" Content="选图" Margin="4,0,0,0"
+                                    ToolTip="选择本地截图文件" Click="BtnShotPick_Click"
+                                    PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Slot 2: 客户图纸（选填 · 可为空） -->
+                <Border x:Name="SlotBlueprint" CornerRadius="10" Background="#FFFFFF" BorderBrush="#E5E0D8" BorderThickness="1"
+                        Padding="9,7" Margin="0,0,0,6" AllowDrop="True"
+                        DragEnter="SlotBlueprint_DragEnter" DragOver="Shell_DragOver" DragLeave="Slot_DragLeave" Drop="SlotBlueprint_Drop">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="22"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="DotBlueprint" Width="18" Height="18" CornerRadius="9" Background="#F0ECE6" VerticalAlignment="Center">
+                            <TextBlock x:Name="MarkBlueprint" Text="2" FontSize="10" FontWeight="Bold" Foreground="#7A7369"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="NameBlueprint" Text="客户图纸" FontSize="12" FontWeight="SemiBold" Foreground="#1D1B18"/>
+                                <Border x:Name="TagBlueprint" CornerRadius="4" Background="#F0ECE6" Padding="4,0" Margin="5,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TagBlueprintText" Text="可为空" FontSize="9.5" FontWeight="SemiBold" Foreground="#7A7369"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="SubBlueprint" Text="未提供（拖入 PDF / 图纸图开启双屏对照）" FontSize="10.5" Foreground="#9A948A"
+                                       TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnBpPick" Style="{StaticResource HudGhostBtn}" Content="选图纸"
+                                    ToolTip="选择 PDF 或图片图纸" Click="BtnBpPick_Click"
+                                    PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown"/>
+                            <Button x:Name="BtnBpShot" Style="{StaticResource HudGhostBtn}" Content="截" Margin="4,0,0,0" Padding="6,0"
+                                    ToolTip="从屏幕上的 CAD/PDF 窗口截取客户图纸" Click="BtnBpShot_Click"
+                                    PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown"/>
+                            <Button x:Name="BtnBpClear" Style="{StaticResource HudGhostBtn}" Content="×" Margin="4,0,0,0" Padding="5,0"
+                                    Visibility="Collapsed" ToolTip="清空客户图纸（切回无图纸模式）" Click="BtnBpClear_Click"
+                                    PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Slot 3: 数据表格（必填） -->
+                <Border x:Name="SlotTable" CornerRadius="10" Background="#FFFFFF" BorderBrush="#E5E0D8" BorderThickness="1"
+                        Padding="9,7" Margin="0,0,0,8" AllowDrop="True"
+                        DragEnter="SlotTable_DragEnter" DragOver="Shell_DragOver" DragLeave="Slot_DragLeave" Drop="SlotTable_Drop">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="22"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="DotTable" Width="18" Height="18" CornerRadius="9" Background="#FBECE5" VerticalAlignment="Center">
+                            <TextBlock x:Name="MarkTable" Text="3" FontSize="10" FontWeight="Bold" Foreground="#CC5A35"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="NameTable" Text="数据表格" FontSize="12" FontWeight="SemiBold" Foreground="#1D1B18"/>
+                                <Border x:Name="TagTable" CornerRadius="4" Background="#FBECE5" Padding="4,0" Margin="5,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TagTableText" Text="必填" FontSize="9.5" FontWeight="SemiBold" Foreground="#A8431F"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="SubTable" Text="拖入 CSV / XLSX，或复制后点粘贴" FontSize="10.5" Foreground="#9A948A"
+                                       TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnTablePaste" Style="{StaticResource HudPrimaryBtn}" Content="粘贴表"
+                                    ToolTip="直接读取剪贴板中的 Excel / 测量报表数据" Click="BtnTablePaste_Click"
+                                    PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown"/>
+                            <Button x:Name="BtnTablePick" Style="{StaticResource HudGhostBtn}" Content="选表" Margin="4,0,0,0"
+                                    ToolTip="选择 .xlsx / .csv / .tsv 表格文件" Click="BtnTablePick_Click"
+                                    PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </StackPanel>
+
+            <!-- 底部实时反馈与一键动作 -->
+            <Grid Grid.Row="3">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="FooterHint" Text="拖入文件或点击快捷收集 · 图纸可为空" FontSize="10.5"
+                           Foreground="#8B847A" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="2,0,8,0"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="BtnOpenMain" Style="{StaticResource HudGhostBtn}" Content="对照台"
+                            Click="MainBtn_Click" PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown"/>
+                    <Button x:Name="BtnExportH5" Style="{StaticResource HudPrimaryBtn}" Content="一键出 H5" Margin="5,0,0,0"
+                            IsEnabled="False" ToolTip="收集软件截图或数据表后即可一键导出离线交互式 H5 报告"
+                            Click="BtnExportH5_Click" PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

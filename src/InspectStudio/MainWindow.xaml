@@ -1,0 +1,98 @@
+<Window x:Class="InspectStudio.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="检测对照与交互报告 · InspectStudio" Width="1440" Height="900"
+        Icon="pack://application:,,,/assets/app.ico"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" ResizeMode="CanResize"
+        Background="#FBFAF7">
+    <Window.Resources>
+        <Style x:Key="TitleButton" TargetType="Button">
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#5D5850"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#14000000"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TitleCloseButton" TargetType="Button" BasedOn="{StaticResource TitleButton}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#C42B1C"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="6"
+                           GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="32"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border x:Name="TitleBar" Grid.Row="0" Background="#FBFAF7"
+                BorderBrush="#EAE5DD" BorderThickness="0,0,0,1"
+                MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Image Source="pack://application:,,,/assets/app.ico" Width="18" Height="18"
+                           RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TitleAppText" Text="检测对照与交互报告" Margin="8,0,0,0" FontSize="12"
+                               FontWeight="SemiBold" Foreground="#1D1B18" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TitleVerText" Text="· InspectStudio v1.0" Margin="6,0,0,0" FontSize="11"
+                               Foreground="#9A948A" VerticalAlignment="Center"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="BtnFloatQuick" Style="{StaticResource TitleButton}" Width="Auto" Padding="10,0"
+                            Content="📌 悬浮进度窗" FontSize="11" ToolTip="切换置顶素材收集进度悬浮窗"
+                            Click="TitleBarFloat_Click"/>
+                    <Button x:Name="BtnMin" Style="{StaticResource TitleButton}" Content="—"
+                            ToolTip="最小化" Click="TitleBarMin_Click"/>
+                    <Button x:Name="BtnMax" Style="{StaticResource TitleButton}" Content="□"
+                            ToolTip="最大化" Click="TitleBarMax_Click"/>
+                    <Button x:Name="BtnClose" Style="{StaticResource TitleCloseButton}" Content="✕"
+                            ToolTip="关闭" Click="TitleBarClose_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1">
+            <wv2:WebView2 x:Name="WebView"/>
+            <TextBlock x:Name="LoadingText" Text="正在启动检测对照工作台…"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="#9A948A" FontSize="14"/>
+        </Grid>
+    </Grid>
+</Window>

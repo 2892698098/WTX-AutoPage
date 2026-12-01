@@ -1,0 +1,634 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
+using InspectStudio.Services;
+
+namespace InspectStudio;
+
+public partial class MainWindow : Window
+{
+    private const int WM_GETMINMAXINFO = 0x0024;
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
+
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X; public int Y; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MINMAXINFO
+    {
+        public POINT ptReserved, ptMaxSize, ptMaxPosition, ptMinTrackSize, ptMaxTrackSize;
+    }
+    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    private struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
+
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Auto)] private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+
+    private static readonly JsonSerializerOptions WebJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    private FloatingCollectorWindow? _floating;
+    private string _inboxDir = "";
+    private readonly HashSet<string> _allowedPaths = new(StringComparer.OrdinalIgnoreCase);
+    private bool _webReady;
+    private bool _isDark;
+    private CollectorProgressSnapshot _lastProgress = new(false, "", false, "", false, "", 0, 0, 0);
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        StateChanged += (_, _) =>
+        {
+            if (BtnMax != null) BtnMax.Content = WindowState == WindowState.Maximized ? "❐" : "□";
+        };
+        Loaded += async (_, _) => await InitAsync();
+        Closing += (_, _) => { try { _floating?.Close(); } catch { } };
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        if (PresentationSource.FromVisual(this) is HwndSource src)
+            src.AddHook(WndProc);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != WM_GETMINMAXINFO) return IntPtr.Zero;
+        try
+        {
+            var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+            var mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (mon != IntPtr.Zero && GetMonitorInfo(mon, ref info))
+            {
+                var work = info.rcWork;
+                var scr = info.rcMonitor;
+                mmi.ptMaxPosition.X = work.Left - scr.Left;
+                mmi.ptMaxPosition.Y = work.Top - scr.Top;
+                mmi.ptMaxSize.X = work.Right - work.Left;
+                mmi.ptMaxSize.Y = work.Bottom - work.Top;
+                mmi.ptMaxTrackSize.X = work.Right - work.Left;
+                mmi.ptMaxTrackSize.Y = work.Bottom - work.Top;
+                Marshal.StructureToPtr(mmi, lParam, true);
+                handled = true;
+            }
+        }
+        catch { }
+        return IntPtr.Zero;
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2) ToggleMaximize();
+        else if (e.LeftButton == MouseButtonState.Pressed) DragMove();
+    }
+
+    private void ToggleMaximize() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    private void TitleBarMin_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void TitleBarMax_Click(object sender, RoutedEventArgs e) => ToggleMaximize();
+    private void TitleBarClose_Click(object sender, RoutedEventArgs e) => Close();
+    private void TitleBarFloat_Click(object sender, RoutedEventArgs e) => ToggleFloatingCollector();
+
+    private void ApplyWindowTheme(bool dark)
+    {
+        _isDark = dark;
+        var bg = new SolidColorBrush(dark ? Color.FromRgb(0x1B, 0x1A, 0x17) : Color.FromRgb(0xFB, 0xFA, 0xF7));
+        var bd = new SolidColorBrush(dark ? Color.FromRgb(0x2B, 0x28, 0x23) : Color.FromRgb(0xEA, 0xE5, 0xDD));
+        var fg = new SolidColorBrush(dark ? Color.FromRgb(0xF2, 0xEE, 0xE7) : Color.FromRgb(0x1D, 0x1B, 0x18));
+        var muted = new SolidColorBrush(dark ? Color.FromRgb(0x84, 0x7C, 0x71) : Color.FromRgb(0x9A, 0x94, 0x8A));
+        var btnFg = new SolidColorBrush(dark ? Color.FromRgb(0xBD, 0xB5, 0xA9) : Color.FromRgb(0x5D, 0x58, 0x50));
+        Background = bg;
+        TitleBar.Background = bg;
+        TitleBar.BorderBrush = bd;
+        TitleAppText.Foreground = fg;
+        TitleVerText.Foreground = muted;
+        BtnFloatQuick.Foreground = btnFg;
+        BtnMin.Foreground = btnFg;
+        BtnMax.Foreground = btnFg;
+        BtnClose.Foreground = btnFg;
+        _floating?.ApplyTheme(dark);
+    }
+
+    private async Task InitAsync()
+    {
+        var cli = Environment.GetCommandLineArgs();
+        if (cli.Length >= 2 && cli[1] == "--doctor")
+        {
+            int code = RunDoctor(cli.Length >= 3 ? cli[2] : Path.Combine(App.DataDirectory, "doctor.log"));
+            Application.Current.Shutdown(code);
+            return;
+        }
+
+        _inboxDir = Path.Combine(App.DataDirectory, "Inbox");
+        Directory.CreateDirectory(_inboxDir);
+
+        string userData = Path.Combine(App.DataDirectory, "WebView2");
+        Directory.CreateDirectory(userData);
+
+        try
+        {
+            var env = await CoreWebView2Environment.CreateAsync(null, userData);
+            await WebView.EnsureCoreWebView2Async(env);
+            var wv = WebView.CoreWebView2;
+            wv.Settings.AreDefaultContextMenusEnabled = true;
+            wv.Settings.IsStatusBarEnabled = false;
+
+            string wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+            wv.SetVirtualHostNameToFolderMapping("inspectstudio.app", wwwroot, CoreWebView2HostResourceAccessKind.Allow);
+            wv.SetVirtualHostNameToFolderMapping("inspectstudio.inbox", _inboxDir, CoreWebView2HostResourceAccessKind.Allow);
+
+            wv.WebMessageReceived += OnWebMessageReceived;
+            wv.NavigationCompleted += (_, _) =>
+            {
+                _webReady = true;
+                LoadingText.Visibility = Visibility.Collapsed;
+                if (cli.Any(a => a.Equals("--floating", StringComparison.OrdinalIgnoreCase)))
+                {
+                    WindowState = WindowState.Minimized;
+                    ShowFloatingCollector();
+                }
+            };
+            wv.Navigate("https://inspectstudio.app/index.html");
+        }
+        catch (Exception ex)
+        {
+            App.Log("init-webview", ex);
+            LoadingText.Text = "启动 WebView2 失败：" + ex.Message;
+        }
+    }
+
+    /* ============ 实时素材收集进度悬浮窗 ============ */
+    private void ToggleFloatingCollector()
+    {
+        if (_floating != null && _floating.IsVisible) _floating.Hide();
+        else ShowFloatingCollector();
+    }
+
+    private void ShowFloatingCollector()
+    {
+        if (_floating == null)
+        {
+            _floating = new FloatingCollectorWindow();
+            _floating.CaptureShotRequested += () => StartCaptureForSlot("shot");
+            _floating.CaptureBlueprintRequested += () => StartCaptureForSlot("blueprint");
+            _floating.ShotFileSelected += path => ImportImageToSlot("shot", path);
+            _floating.BlueprintFileSelected += path => _ = ImportBlueprintFileAsync(path);
+            _floating.BlueprintClearRequested += () => PushHostEvent(new { @event = "clearBlueprint" });
+            _floating.TableFileSelected += path => ImportTableFile(path);
+            _floating.TableTextPasted += txt =>
+            {
+                PushHostEvent(new { @event = "tableImported", fileName = "剪贴板表格", text = txt });
+                _floating?.FlashStatus("已发送剪贴板表格到工作台解析");
+            };
+            _floating.OpenMainRequested += ShowMainWindow;
+            _floating.ExportH5Requested += () =>
+            {
+                ShowMainWindow();
+                PushHostEvent(new { @event = "triggerExportH5", openAfter = false });
+            };
+        }
+        _floating.ApplyTheme(_isDark);
+        _floating.UpdateProgress(_lastProgress);
+        _floating.Show();
+        _floating.Activate();
+    }
+
+    private void ShowMainWindow()
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+    }
+
+    private void StartCaptureForSlot(string slot)
+    {
+        bool restoreFloat = _floating != null && _floating.IsVisible;
+        _floating?.Hide();
+
+        string prefix = slot == "blueprint" ? "图纸截图" : "软件截图";
+        string guide = slot == "blueprint"
+            ? "框选客户图纸区域 · 松手直接加入「② 客户图纸」 · Esc 取消"
+            : "框选测量软件画面区域 · 松手直接加入「① 软件截图」 · Esc 取消";
+
+        var overlay = new ScreenshotOverlayWindow(_inboxDir, prefix, guide);
+        overlay.Captured += (path, w, h) =>
+        {
+            string fileName = Path.GetFileName(path);
+            string url = "https://inspectstudio.inbox/" + Uri.EscapeDataString(fileName);
+            _allowedPaths.Add(Path.GetFullPath(path));
+            if (slot == "blueprint")
+            {
+                PushHostEvent(new { @event = "blueprintReady", ok = true, path = Path.GetFullPath(path), fileName, src = url, width = w, height = h, pdfPages = 1 });
+                _floating?.FlashStatus($"已收集客户图纸截图（{w}×{h}）");
+            }
+            else
+            {
+                PushHostEvent(new { @event = "shotReady", fileName, src = url, width = w, height = h });
+                _floating?.FlashStatus($"已收集软件截图（{w}×{h}）");
+            }
+        };
+        overlay.Closed += (_, _) => { if (restoreFloat) ShowFloatingCollector(); };
+        overlay.Show();
+        overlay.Activate();
+    }
+
+    private void ImportImageToSlot(string slot, string sourcePath)
+    {
+        try
+        {
+            if (!File.Exists(sourcePath)) return;
+            string ext = Path.GetExtension(sourcePath).ToLowerInvariant();
+            string baseName = Path.GetFileNameWithoutExtension(sourcePath);
+            string destName = $"{baseName}_{DateTime.Now:HHmmssfff}{ext}";
+            string destPath = Path.Combine(_inboxDir, destName);
+            File.Copy(sourcePath, destPath, true);
+            _allowedPaths.Add(Path.GetFullPath(destPath));
+            string url = "https://inspectstudio.inbox/" + Uri.EscapeDataString(destName);
+
+            if (slot == "blueprint")
+            {
+                PushHostEvent(new { @event = "blueprintReady", ok = true, path = destPath, fileName = Path.GetFileName(sourcePath), src = url, pdfPages = 1 });
+                _floating?.FlashStatus("已收集客户图纸：" + Path.GetFileName(sourcePath));
+            }
+            else
+            {
+                PushHostEvent(new { @event = "shotReady", fileName = Path.GetFileName(sourcePath), src = url });
+                _floating?.FlashStatus("已收集软件截图：" + Path.GetFileName(sourcePath));
+            }
+        }
+        catch (Exception ex)
+        {
+            _floating?.FlashStatus("导入图片失败：" + ex.Message);
+        }
+    }
+
+    private async Task ImportBlueprintFileAsync(string path)
+    {
+        if (!File.Exists(path)) return;
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        if (ext != ".pdf")
+        {
+            ImportImageToSlot("blueprint", path);
+            return;
+        }
+        try
+        {
+            string full = Path.GetFullPath(path);
+            _allowedPaths.Add(full);
+            string fileName = Path.GetFileName(full);
+            _floating?.FlashStatus($"正在渲染 PDF 图纸：{fileName}…", sticky: true);
+
+            string json = await Task.Run(() => DrawingOcrService.ParseDrawingAsync(full, renderOnly: true, page: 0));
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(json);
+                    var r = doc.RootElement;
+                    bool ok = r.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True;
+                    string previewUri = r.TryGetProperty("preview_uri", out var pu) ? (pu.GetString() ?? "") : "";
+                    int pages = 1;
+                    if (r.TryGetProperty("source_meta", out var sm) && sm.TryGetProperty("pdf_pages", out var pp))
+                        pages = pp.GetInt32();
+                    string err = r.TryGetProperty("message", out var me) ? (me.GetString() ?? "") : "";
+
+                    PushHostEvent(new { @event = "blueprintReady", ok, path = full, fileName, src = previewUri, pdfPages = pages, message = err });
+                    _floating?.FlashStatus(ok ? $"已收集 PDF 图纸：{fileName}" : ("PDF 渲染失败：" + err));
+                }
+                catch (Exception ex)
+                {
+                    _floating?.FlashStatus("PDF 解析异常：" + ex.Message);
+                }
+            }));
+        }
+        catch (Exception ex)
+        {
+            _floating?.FlashStatus("载入图纸失败：" + ex.Message);
+        }
+    }
+
+    private void ImportTableFile(string path)
+    {
+        var sr = DrawingOcrService.ReadSpreadsheetFile(path);
+        if (!sr.Ok)
+        {
+            _floating?.FlashStatus("表格读取失败：" + sr.Message);
+            return;
+        }
+        PushHostEvent(new
+        {
+            @event = "tableImported",
+            fileName = sr.FileName,
+            sheetName = sr.SheetName,
+            rowCount = sr.RowCount,
+            colCount = sr.ColCount,
+            text = sr.Text
+        });
+        _floating?.FlashStatus($"已收集数据表格：{sr.FileName}");
+    }
+
+    /* ============ WebView2 消息桥 ============ */
+    private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        string? reply = null;
+        string reqId = "";
+        try
+        {
+            using var json = JsonDocument.Parse(e.WebMessageAsJson);
+            var root = json.RootElement;
+            reqId = root.TryGetProperty("reqId", out var r) ? (r.GetString() ?? "") : "";
+            string type = root.GetProperty("type").GetString() ?? "";
+
+            switch (type)
+            {
+                case "ocrStatus":
+                {
+                    var st = DrawingOcrService.GetStatus();
+                    reply = Serialize(new { ok = true, available = st.Available, bundled = st.Bundled, engineLabel = st.EngineLabel, message = st.Message });
+                    break;
+                }
+                case "parseDrawing":
+                {
+                    string reqPath = Str(root, "path");
+                    string reqFile = Str(root, "filename");
+                    string reqB64 = Str(root, "dataBase64");
+                    bool renderOnly = Flag(root, "renderOnly");
+                    int page = Num(root, "page");
+                    _ = HandleParseDrawingAsync(reqId, reqPath, reqFile, reqB64, renderOnly, page);
+                    return;
+                }
+                case "parseSpreadsheet":
+                {
+                    string reqFile = Str(root, "filename", "table.xlsx");
+                    string reqB64 = Str(root, "dataBase64");
+                    int comma = reqB64.IndexOf(',');
+                    byte[] bytes = Convert.FromBase64String(comma >= 0 ? reqB64[(comma + 1)..] : reqB64);
+                    var sr = DrawingOcrService.ReadSpreadsheetBytes(reqFile, bytes);
+                    reply = Serialize(new { ok = sr.Ok, fileName = sr.FileName, sheetName = sr.SheetName, rowCount = sr.RowCount, colCount = sr.ColCount, text = sr.Text, message = sr.Message });
+                    break;
+                }
+                case "exportHtml":
+                    reply = HandleExportHtml(root);
+                    break;
+                case "startShot":
+                {
+                    string slot = Str(root, "slot", "shot");
+                    StartCaptureForSlot(slot);
+                    reply = Serialize(new { ok = true });
+                    break;
+                }
+                case "toggleFloating":
+                    ToggleFloatingCollector();
+                    reply = Serialize(new { ok = true, visible = _floating?.IsVisible ?? false });
+                    break;
+                case "showFloating":
+                    ShowFloatingCollector();
+                    reply = Serialize(new { ok = true, visible = true });
+                    break;
+                case "theme":
+                    ApplyWindowTheme(Str(root, "mode") == "dark");
+                    reply = Serialize(new { ok = true });
+                    break;
+                case "collectorSync":
+                {
+                    _lastProgress = new CollectorProgressSnapshot(
+                        ShotReady: Flag(root, "shotReady"),
+                        ShotInfo: Str(root, "shotInfo"),
+                        BlueprintReady: Flag(root, "blueprintReady"),
+                        BlueprintInfo: Str(root, "blueprintInfo"),
+                        TableReady: Flag(root, "tableReady"),
+                        TableInfo: Str(root, "tableInfo"),
+                        ItemCount: Num(root, "itemCount"),
+                        MaxTrials: Num(root, "maxTrials"),
+                        PairedCount: Num(root, "pairedCount"));
+                    _floating?.UpdateProgress(_lastProgress);
+                    reply = Serialize(new { ok = true });
+                    break;
+                }
+                case "projectList":
+                    reply = Serialize(new { ok = true, items = ProjectStore.List() });
+                    break;
+                case "projectSave":
+                {
+                    var meta = new ProjectSummary
+                    {
+                        Id = Str(root, "id"),
+                        Name = Str(root, "name", "未命名检测报告"),
+                        Customer = Str(root, "customer"),
+                        Sample = Str(root, "sample"),
+                        ItemCount = Num(root, "itemCount"),
+                        PairedCount = Num(root, "pairedCount"),
+                        HasBlueprint = Flag(root, "hasBlueprint"),
+                        HasShot = Flag(root, "hasShot")
+                    };
+                    var saved = ProjectStore.Save(meta, Str(root, "payload", "{}"));
+                    reply = Serialize(new { ok = true, project = saved });
+                    break;
+                }
+                case "projectLoad":
+                {
+                    var rec = ProjectStore.Load(Str(root, "id"));
+                    reply = rec == null
+                        ? Serialize(new { ok = false, message = "找不到这条历史记录" })
+                        : Serialize(new { ok = true, project = rec.Meta, payload = rec.Payload });
+                    break;
+                }
+                case "projectDelete":
+                    reply = Serialize(new { ok = ProjectStore.Delete(Str(root, "id")) });
+                    break;
+                default:
+                    reply = Serialize(new { ok = false, message = "未知指令 " + type });
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            reply = Serialize(new { ok = false, message = ex.Message });
+        }
+
+        if (reply != null) PostWebReply(reqId, reply);
+    }
+
+    private async Task HandleParseDrawingAsync(string reqId, string pathOrSrc, string filename, string dataBase64, bool renderOnly, int page)
+    {
+        string resultJson;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(dataBase64))
+            {
+                resultJson = await Task.Run(() => DrawingOcrService.ParseBase64DrawingAsync(filename, dataBase64, renderOnly, page));
+            }
+            else if (!string.IsNullOrWhiteSpace(pathOrSrc))
+            {
+                string? diskPath = ResolveLocalPath(pathOrSrc);
+                bool allowed = diskPath != null && (_allowedPaths.Contains(Path.GetFullPath(diskPath)) || IsInInbox(diskPath));
+                if (diskPath == null || !allowed || !File.Exists(diskPath))
+                    resultJson = Serialize(new { ok = false, message = "图纸路径不可访问或文件不存在" });
+                else
+                    resultJson = await Task.Run(() => DrawingOcrService.ParseDrawingAsync(diskPath, renderOnly, page));
+            }
+            else
+            {
+                resultJson = Serialize(new { ok = false, message = "未提供图纸文件或内容" });
+            }
+        }
+        catch (Exception ex)
+        {
+            resultJson = Serialize(new { ok = false, message = "离线图纸识别异常：" + ex.Message });
+        }
+        PostWebReply(reqId, resultJson);
+    }
+
+    private string HandleExportHtml(JsonElement root)
+    {
+        string html = Str(root, "html");
+        string defaultName = Str(root, "fileName", "交互式检测报告.html");
+        bool openAfter = Flag(root, "openAfter");
+        if (string.IsNullOrWhiteSpace(html))
+            return Serialize(new { ok = false, message = "交互报告内容为空" });
+
+        string safeName = string.Concat(defaultName.Split(Path.GetInvalidFileNameChars()));
+        if (!safeName.EndsWith(".html", StringComparison.OrdinalIgnoreCase)) safeName += ".html";
+
+        var dlg = new SaveFileDialog
+        {
+            Filter = "离线交互式检测报告 (*.html)|*.html",
+            FileName = safeName,
+            Title = "导出横竖屏交互式 H5 报告"
+        };
+        if (dlg.ShowDialog(this) != true)
+            return Serialize(new { ok = false, cancelled = true, message = "已取消" });
+
+        File.WriteAllText(dlg.FileName, html, new UTF8Encoding(false));
+        if (openAfter)
+        {
+            try { Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true }); }
+            catch { }
+        }
+        _floating?.FlashStatus("已导出离线 H5：" + Path.GetFileName(dlg.FileName));
+        return Serialize(new { ok = true, path = dlg.FileName, opened = openAfter });
+    }
+
+    private string? ResolveLocalPath(string src)
+    {
+        const string inboxHost = "https://inspectstudio.inbox/";
+        if (src.StartsWith(inboxHost, StringComparison.OrdinalIgnoreCase))
+        {
+            string name = Uri.UnescapeDataString(src[inboxHost.Length..]);
+            int q = name.IndexOf('?');
+            if (q >= 0) name = name[..q];
+            return Path.Combine(_inboxDir, Path.GetFileName(name));
+        }
+        return Path.IsPathRooted(src) ? src : null;
+    }
+
+    private bool IsInInbox(string path)
+    {
+        try
+        {
+            string full = Path.GetFullPath(path);
+            string root = Path.GetFullPath(_inboxDir).TrimEnd('\\') + '\\';
+            return full.StartsWith(root, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    private void PushHostEvent(object payload)
+    {
+        string json = Serialize(payload);
+        void Send()
+        {
+            try { if (_webReady && WebView.CoreWebView2 != null) WebView.CoreWebView2.PostWebMessageAsJson(json); }
+            catch { }
+        }
+        if (Dispatcher.CheckAccess()) Send();
+        else _ = Dispatcher.BeginInvoke(new Action(Send));
+    }
+
+    private void PostWebReply(string reqId, string reply)
+    {
+        try
+        {
+            reply = reply.TrimEnd();
+            if (reply.Length >= 2 && reply[^1] == '}')
+            {
+                string body = reply[..^1].TrimEnd();
+                reply = body + (body is "{ " or "{" ? "" : ",") + "\"reqId\":" + JsonSerializer.Serialize(reqId) + "}";
+                reply = reply.Replace("{ ,", "{");
+            }
+        }
+        catch { }
+
+        void Send()
+        {
+            try { if (_webReady && WebView.CoreWebView2 != null) WebView.CoreWebView2.PostWebMessageAsJson(reply); }
+            catch { }
+        }
+        if (Dispatcher.CheckAccess()) Send();
+        else _ = Dispatcher.BeginInvoke(new Action(Send));
+    }
+
+    /* ============ --doctor 离线自检 ============ */
+    private static int RunDoctor(string logPath)
+    {
+        var sb = new StringBuilder();
+        int failures = 0, warnings = 0;
+        void Ok(string s) => sb.AppendLine("OK   " + s);
+        void Warn(string s) { warnings++; sb.AppendLine("WARN " + s); }
+        void Fail(string s) { failures++; sb.AppendLine("FAIL " + s); }
+
+        sb.AppendLine("InspectStudio doctor " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+        sb.AppendLine("版本: " + (typeof(MainWindow).Assembly.GetName().Version?.ToString() ?? "?"));
+        sb.AppendLine("路径: " + Environment.ProcessPath);
+        sb.AppendLine();
+
+        string idx = Path.Combine(AppContext.BaseDirectory, "wwwroot", "index.html");
+        string js = Path.Combine(AppContext.BaseDirectory, "wwwroot", "studio.js");
+        if (File.Exists(idx)) Ok("界面入口：" + idx); else Fail("缺少界面入口：" + idx);
+        if (File.Exists(js)) Ok("工作台引擎：" + js); else Fail("缺少工作台引擎：" + js);
+
+        var ocr = DrawingOcrService.GetStatus();
+        if (ocr.Available) Ok($"离线图纸 OCR：{ocr.EngineLabel}（{(ocr.Bundled ? "内置" : "系统")}：{ocr.PythonPath}）");
+        else Warn("离线图纸 OCR：" + ocr.Message);
+
+        try
+        {
+            Directory.CreateDirectory(App.DataDirectory);
+            string probe = Path.Combine(App.DataDirectory, ".doctor-" + Guid.NewGuid().ToString("N") + ".tmp");
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            Ok("数据目录可写：" + App.DataDirectory);
+        }
+        catch (Exception ex) { Fail("数据目录不可写：" + ex.Message); }
+
+        sb.AppendLine();
+        sb.AppendLine($"结果：{(failures == 0 ? (warnings == 0 ? "全部通过" : $"通过（{warnings} 条警告）") : $"发现 {failures} 个问题")}");
+
+        try
+        {
+            string full = Path.GetFullPath(logPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, sb.ToString(), new UTF8Encoding(false));
+        }
+        catch { }
+        return failures == 0 ? 0 : 2;
+    }
+
+    private static string Serialize(object o) => JsonSerializer.Serialize(o, WebJson);
+    private static string Str(JsonElement r, string k, string def = "") =>
+        r.TryGetProperty(k, out var el) && el.ValueKind == JsonValueKind.String ? (el.GetString() ?? def) : def;
+    private static int Num(JsonElement r, string k, int def = 0) =>
+        r.TryGetProperty(k, out var el) && el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out int v) ? v : def;
+    private static bool Flag(JsonElement r, string k) =>
+        r.TryGetProperty(k, out var el) && el.ValueKind == JsonValueKind.True;
+}
