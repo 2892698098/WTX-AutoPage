@@ -1410,6 +1410,7 @@
     if (clearPending) {
       cs.pendingPin = null;
       cs.ghostPin = null;
+      cs.selectedJxId = null;
       updateTransforms();
       renderControls();
     }
@@ -1529,6 +1530,7 @@
     if (cs.bindStatusOverride !== "AUTO") item.status = cs.bindStatusOverride;
 
     cs.activeItemId = item.id;
+    cs.selectedJxId = item.jxId || null;
     cs.pendingPin = null;
     cs.ghostPin = null;
     closeAllPopovers(false);
@@ -1550,6 +1552,7 @@
     const { view, item } = found;
     cs.editPinItemId = item.id;
     cs.activeItemId = item.id;
+    cs.selectedJxId = item.jxId || null;
     const u = item.unit || "mm";
     $("epTitle").textContent = `#${item.globalIndex} ${item.name} (${view.name})`;
     $("epMetrics").innerHTML = `标准值：<b>${fmtNum(item.nom)} ${u}</b>（${item.low >= 0 ? "+" : ""}${item.low} / +${Math.abs(item.up)}）<br/>` +
@@ -1600,12 +1603,19 @@
     renderPanePins("right");
   }
 
-  /* ---- 渲染右图 .jx 矢量测量层（与原始 BMP 像素 1:1 精确同坐标系 + 可点选高亮） ---- */
+  /* ---- 渲染右图 .jx 矢量测量层（与原始 BMP 像素 1:1 精确同坐标系 + 高对比度 4 层选中高亮） ---- */
+  function estLabelWidth(txt, fs) {
+    let units = 0;
+    for (const ch of String(txt || "")) units += /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/.test(ch) ? 1.04 : 0.62;
+    return Math.max(36, Math.ceil(units * fs) + 16);
+  }
+
   function renderRightJxLayer() {
     const svg = $("rightJxSvg");
     if (!svg) return;
     const v = activeView(), p = v.right, jx = v.jx;
     if (!jx || !jx.elements?.length || jx.showLayer === false || !p.w || !p.h) {
+      svg.classList.remove("has-sel");
       svg.innerHTML = "";
       return;
     }
@@ -1616,54 +1626,101 @@
     const flip = p.flipX ? -1 : 1, rot = p.rot || 0;
     const actItem = v.items.find(it => it.id === cs.activeItemId);
     const actJxId = cs.selectedJxId || (actItem ? actItem.jxId : null);
-    const fs = (13.5 * invS).toFixed(2);
-    const hitW = (44 * invS).toFixed(2);
-    const crossR = (10 * invS).toFixed(2);
+    svg.classList.toggle("has-sel", actJxId != null);
+    const sw = px => (px * invS).toFixed(2);
+    const hitW = sw(44);
+    const crossR = 10 * invS;
+
+    // 选中的图元排在最后绘制，确保高亮光环与标签永远置顶
+    const ordered = [...jx.elements].sort((a, b) => (a.id === actJxId ? 1 : 0) - (b.id === actJxId ? 1 : 0));
 
     let html = "";
-    for (const e of jx.elements) {
+    for (const e of ordered) {
       const boundIt = v.items.find(it => it.jxId === e.id);
       const isSel = e.id === actJxId;
       const isHov = e.id === cs.hoverJxId;
       const col = e.color || "#33d17a";
       const pts = (e.points || []).map(pt => ({ x: pt.x * sx, y: pt.y * sy }));
-      let shapes = "", halo = "", lx = e.cx * sx, ly = e.cy * sy;
+      let shapes = "", haloHov = "", haloSel = "", lx = e.cx * sx, ly = e.cy * sy;
 
       if (e.type === "Circle" && pts.length >= 1) {
         const cx = pts[0].x, cy = pts[0].y, r = (e.radius || 0) * ((sx + sy) / 2);
-        shapes = `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="none" stroke="${col}" stroke-width="2.8" vector-effect="non-scaling-stroke"/>
-          <line x1="${(cx - Number(crossR)).toFixed(2)}" y1="${cy.toFixed(2)}" x2="${(cx + Number(crossR)).toFixed(2)}" y2="${cy.toFixed(2)}" stroke="${col}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
-          <line x1="${cx.toFixed(2)}" y1="${(cy - Number(crossR)).toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + Number(crossR)).toFixed(2)}" stroke="${col}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
+        const crS = crossR * 1.5;
+        shapes = `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="none" stroke="${col}" stroke-width="${sw(2.2)}"/>
+          <line x1="${(cx - crossR).toFixed(2)}" y1="${cy.toFixed(2)}" x2="${(cx + crossR).toFixed(2)}" y2="${cy.toFixed(2)}" stroke="${col}" stroke-width="${sw(1.6)}"/>
+          <line x1="${cx.toFixed(2)}" y1="${(cy - crossR).toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + crossR).toFixed(2)}" stroke="${col}" stroke-width="${sw(1.6)}"/>
           <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${Math.max(r, 26 * invS).toFixed(2)}" fill="rgba(0,0,0,0)" stroke="rgba(0,0,0,0)" stroke-width="${hitW}"/>`;
-        halo = `<circle class="jx-halo" cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="none" stroke="#42a5f5" stroke-width="4.0" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/>`;
-        lx = cx + r * 1.05 + 8 * invS; ly = cy - r * 0.55;
+        haloHov = `<g class="jx-halo-hov">
+          <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="rgba(56,189,248,0.14)" stroke="rgba(56,189,248,0.48)" stroke-width="${sw(10)}"/>
+          <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="none" stroke="#38bdf8" stroke-width="${sw(3.2)}"/>
+        </g>`;
+        haloSel = `<g class="jx-halo-sel">
+          <circle class="jx-aura-pulse" cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="rgba(255,107,0,0.22)" stroke="#ff6b00" stroke-opacity="0.50" stroke-width="${sw(16)}"/>
+          <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="none" stroke="#ffffff" stroke-width="${sw(7.4)}"/>
+          <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="none" stroke="#ff6b00" stroke-width="${sw(4.0)}"/>
+          <line x1="${(cx - crS).toFixed(2)}" y1="${cy.toFixed(2)}" x2="${(cx + crS).toFixed(2)}" y2="${cy.toFixed(2)}" stroke="#ffffff" stroke-width="${sw(4.0)}"/>
+          <line x1="${cx.toFixed(2)}" y1="${(cy - crS).toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + crS).toFixed(2)}" stroke="#ffffff" stroke-width="${sw(4.0)}"/>
+          <line x1="${(cx - crS).toFixed(2)}" y1="${cy.toFixed(2)}" x2="${(cx + crS).toFixed(2)}" y2="${cy.toFixed(2)}" stroke="#ff6b00" stroke-width="${sw(2.2)}"/>
+          <line x1="${cx.toFixed(2)}" y1="${(cy - crS).toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + crS).toFixed(2)}" stroke="#ff6b00" stroke-width="${sw(2.2)}"/>
+        </g>`;
+        lx = cx + r * 1.05 + 12 * invS; ly = cy - r * 0.52;
       } else if (e.type === "Distance" && pts.length >= 4) {
         const dStr = pts.slice(0, 4).map(q => `${q.x.toFixed(2)},${q.y.toFixed(2)}`).join(" ");
-        shapes = `<line x1="${pts[0].x.toFixed(2)}" y1="${pts[0].y.toFixed(2)}" x2="${pts[1].x.toFixed(2)}" y2="${pts[1].y.toFixed(2)}" stroke="${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
-          <line x1="${pts[2].x.toFixed(2)}" y1="${pts[2].y.toFixed(2)}" x2="${pts[3].x.toFixed(2)}" y2="${pts[3].y.toFixed(2)}" stroke="${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+        shapes = `<line x1="${pts[0].x.toFixed(2)}" y1="${pts[0].y.toFixed(2)}" x2="${pts[1].x.toFixed(2)}" y2="${pts[1].y.toFixed(2)}" stroke="${col}" stroke-width="${sw(2.2)}"/>
+          <line x1="${pts[2].x.toFixed(2)}" y1="${pts[2].y.toFixed(2)}" x2="${pts[3].x.toFixed(2)}" y2="${pts[3].y.toFixed(2)}" stroke="${col}" stroke-width="${sw(2.2)}"/>
           <polyline points="${dStr}" fill="none" stroke="rgba(0,0,0,0)" stroke-width="${hitW}"/>`;
-        halo = `<polyline class="jx-halo" points="${dStr}" fill="none" stroke="#42a5f5" stroke-width="3.6" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/>`;
+        haloHov = `<g class="jx-halo-hov">
+          <polyline points="${dStr}" fill="none" stroke="rgba(56,189,248,0.48)" stroke-width="${sw(10)}" stroke-linecap="round"/>
+          <polyline points="${dStr}" fill="none" stroke="#38bdf8" stroke-width="${sw(3.2)}" stroke-linecap="round"/>
+        </g>`;
+        haloSel = `<g class="jx-halo-sel">
+          <polyline class="jx-aura-pulse" points="${dStr}" fill="none" stroke="#ff6b00" stroke-opacity="0.50" stroke-width="${sw(16)}" stroke-linecap="round"/>
+          <polyline points="${dStr}" fill="none" stroke="#ffffff" stroke-width="${sw(7.4)}" stroke-linecap="round"/>
+          <polyline points="${dStr}" fill="none" stroke="#ff6b00" stroke-width="${sw(4.0)}" stroke-linecap="round"/>
+        </g>`;
       } else if (pts.length >= 2) {
-        const tag = (e.type === "Rectangle" || e.type === "Ring") && pts.length > 2 ? "polygon" : "polyline";
+        const isClosed = (e.type === "Rectangle" || e.type === "Ring") && pts.length > 2;
+        const tag = isClosed ? "polygon" : "polyline";
         const dStr = pts.map(q => `${q.x.toFixed(2)},${q.y.toFixed(2)}`).join(" ");
-        shapes = `<${tag} points="${dStr}" fill="none" stroke="${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+        shapes = `<${tag} points="${dStr}" fill="none" stroke="${col}" stroke-width="${sw(2.2)}"/>
           <${tag} points="${dStr}" fill="none" stroke="rgba(0,0,0,0)" stroke-width="${hitW}"/>`;
-        halo = `<${tag} class="jx-halo" points="${dStr}" fill="none" stroke="#42a5f5" stroke-width="3.6" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/>`;
+        haloHov = `<g class="jx-halo-hov">
+          <${tag} points="${dStr}" fill="${isClosed ? "rgba(56,189,248,0.14)" : "none"}" stroke="rgba(56,189,248,0.48)" stroke-width="${sw(10)}" stroke-linecap="round"/>
+          <${tag} points="${dStr}" fill="none" stroke="#38bdf8" stroke-width="${sw(3.2)}" stroke-linecap="round"/>
+        </g>`;
+        haloSel = `<g class="jx-halo-sel">
+          <${tag} class="jx-aura-pulse" points="${dStr}" fill="${isClosed ? "rgba(255,107,0,0.22)" : "none"}" stroke="#ff6b00" stroke-opacity="0.50" stroke-width="${sw(16)}" stroke-linecap="round"/>
+          <${tag} points="${dStr}" fill="none" stroke="#ffffff" stroke-width="${sw(7.4)}" stroke-linecap="round"/>
+          <${tag} points="${dStr}" fill="none" stroke="#ff6b00" stroke-width="${sw(4.0)}" stroke-linecap="round"/>
+        </g>`;
       } else if (pts.length === 1) {
         const cx = pts[0].x, cy = pts[0].y;
-        shapes = `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(6 * invS).toFixed(2)}" fill="${col}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+        shapes = `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(6 * invS).toFixed(2)}" fill="${col}" stroke="#fff" stroke-width="${sw(1.6)}"/>
           <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(28 * invS).toFixed(2)}" fill="rgba(0,0,0,0)"/>`;
-        halo = `<circle class="jx-halo" cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(14 * invS).toFixed(2)}" fill="none" stroke="#42a5f5" stroke-width="3" vector-effect="non-scaling-stroke"/>`;
+        haloHov = `<g class="jx-halo-hov"><circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(14 * invS).toFixed(2)}" fill="rgba(56,189,248,0.25)" stroke="#38bdf8" stroke-width="${sw(3.2)}"/></g>`;
+        haloSel = `<g class="jx-halo-sel">
+          <circle class="jx-aura-pulse" cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(18 * invS).toFixed(2)}" fill="rgba(255,107,0,0.30)" stroke="#ff6b00" stroke-opacity="0.55" stroke-width="${sw(12)}"/>
+          <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(14 * invS).toFixed(2)}" fill="none" stroke="#ffffff" stroke-width="${sw(5.5)}"/>
+          <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(14 * invS).toFixed(2)}" fill="none" stroke="#ff6b00" stroke-width="${sw(3.2)}"/>
+        </g>`;
       }
 
       let lblSvg = "";
       if (jx.showLabels !== false) {
         const valTxt = boundIt ? `#${boundIt.globalIndex} ${boundIt.name} ${fmtNum(boundIt.actual, 4)}` : `${e.name} ${jxFormatVal(e, jx)}`;
-        lblSvg = `<g transform="translate(${lx.toFixed(2)},${ly.toFixed(2)}) scale(${flip},1) rotate(${-rot})">
-          <text x="0" y="0" fill="${boundIt ? "#93c5fd" : col}" font-size="${fs}" font-weight="700" font-family="Microsoft YaHei,Consolas,sans-serif" paint-order="stroke" stroke="#0b0e12" stroke-width="${(3.8 * invS).toFixed(2)}" stroke-linejoin="round">${esc(valTxt)}</text>
-        </g>`;
+        if (isSel) {
+          const pw = estLabelWidth(valTxt, 13.5);
+          lblSvg = `<g transform="translate(${lx.toFixed(2)},${ly.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
+            <rect x="-8" y="-17" width="${pw}" height="25" rx="7" fill="#ff6b00" stroke="#ffffff" stroke-width="2"/>
+            <text x="0" y="0.5" fill="#ffffff" font-size="13.5" font-weight="800" font-family="Microsoft YaHei,Consolas,sans-serif">${esc(valTxt)}</text>
+          </g>`;
+        } else {
+          lblSvg = `<g transform="translate(${lx.toFixed(2)},${ly.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
+            <text x="0" y="0" fill="${boundIt ? "#93c5fd" : col}" font-size="13" font-weight="700" font-family="Microsoft YaHei,Consolas,sans-serif" paint-order="stroke" stroke="#0b0e12" stroke-width="3.8" stroke-linejoin="round">${esc(valTxt)}</text>
+          </g>`;
+        }
       }
-      html += `<g class="jx-elem${isSel ? " is-sel" : ""}${isHov ? " is-hov" : ""}" data-jxid="${e.id}"><title>${esc(e.name)} (${esc(e.type)}) · ${esc(jxFormatVal(e, jx))}</title>${shapes}${halo}${lblSvg}</g>`;
+      html += `<g class="jx-elem${isSel ? " is-sel" : ""}${isHov ? " is-hov" : ""}" data-jxid="${e.id}"><title>${esc(e.name)} (${esc(e.type)}) · ${esc(jxFormatVal(e, jx))}</title>${shapes}${haloHov}${haloSel}${lblSvg}</g>`;
     }
     svg.innerHTML = html;
   }
@@ -2135,6 +2192,7 @@
         if (view.id !== activeView().id) switchActiveView(view.id);
         if (item.shotId && item.shotId !== view.activeShotId) selectShotInActiveView(item.shotId);
         cs.activeItemId = item.id;
+        cs.selectedJxId = item.jxId || null;
         if (item.leftPin) focusPin("left", item.leftPin);
         if (item.rightPin) focusPin("right", item.rightPin);
         renderDrawer(); updateTransforms();
@@ -2470,9 +2528,13 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .rp-wheel-tip.on{opacity:1}
 .rp-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:3}
 .rp-jx-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:2}
-.rp-jx-elem{pointer-events:all;cursor:pointer}
-.rp-jx-elem .rp-jx-halo{opacity:0;transition:opacity .14s ease}
-.rp-jx-elem:hover .rp-jx-halo,.rp-jx-elem.is-act .rp-jx-halo{opacity:1;filter:drop-shadow(0 0 6px #42a5f5)}
+.rp-jx-elem{pointer-events:all;cursor:pointer;transition:opacity .15s ease}
+.rp-jx-svg.has-sel .rp-jx-elem:not(.is-act):not(:hover){opacity:.42}
+.rp-jx-elem .rp-jx-halo-hov,.rp-jx-elem .rp-jx-halo-sel{opacity:0;pointer-events:none;transition:opacity .14s ease}
+.rp-jx-elem:hover:not(.is-act) .rp-jx-halo-hov{opacity:1}
+.rp-jx-elem.is-act .rp-jx-halo-sel{opacity:1}
+@keyframes rpJxPulse{0%,100%{stroke-opacity:.52}50%{stroke-opacity:.20}}
+.rp-jx-elem.is-act .rp-jx-pulse{animation:rpJxPulse 1.5s ease-in-out infinite}
 .rp-pin-dot{position:absolute;transform-origin:center center;width:24px;height:24px;border-radius:50%;border:2px solid #fff;color:#fff;font-size:12px;font-weight:800;font-family:Consolas,"Cascadia Mono",monospace;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;z-index:4;box-shadow:0 2px 6px rgba(15,23,42,.38);transition:width .12s,height .12s,box-shadow .12s,opacity .12s}
 .rp-pin-dot:hover{z-index:7;opacity:1!important;box-shadow:0 0 0 5px rgba(37,99,235,.28),0 3px 10px rgba(15,23,42,.45)}
 .rp-pin-dot.is-act{width:30px;height:30px;font-size:13.5px;z-index:9;opacity:1!important;box-shadow:0 0 0 6px rgba(37,99,235,.34),0 4px 14px rgba(15,23,42,.5)}
@@ -2793,17 +2855,22 @@ function measureStageBase(side) {
   applyCamTransforms();
 }
 
+function rpEstW(txt, fs) {
+  let u = 0;
+  for (const ch of String(txt || "")) u += /[\\u4e00-\\u9fff\\u3000-\\u303f\\uff00-\\uffef]/.test(ch) ? 1.04 : 0.62;
+  return Math.max(36, Math.ceil(u * fs) + 16);
+}
+
 function updateJxTextScale() {
   const jxSvg = $("#rp-jx-svg"), v = curView(), jx = v?.jx;
   if (!jxSvg || !jx) return;
   const c = cam.right;
   const dispW = Math.max(120, c.baseW * c.scale || 600);
   const uPerPx = (jx.refW || 5472) / dispW;
-  const fs = (13 * uPerPx).toFixed(2);
-  const sw = (3.6 * uPerPx).toFixed(2);
-  jxSvg.querySelectorAll("text").forEach(t => {
-    t.setAttribute("font-size", fs);
-    t.setAttribute("stroke-width", sw);
+  const flip = c.flip ? -1 : 1, rot = c.rot || 0;
+  jxSvg.querySelectorAll(".rp-jx-lbl").forEach(g => {
+    const lx = g.dataset.lx || "0", ly = g.dataset.ly || "0";
+    g.setAttribute("transform", \`translate(\${lx},\${ly}) scale(\${flip},1) rotate(\${-rot}) scale(\${uPerPx.toFixed(4)})\`);
   });
 }
 
@@ -2982,47 +3049,92 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
     const curActJx = activeJxId || (actItem && actItem.viewId === v.id ? actItem.jxId : null);
     const crossR = Math.max(12, rw * 0.0055);
     const hitW = Math.max(40, rw * 0.028);
+    const ordered = [...jx.elements].sort((a, b) => (a.id === curActJx ? 1 : 0) - (b.id === curActJx ? 1 : 0));
     let jxBody = "";
-    jx.elements.forEach(e => {
+    ordered.forEach(e => {
       const boundIdx = D.items.findIndex(it => it.viewId === v.id && it.jxId === e.id);
       const boundIt = boundIdx >= 0 ? D.items[boundIdx] : null;
       const isAct = e.id === curActJx;
       const col = e.color || "#33d17a";
       const pts = e.points || [];
-      let shSvg = "", halo = "", lx = e.cx || 0, ly = e.cy || 0;
+      let shSvg = "", haloHov = "", haloSel = "", lx = e.cx || 0, ly = e.cy || 0;
       if (e.type === "Circle" && pts.length >= 1) {
-        const cx = pts[0].x, cy = pts[0].y, r = e.radius || 0;
+        const cx = pts[0].x, cy = pts[0].y, r = e.radius || 0, crS = crossR * 1.5;
         shSvg = \`<circle cx="\${cx.toFixed(1)}" cy="\${cy.toFixed(1)}" r="\${r.toFixed(1)}" fill="none" stroke="\${col}" stroke-width="2.6" vector-effect="non-scaling-stroke"/>
           <line x1="\${(cx-crossR).toFixed(1)}" y1="\${cy.toFixed(1)}" x2="\${(cx+crossR).toFixed(1)}" y2="\${cy.toFixed(1)}" stroke="\${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
           <line x1="\${cx.toFixed(1)}" y1="\${(cy-crossR).toFixed(1)}" x2="\${cx.toFixed(1)}" y2="\${(cy+crossR).toFixed(1)}" stroke="\${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
           <circle cx="\${cx.toFixed(1)}" cy="\${cy.toFixed(1)}" r="\${Math.max(r, crossR * 2.5).toFixed(1)}" fill="rgba(0,0,0,0)" stroke="rgba(0,0,0,0)" stroke-width="\${hitW.toFixed(1)}"/>\`;
-        halo = \`<circle class="rp-jx-halo" cx="\${cx.toFixed(1)}" cy="\${cy.toFixed(1)}" r="\${r.toFixed(1)}" fill="none" stroke="#42a5f5" stroke-width="4.0" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/>\`;
+        haloHov = \`<g class="rp-jx-halo-hov">
+          <circle cx="\${cx.toFixed(1)}" cy="\${cy.toFixed(1)}" r="\${r.toFixed(1)}" fill="rgba(56,189,248,0.14)" stroke="rgba(56,189,248,0.45)" stroke-width="11" vector-effect="non-scaling-stroke"/>
+          <circle cx="\${cx.toFixed(1)}" cy="\${cy.toFixed(1)}" r="\${r.toFixed(1)}" fill="none" stroke="#38bdf8" stroke-width="3.6" vector-effect="non-scaling-stroke"/>
+        </g>\`;
+        haloSel = \`<g class="rp-jx-halo-sel">
+          <circle class="rp-jx-pulse" cx="\${cx.toFixed(1)}" cy="\${cy.toFixed(1)}" r="\${r.toFixed(1)}" fill="rgba(37,99,235,0.24)" stroke="#38bdf8" stroke-opacity="0.52" stroke-width="18" vector-effect="non-scaling-stroke"/>
+          <circle cx="\${cx.toFixed(1)}" cy="\${cy.toFixed(1)}" r="\${r.toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="8.2" vector-effect="non-scaling-stroke"/>
+          <circle cx="\${cx.toFixed(1)}" cy="\${cy.toFixed(1)}" r="\${r.toFixed(1)}" fill="none" stroke="#2563eb" stroke-width="4.6" vector-effect="non-scaling-stroke"/>
+          <line x1="\${(cx-crS).toFixed(1)}" y1="\${cy.toFixed(1)}" x2="\${(cx+crS).toFixed(1)}" y2="\${cy.toFixed(1)}" stroke="#ffffff" stroke-width="4.2" vector-effect="non-scaling-stroke"/>
+          <line x1="\${cx.toFixed(1)}" y1="\${(cy-crS).toFixed(1)}" x2="\${cx.toFixed(1)}" y2="\${(cy+crS).toFixed(1)}" stroke="#ffffff" stroke-width="4.2" vector-effect="non-scaling-stroke"/>
+          <line x1="\${(cx-crS).toFixed(1)}" y1="\${cy.toFixed(1)}" x2="\${(cx+crS).toFixed(1)}" y2="\${cy.toFixed(1)}" stroke="#2563eb" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+          <line x1="\${cx.toFixed(1)}" y1="\${(cy-crS).toFixed(1)}" x2="\${cx.toFixed(1)}" y2="\${(cy+crS).toFixed(1)}" stroke="#2563eb" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+        </g>\`;
         lx = cx + r * 1.06 + crossR * 0.6; ly = cy - r * 0.45;
       } else if (e.type === "Distance" && pts.length >= 4) {
         const dStr = pts.slice(0, 4).map(q => \`\${q.x.toFixed(1)},\${q.y.toFixed(1)}\`).join(" ");
-        shSvg = \`<line x1="\${pts[0].x.toFixed(1)}" y1="\${pts[0].y.toFixed(1)}" x2="\${pts[1].x.toFixed(1)}" y2="\${pts[1].y.toFixed(1)}" stroke="\${col}" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
-          <line x1="\${pts[2].x.toFixed(1)}" y1="\${pts[2].y.toFixed(1)}" x2="\${pts[3].x.toFixed(1)}" y2="\${pts[3].y.toFixed(1)}" stroke="\${col}" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+        shSvg = \`<line x1="\${pts[0].x.toFixed(1)}" y1="\${pts[0].y.toFixed(1)}" x2="\${pts[1].x.toFixed(1)}" y2="\${pts[1].y.toFixed(1)}" stroke="\${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+          <line x1="\${pts[2].x.toFixed(1)}" y1="\${pts[2].y.toFixed(1)}" x2="\${pts[3].x.toFixed(1)}" y2="\${pts[3].y.toFixed(1)}" stroke="\${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
           <polyline points="\${dStr}" fill="none" stroke="rgba(0,0,0,0)" stroke-width="\${hitW.toFixed(1)}"/>\`;
-        halo = \`<polyline class="rp-jx-halo" points="\${dStr}" fill="none" stroke="#42a5f5" stroke-width="3.4" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/>\`;
+        haloHov = \`<g class="rp-jx-halo-hov">
+          <polyline points="\${dStr}" fill="none" stroke="rgba(56,189,248,0.45)" stroke-width="11" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+          <polyline points="\${dStr}" fill="none" stroke="#38bdf8" stroke-width="3.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        </g>\`;
+        haloSel = \`<g class="rp-jx-halo-sel">
+          <polyline class="rp-jx-pulse" points="\${dStr}" fill="none" stroke="#38bdf8" stroke-opacity="0.52" stroke-width="18" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+          <polyline points="\${dStr}" fill="none" stroke="#ffffff" stroke-width="8.2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+          <polyline points="\${dStr}" fill="none" stroke="#2563eb" stroke-width="4.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        </g>\`;
       } else if (pts.length >= 2) {
-        const tag = (e.type === "Rectangle" || e.type === "Ring") && pts.length > 2 ? "polygon" : "polyline";
+        const isClosed = (e.type === "Rectangle" || e.type === "Ring") && pts.length > 2;
+        const tag = isClosed ? "polygon" : "polyline";
         const dStr = pts.map(q => \`\${q.x.toFixed(1)},\${q.y.toFixed(1)}\`).join(" ");
-        shSvg = \`<\${tag} points="\${dStr}" fill="none" stroke="\${col}" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+        shSvg = \`<\${tag} points="\${dStr}" fill="none" stroke="\${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
           <\${tag} points="\${dStr}" fill="none" stroke="rgba(0,0,0,0)" stroke-width="\${hitW.toFixed(1)}"/>\`;
-        halo = \`<\${tag} class="rp-jx-halo" points="\${dStr}" fill="none" stroke="#42a5f5" stroke-width="3.4" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/>\`;
+        haloHov = \`<g class="rp-jx-halo-hov">
+          <\${tag} points="\${dStr}" fill="\${isClosed?"rgba(56,189,248,0.14)":"none"}" stroke="rgba(56,189,248,0.45)" stroke-width="11" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+          <\${tag} points="\${dStr}" fill="none" stroke="#38bdf8" stroke-width="3.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        </g>\`;
+        haloSel = \`<g class="rp-jx-halo-sel">
+          <\${tag} class="rp-jx-pulse" points="\${dStr}" fill="\${isClosed?"rgba(37,99,235,0.24)":"none"}" stroke="#38bdf8" stroke-opacity="0.52" stroke-width="18" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+          <\${tag} points="\${dStr}" fill="none" stroke="#ffffff" stroke-width="8.2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+          <\${tag} points="\${dStr}" fill="none" stroke="#2563eb" stroke-width="4.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        </g>\`;
       } else if (pts.length === 1) {
         shSvg = \`<circle cx="\${pts[0].x.toFixed(1)}" cy="\${pts[0].y.toFixed(1)}" r="\${(crossR*0.6).toFixed(1)}" fill="\${col}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
           <circle cx="\${pts[0].x.toFixed(1)}" cy="\${pts[0].y.toFixed(1)}" r="\${(crossR*2.5).toFixed(1)}" fill="rgba(0,0,0,0)"/>\`;
-        halo = \`<circle class="rp-jx-halo" cx="\${pts[0].x.toFixed(1)}" cy="\${pts[0].y.toFixed(1)}" r="\${(crossR*1.5).toFixed(1)}" fill="none" stroke="#42a5f5" stroke-width="3" vector-effect="non-scaling-stroke"/>\`;
+        haloHov = \`<g class="rp-jx-halo-hov"><circle cx="\${pts[0].x.toFixed(1)}" cy="\${pts[0].y.toFixed(1)}" r="\${(crossR*1.5).toFixed(1)}" fill="rgba(56,189,248,0.25)" stroke="#38bdf8" stroke-width="3.2" vector-effect="non-scaling-stroke"/></g>\`;
+        haloSel = \`<g class="rp-jx-halo-sel">
+          <circle class="rp-jx-pulse" cx="\${pts[0].x.toFixed(1)}" cy="\${pts[0].y.toFixed(1)}" r="\${(crossR*1.8).toFixed(1)}" fill="rgba(37,99,235,0.32)" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="12" vector-effect="non-scaling-stroke"/>
+          <circle cx="\${pts[0].x.toFixed(1)}" cy="\${pts[0].y.toFixed(1)}" r="\${(crossR*1.5).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="5.5" vector-effect="non-scaling-stroke"/>
+          <circle cx="\${pts[0].x.toFixed(1)}" cy="\${pts[0].y.toFixed(1)}" r="\${(crossR*1.5).toFixed(1)}" fill="none" stroke="#2563eb" stroke-width="3.2" vector-effect="non-scaling-stroke"/>
+        </g>\`;
       }
       let lbl = "";
       if (jx.showLabels !== false) {
         const txt = boundIt ? \`#\${boundIt.index} \${dispName(boundIt)} \${fmt(boundIt.actual)}\` : \`\${e.name} \${jxFmt(e, jx)}\`;
-        lbl = \`<g transform="translate(\${lx.toFixed(1)},\${ly.toFixed(1)}) scale(\${flip?-1:1},1) rotate(\${-rot})"><text x="0" y="0" fill="\${boundIt?"#93c5fd":col}" font-size="80" font-weight="700" font-family="Microsoft YaHei,Consolas,sans-serif" paint-order="stroke" stroke="#0b0e12" stroke-width="22" stroke-linejoin="round">\${esc(txt)}</text></g>\`;
+        if (isAct) {
+          const pw = rpEstW(txt, 13.5);
+          lbl = \`<g class="rp-jx-lbl" data-lx="\${lx.toFixed(1)}" data-ly="\${ly.toFixed(1)}" transform="translate(\${lx.toFixed(1)},\${ly.toFixed(1)}) scale(6)">
+            <rect x="-8" y="-17" width="\${pw}" height="25" rx="7" fill="#2563eb" stroke="#ffffff" stroke-width="2"/>
+            <text x="0" y="0.5" fill="#ffffff" font-size="13.5" font-weight="800" font-family="Microsoft YaHei,Consolas,sans-serif">\${esc(txt)}</text>
+          </g>\`;
+        } else {
+          lbl = \`<g class="rp-jx-lbl" data-lx="\${lx.toFixed(1)}" data-ly="\${ly.toFixed(1)}" transform="translate(\${lx.toFixed(1)},\${ly.toFixed(1)}) scale(6)">
+            <text x="0" y="0" fill="\${boundIt?"#93c5fd":col}" font-size="13" font-weight="700" font-family="Microsoft YaHei,Consolas,sans-serif" paint-order="stroke" stroke="#0b0e12" stroke-width="3.8" stroke-linejoin="round">\${esc(txt)}</text>
+          </g>\`;
+        }
       }
-      jxBody += \`<g class="rp-jx-elem\${isAct?" is-act":""}" data-jxid="\${e.id}"><title>\${esc(e.name)} · \${esc(jxFmt(e, jx))}</title>\${shSvg}\${halo}\${lbl}</g>\`;
+      jxBody += \`<g class="rp-jx-elem\${isAct?" is-act":""}" data-jxid="\${e.id}"><title>\${esc(e.name)} · \${esc(jxFmt(e, jx))}</title>\${shSvg}\${haloHov}\${haloSel}\${lbl}</g>\`;
     });
-    jxSvgHtml = \`<svg class="rp-jx-svg" id="rp-jx-svg" viewBox="0 0 \${rw} \${rh}" preserveAspectRatio="none">\${jxBody}</svg>\`;
+    jxSvgHtml = \`<svg class="rp-jx-svg\${curActJx!=null?" has-sel":""}" id="rp-jx-svg" viewBox="0 0 \${rw} \${rh}" preserveAspectRatio="none">\${jxBody}</svg>\`;
   }
 
   const tf = (rot || flip) ? \`transform:rotate(\${rot}deg) scaleX(\${flip?-1:1});\` : "";
@@ -3054,8 +3166,7 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
     if (boundIdx >= 0) {
       selectItem(boundIdx, false);
     } else {
-      host.querySelectorAll(".rp-jx-elem").forEach(g => g.classList.toggle("is-act", Number(g.dataset.jxid) === jxId));
-      renderPinCard();
+      renderStages();
     }
   }));
 }

@@ -389,11 +389,14 @@ button { background: transparent; border: none; cursor: pointer; font-size: 12px
 .onion-layer.on { display: block; }
 .pins-svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .jx-svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.jx-elem { pointer-events: auto; cursor: pointer; }
-.jx-elem .jx-halo { opacity: 0; transition: opacity .12s; }
-.jx-elem.is-hov, .jx-elem.is-sel { filter: drop-shadow(0 0 6px rgba(66, 165, 245, .92)); }
-.jx-elem.is-sel .jx-halo { opacity: 1; }
-.jx-elem.is-hov .jx-halo { opacity: .65; }
+.jx-elem { pointer-events: auto; cursor: pointer; transition: opacity .15s ease; }
+.jx-svg.has-sel .jx-elem:not(.is-sel):not(.is-hov) { opacity: .40; }
+.jx-elem .jx-halo-sel { opacity: 0; pointer-events: none; transition: opacity .14s ease; }
+.jx-elem .jx-halo-hov { opacity: 0; pointer-events: none; transition: opacity .12s ease; }
+.jx-elem.is-hov:not(.is-sel) .jx-halo-hov { opacity: 1; }
+.jx-elem.is-sel .jx-halo-sel { opacity: 1; }
+@keyframes jxAuraPulse { 0%, 100% { stroke-opacity: .48; } 50% { stroke-opacity: .20; } }
+.jx-elem.is-sel .jx-aura-pulse { animation: jxAuraPulse 1.5s ease-in-out infinite; }
 .pin-node { pointer-events: auto; cursor: pointer; }
 .ghost-pin { pointer-events: auto; cursor: pointer; }
 @keyframes ghostPulse { 0%, 100% { opacity: .95; transform: scale(1); } 50% { opacity: .45; transform: scale(1.16); } }
