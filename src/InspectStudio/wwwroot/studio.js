@@ -1014,7 +1014,7 @@
   }
 
   function closeAllPopovers(clearPending = false) {
-    ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop"].forEach(id => $(id)?.classList.remove("on"));
+    ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop", "posturePop"].forEach(id => $(id)?.classList.remove("on"));
     if (clearPending) {
       cs.pendingPin = null;
       cs.ghostPin = null;
@@ -1024,7 +1024,7 @@
   }
 
   function openBindPopover(clientX, clientY) {
-    ["pinEditPopover", "shotMenuPop", "bpMenuPop"].forEach(id => $(id)?.classList.remove("on"));
+    ["pinEditPopover", "shotMenuPop", "bpMenuPop", "posturePop"].forEach(id => $(id)?.classList.remove("on"));
     const v = activeView();
     $("bpPopTitle").textContent = cs.pendingPin?.rebindItemId ? "换绑表格尺寸" : `绑定尺寸 · ${v.name}`;
     $("bpSearch").value = "";
@@ -1355,6 +1355,8 @@
     updateTransforms();
   }
 
+  let spacePan = false;
+
   function bindViewport(side) {
     const vp = $(side === "left" ? "leftViewport" : "rightViewport");
     vp.addEventListener("wheel", e => {
@@ -1393,8 +1395,8 @@
 
       closeAllPopovers(false);
       const p = getPaneObj(side);
-      // 3) 拖动平移（中键 / 拖动画布模式 / 尚无图）
-      if (e.button === 1 || cs.interactMode !== "pin" || !p.w) {
+      // 3) 拖动平移（中键 / 按住空格临时拖动 / 拖动画布模式 / 尚无图）
+      if (e.button === 1 || spacePan || cs.interactMode !== "pin" || !p.w) {
         dragState = { kind: "pan", side, lx: e.clientX, ly: e.clientY };
         vp.classList.add("panning"); vp.setPointerCapture(e.pointerId); return;
       }
@@ -1514,20 +1516,36 @@
 
   function renderControls() {
     const v = activeView(), bpOk = hasBlueprint();
+    const hasAnyImg = bpOk || !!(v.right && v.right.src);
+    $("canvasDock")?.classList.toggle("hidden", !hasAnyImg);
     $("btnSync").classList.toggle("on", cs.syncView);
     $("btnFlipX").classList.toggle("on", v.right.flipX);
 
     const paired = v.items.filter(x => x.leftPin && x.rightPin).length;
     const alBtn = $("btnAutoAlign");
     alBtn.classList.toggle("ok-on", !!v.align);
-    alBtn.textContent = v.align ? `🧲 已对齐 (${v.align.rotDeg}°)` : `🧲 两点对齐 (${paired}/2)`;
+    alBtn.textContent = v.align ? `🧲 已对齐 ${v.align.rotDeg}°` : `🧲 对齐 (${paired}/2)`;
 
-    $("rotSlider").value = String(v.right.rot || 0);
-    $("rotVal").textContent = (v.right.rot || 0) + "°";
-    $("onionSlider").value = String(cs.onionOpacity || 0);
-    $("onionVal").textContent = (cs.onionOpacity || 0) + "%";
+    const rot = v.right.rot || 0, flip = !!v.right.flipX, onion = cs.onionOpacity || 0;
+    $("rotSlider").value = String(rot);
+    $("rotVal").textContent = rot + "°";
+    $("onionSlider").value = String(onion);
+    $("onionVal").textContent = onion + "%";
+    const onionRow = $("onionRow");
+    if (onionRow) onionRow.style.display = bpOk ? "flex" : "none";
 
-    const isPin = cs.interactMode === "pin";
+    // 右图标题栏「↻ 姿态」动态角标（非零旋转/镜像/叠图时高亮提示）
+    const pBtn = $("btnPosturePop");
+    if (pBtn) {
+      const pTags = [];
+      if (Math.abs(rot) > 0.05) pTags.push(`${rot}°`);
+      if (flip) pTags.push("镜像");
+      if (bpOk && onion > 0) pTags.push(`叠${onion}%`);
+      pBtn.classList.toggle("accent", pTags.length > 0);
+      pBtn.textContent = pTags.length ? `↻ ${pTags.join("·")}` : "↻ 姿态";
+    }
+
+    const isPin = cs.interactMode === "pin" && !spacePan;
     $("leftViewport").classList.toggle("pin-mode", isPin);
     $("rightViewport").classList.toggle("pin-mode", isPin);
 
@@ -3270,7 +3288,7 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     $("metaSave").addEventListener("click", () => { $("metaModal").classList.remove("on"); schedulePreviewRefresh(); scheduleAutoSave(); });
     $("btnNewBlank").addEventListener("click", () => { $("metaModal").classList.remove("on"); resetBlankProject(); });
     $("btnMetaDemo").addEventListener("click", () => { $("metaModal").classList.remove("on"); loadTwoFaceDemo(); });
-    $("btnDemoDual").addEventListener("click", loadTwoFaceDemo);
+    $("btnDemoDual")?.addEventListener("click", loadTwoFaceDemo);
     $("btnEmptyDemo").addEventListener("click", loadTwoFaceDemo);
 
     $("btnHistory").addEventListener("click", openHistoryModal);
@@ -3442,13 +3460,29 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     $("btnAutoAlign").addEventListener("click", () => computeTwoPointAlignment(true));
     $("btnFitView").addEventListener("click", () => { if (cs.left.w) fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
 
+    // 右图「↻ 姿态」浮层开关
+    $("btnPosturePop")?.addEventListener("click", e => {
+      e.stopPropagation();
+      const pop = $("posturePop"); if (!pop) return;
+      const wasOn = pop.classList.contains("on");
+      closeAllPopovers(false);
+      if (wasOn) return;
+      renderControls();
+      const r = e.currentTarget.getBoundingClientRect();
+      pop.classList.add("on");
+      const pw = pop.offsetWidth || 304;
+      pop.style.left = Math.round(Math.max(12, Math.min(window.innerWidth - pw - 12, r.right - pw))) + "px";
+      pop.style.top = Math.round(r.bottom + 6) + "px";
+    });
+    $("postureClose")?.addEventListener("click", () => closeAllPopovers(false));
+
     $("btnRotM90").addEventListener("click", () => setRightRot((activeView().right.rot || 0) - 90));
     $("btnRotP90").addEventListener("click", () => setRightRot((activeView().right.rot || 0) + 90));
     $("btnRot180").addEventListener("click", () => setRightRot((activeView().right.rot || 0) + 180));
     $("btnRotReset").addEventListener("click", () => setRightRot(0));
     $("rotSlider").addEventListener("input", e => setRightRot(Number(e.target.value)));
     $("btnFlipX").addEventListener("click", () => { const v = activeView(); v.right.flipX = !v.right.flipX; v.align = null; cs.ghostPin = null; renderControls(); updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave(); });
-    $("onionSlider").addEventListener("input", e => { cs.onionOpacity = Number(e.target.value) || 0; $("onionVal").textContent = cs.onionOpacity + "%"; updateOnion(); });
+    $("onionSlider").addEventListener("input", e => { cs.onionOpacity = Number(e.target.value) || 0; renderControls(); updateOnion(); });
 
     $("leftZoomIn").addEventListener("click", () => { const v = $("leftViewport"); zoomPaneAt("left", 1.25, v.clientWidth / 2, v.clientHeight / 2); });
     $("leftZoomOut").addEventListener("click", () => { const v = $("leftViewport"); zoomPaneAt("left", 0.8, v.clientWidth / 2, v.clientHeight / 2); });
@@ -3496,10 +3530,10 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
       }
     });
 
-    // 点击空白关闭轻菜单泡；Esc 取消待绑定锚点与浮窗
+    // 点击空白关闭轻菜单泡；Esc 取消待绑定锚点与浮窗；按住空格临时拖拽画布
     document.addEventListener("pointerdown", e => {
-      if (!e.target.closest(".popover, #cpShot, #cpBp, .pin-node, #ghostPin")) {
-        if ($("shotMenuPop").classList.contains("on") || $("bpMenuPop").classList.contains("on") || $("pinEditPopover").classList.contains("on")) {
+      if (!e.target.closest(".popover, #cpShot, #cpBp, #btnPosturePop, .pin-node, #ghostPin")) {
+        if ($("shotMenuPop").classList.contains("on") || $("bpMenuPop").classList.contains("on") || $("pinEditPopover").classList.contains("on") || $("posturePop")?.classList.contains("on")) {
           closeAllPopovers(false);
         }
       }
@@ -3509,10 +3543,28 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
         closeAllPopovers(true);
         ["historyModal", "metaModal", "reviewModal"].forEach(mid => $(mid)?.classList.remove("on"));
       }
+      if (e.code === "Space" && !e.repeat) {
+        const tag = (e.target?.tagName || "").toLowerCase();
+        const modalOn = ["historyModal", "metaModal", "reviewModal"].some(mid => $(mid)?.classList.contains("on"));
+        if (tag !== "input" && tag !== "textarea" && tag !== "select" && !modalOn && cs.subTab === "stage") {
+          e.preventDefault();
+          spacePan = true;
+          renderControls();
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         saveProjectNow(true).then(r => { if (r) toast("已保存：" + r.name); });
       }
+    });
+    document.addEventListener("keyup", e => {
+      if (e.code === "Space" && spacePan) {
+        spacePan = false;
+        renderControls();
+      }
+    });
+    window.addEventListener("blur", () => {
+      if (spacePan) { spacePan = false; renderControls(); }
     });
 
     bindViewport("left");

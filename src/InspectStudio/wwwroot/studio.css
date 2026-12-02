@@ -107,22 +107,22 @@ button { background: transparent; border: none; cursor: pointer; font-size: 12px
   padding: 2px 7px; border-radius: 6px; letter-spacing: .04em; flex: none;
 }
 .doc-title-inp {
-  width: 118px; min-width: 72px; flex: 0 1 118px; height: 27px; padding: 0 6px; border-radius: 7px; border: 1px solid transparent;
+  width: 96px; min-width: 64px; flex: 0 1 96px; height: 27px; padding: 0 6px; border-radius: 7px; border: 1px solid transparent;
   background: transparent; font-size: 12.5px; font-weight: 700; color: var(--ink); outline: none;
 }
 .doc-title-inp:hover { background: var(--sunken); }
-.doc-title-inp:focus { background: var(--raised); border-color: var(--accent); width: 156px; flex-basis: 156px; }
+.doc-title-inp:focus { background: var(--raised); border-color: var(--accent); width: 148px; flex-basis: 148px; }
 
 /* 多测量面切换标签栏（正面 / 侧面 / +新增面） */
 .face-tabs {
-  display: inline-flex; align-items: center; gap: 3px;
+  display: inline-flex; align-items: center; gap: 2px;
   background: var(--sunken); padding: 2px; border-radius: 9px;
-  box-shadow: inset 0 0 0 1px var(--line); max-width: 260px; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none;
+  box-shadow: inset 0 0 0 1px var(--line); max-width: 268px; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none;
 }
 .face-tabs::-webkit-scrollbar { display: none; }
 .ftab {
-  height: 25px; padding: 0 8px; border-radius: 7px; font-size: 11.5px; font-weight: 600;
-  color: var(--ink-2); display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex: none;
+  height: 25px; padding: 0 7px; border-radius: 7px; font-size: 11.5px; font-weight: 600;
+  color: var(--ink-2); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex: none;
 }
 .ftab:hover { color: var(--ink); }
 .ftab.on { background: var(--raised); color: var(--ink); box-shadow: var(--shadow-1), inset 0 0 0 1px var(--line); }
@@ -133,7 +133,7 @@ button { background: transparent; border: none; cursor: pointer; font-size: 12px
 .ftab:hover .fdel { opacity: .65; }
 .ftab .fdel:hover { opacity: 1; background: rgba(220, 38, 38, .15); color: #dc2626; }
 .ftab-add {
-  height: 25px; padding: 0 8px; border-radius: 7px; font-size: 11.5px; font-weight: 700;
+  height: 25px; padding: 0 6px; border-radius: 7px; font-size: 11.5px; font-weight: 700;
   color: var(--accent-ink); white-space: nowrap; flex: none;
 }
 .ftab-add:hover { background: var(--accent-soft); }
@@ -161,7 +161,7 @@ button { background: transparent; border: none; cursor: pointer; font-size: 12px
 }
 .ocr-pill.ok { background: var(--ok-soft); color: var(--ok); box-shadow: none; }
 .ocr-pill.busy { background: var(--accent-soft); color: var(--accent-ink); box-shadow: none; }
-@media (max-width: 1580px) { .ocr-pill { display: none; } }
+@media (max-width: 1640px) { .ocr-pill { display: none; } }
 .save-pill {
   display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px; border-radius: 99px;
   background: transparent; color: var(--ink-3); font-size: 11px; font-weight: 600; white-space: nowrap; flex: none;
@@ -173,14 +173,14 @@ button { background: transparent; border: none; cursor: pointer; font-size: 12px
 }
 .save-dot.dirty { background: #d97706; box-shadow: 0 0 0 3px rgba(217, 119, 6, .22); }
 .save-dot.idle { background: var(--ink-3); box-shadow: none; }
-@media (max-width: 1460px) { #saveState { display: none; } .save-pill { padding: 0 5px; } }
+@media (max-width: 1520px) { #saveState { display: none; } .save-pill { padding: 0 5px; } }
 .hist-cnt {
   display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px;
   border-radius: 99px; background: var(--accent-soft); color: var(--accent-ink);
   font-family: var(--mono); font-size: 10px; font-weight: 800;
 }
 
-/* 全屏主舞台 */
+/* 全屏主舞台（移除多余第二横栏，100% 释放画布垂直视野） */
 .main {
   position: relative;
   display: flex; flex-direction: column; min-height: 0; min-width: 0;
@@ -188,16 +188,11 @@ button { background: transparent; border: none; cursor: pointer; font-size: 12px
   background-image: radial-gradient(var(--desk-dot) 1px, transparent 1px);
   background-size: 18px 18px;
 }
-.toolbar {
-  padding: 6px 12px; background: var(--surface); border-bottom: 1px solid var(--line);
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; flex: none;
-}
-.tb-grp { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.posture-lbl { font-size: 11px; color: var(--ink-3); font-weight: 700; }
-.seg { display: inline-flex; background: var(--sunken); padding: 2px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); gap: 2px; }
+.seg { display: inline-flex; background: var(--sunken); padding: 2px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); gap: 2px; flex: none; }
 .seg button { height: 24px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 .seg button.on { background: var(--raised); color: var(--ink); box-shadow: var(--shadow-1); }
 .seg.seg-xs button { height: 20px; padding: 0 6px; font-size: 10px; }
+.top-mode-seg button { height: 25px; padding: 0 9px; font-size: 11.5px; }
 .tbtn {
   height: 26px; padding: 0 8px; border-radius: 7px; font-size: 11.5px; font-weight: 600;
   background: var(--raised); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-2);
@@ -206,12 +201,72 @@ button { background: transparent; border: none; cursor: pointer; font-size: 12px
 .tbtn:hover { color: var(--ink); }
 .tbtn.on { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .tbtn.ok-on { background: var(--ok); color: #fff; box-shadow: none; }
-.slider-ctrl { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-2); white-space: nowrap; }
-.slider-ctrl input { width: 76px; accent-color: var(--accent); cursor: pointer; }
-.mono-val { font-family: var(--mono); min-width: 34px; text-align: right; font-weight: 700; color: var(--ink); font-size: 11px; }
+.mono-val { font-family: var(--mono); min-width: 38px; text-align: right; font-weight: 700; color: var(--ink); font-size: 11.5px; }
 
 .main.single-mode .dual-only { display: none !important; }
 .main:not(.single-mode) .single-only { display: none !important; }
+
+/* Figma 风格底部居中悬浮胶囊（高频画布工具，极轻玻璃感，在浅图纸与深截屏上均清晰锐利） */
+.canvas-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  border-radius: 14px;
+  background: rgba(24, 24, 27, .90);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .34), 0 2px 6px rgba(0, 0, 0, .2);
+  color: #e4e4e7;
+  max-width: calc(100% - 24px);
+}
+.canvas-dock.hidden { display: none; }
+.canvas-dock .seg {
+  background: rgba(255, 255, 255, .08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+  border-radius: 9px;
+  padding: 2px;
+}
+.canvas-dock .seg button {
+  height: 26px; padding: 0 9px; border-radius: 7px;
+  color: #a1a1aa; font-size: 11.5px; font-weight: 600;
+}
+.canvas-dock .seg button:hover { color: #f4f4f5; }
+.canvas-dock .seg button.on {
+  background: #fafafa; color: #18181b;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .28);
+}
+.canvas-dock .tbtn {
+  height: 28px; padding: 0 10px; border-radius: 8px;
+  background: rgba(255, 255, 255, .07); color: #d4d4d8;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10);
+  font-size: 11.5px; font-weight: 600;
+}
+.canvas-dock .tbtn:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.canvas-dock .tbtn.on {
+  background: rgba(204, 90, 53, .28); color: #ffd7c9;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.canvas-dock .tbtn.ok-on {
+  background: var(--ok); color: #fff; box-shadow: none;
+}
+.dock-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, .14); margin: 0 2px; flex: none; }
+
+/* 右图「↻ 姿态」弹出浮层 */
+.posture-pop { width: 304px; }
+.posture-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.posture-quick { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.posture-quick .mini-btn { flex: 1 1 auto; justify-content: center; height: 26px; font-size: 11px; }
+.posture-quick .mini-btn.on { background: var(--accent); color: #fff; box-shadow: none; }
+.posture-row { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink-2); }
+.posture-row-lbl { width: 64px; flex: none; font-weight: 600; }
+.posture-row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); cursor: pointer; }
 
 /* 全屏画布 */
 .compare-stage {
