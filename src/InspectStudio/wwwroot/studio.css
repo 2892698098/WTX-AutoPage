@@ -790,6 +790,85 @@ button { background: transparent; border: none; cursor: pointer; font-size: 12px
 }
 .hist-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
 
+/* 自动更新按钮与液态玻璃更新弹窗 */
+.upd-ib { position: relative; font-size: 13px; }
+.upd-dot {
+  position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%;
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  box-shadow: 0 0 0 2px var(--surface-strong), 0 0 10px rgba(14, 165, 233, .65);
+  opacity: 0; transform: scale(.4); pointer-events: none;
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+}
+.upd-ib.has-update {
+  border-color: rgba(14, 165, 233, .55);
+  background: rgba(14, 165, 233, .14);
+  color: var(--accent);
+}
+.upd-ib.has-update .upd-dot { opacity: 1; transform: scale(1); }
+.upd-ib.is-busy #btnUpdateIco { display: inline-block; animation: updSpin 1s linear infinite; }
+@keyframes updSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+.upd-dialog { width: min(92vw, 520px); }
+.upd-repo-tag {
+  font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--ink-2);
+  padding: 2px 9px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.upd-ver-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin-bottom: 12px; }
+.upd-ver-card {
+  display: flex; flex-direction: column; gap: 3px; padding: 10px 13px; border-radius: 13px;
+  background: var(--sunken); border: 1px solid var(--line);
+}
+.upd-ver-card.has-new {
+  background: linear-gradient(145deg, rgba(14, 165, 233, .14), rgba(37, 99, 235, .10));
+  border-color: rgba(14, 165, 233, .42);
+}
+.upd-ver-lbl { font-size: 11px; color: var(--ink-3); font-weight: 600; }
+.upd-ver-num { font-family: var(--mono); font-size: 17px; font-weight: 800; color: var(--ink); letter-spacing: -.01em; }
+.upd-ver-card.has-new .upd-ver-num { color: var(--accent); }
+.upd-ver-arrow { font-size: 15px; color: var(--ink-3); font-weight: 700; }
+
+.upd-status-box {
+  padding: 10px 12px; border-radius: 12px; background: var(--sunken); border: 1px solid var(--line);
+  margin-bottom: 11px; display: flex; flex-direction: column; gap: 8px;
+}
+.upd-status-line { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.upd-phase-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); flex: none; }
+.upd-phase-dot.ok { background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, .5); }
+.upd-phase-dot.new { background: #0ea5e9; box-shadow: 0 0 8px rgba(14, 165, 233, .6); }
+.upd-phase-dot.err { background: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, .5); }
+.upd-phase-dot.busy { background: #2563eb; box-shadow: 0 0 8px rgba(37, 99, 235, .55); }
+.upd-pct { margin-left: auto; font-family: var(--mono); font-size: 12px; font-weight: 800; color: var(--accent); }
+.upd-prog-track { height: 7px; border-radius: 999px; background: rgba(148, 163, 184, .22); overflow: hidden; }
+.upd-prog-bar {
+  height: 100%; width: 0%; border-radius: 999px;
+  background: linear-gradient(90deg, #0ea5e9, #2563eb);
+  transition: width 160ms var(--ease);
+}
+
+.upd-notes-wrap {
+  margin-bottom: 12px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--raised); overflow: hidden;
+}
+.upd-notes-head {
+  padding: 6px 11px; font-size: 11px; font-weight: 700; color: var(--ink-3);
+  border-bottom: 1px solid var(--line); background: var(--sunken);
+}
+.upd-notes-body {
+  padding: 9px 11px; font-size: 12px; line-height: 1.58; color: var(--ink-2);
+  max-height: 136px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+}
+
+.upd-cfg-box {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+  border-radius: 12px; background: var(--sunken); border: 1px solid var(--line);
+}
+.upd-auto-chk {
+  display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2);
+  cursor: pointer; user-select: none; font-weight: 600;
+}
+.upd-auto-chk input { accent-color: var(--accent); width: 14px; height: 14px; }
+
 .toast {
   position: fixed; left: 50%; bottom: 68px; transform: translateX(-50%) translateY(8px);
   background: linear-gradient(155deg, rgba(15, 23, 42, .88), rgba(30, 41, 59, .80));

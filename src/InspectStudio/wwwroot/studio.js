@@ -434,6 +434,10 @@
         openExportMetaModal();
       } else if (m.event === "floatingState") {
         $("btnFloating")?.classList.toggle("btn-primary", !!m.visible);
+      } else if (m.event === "updateState" && m.state) {
+        renderUpdateState(m.state);
+      } else if (m.event === "openUpdateModal") {
+        openUpdateModal(m.state || null);
       }
     });
   }
@@ -4405,6 +4409,126 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     }, 20);
   }
 
+  /* ============ GitHub Releases 自动更新弹窗 ============ */
+  let lastUpdateState = null;
+
+  function renderUpdateState(st) {
+    if (!st) return;
+    lastUpdateState = st;
+    const phase = st.phase || "idle";
+    const curVer = st.currentVersion || "1.7.0";
+    const latest = st.latest || null;
+    const isBusy = phase === "checking" || phase === "downloading" || phase === "verifying" || phase === "installing";
+    const hasNew = phase === "available" || phase === "downloading" || phase === "verifying" || phase === "installing";
+
+    const btn = $("btnUpdate");
+    if (btn) {
+      btn.classList.toggle("has-update", hasNew);
+      btn.classList.toggle("is-busy", isBusy);
+      btn.title = phase === "available" && latest
+        ? `发现新版本 v${latest.version} · 点击立即下载并静默升级`
+        : phase === "downloading"
+          ? `正在下载新版本（${st.progress || 0}%）`
+          : `当前版本 v${curVer} · 点击检查 GitHub 自动更新`;
+    }
+
+    if ($("updRepoTag")) $("updRepoTag").textContent = st.repo || "2892698098/WTX-AutoPage";
+    if ($("updCurVer")) $("updCurVer").textContent = "v" + curVer;
+    if ($("updLatestVer")) {
+      $("updLatestVer").textContent = latest && latest.version
+        ? "v" + latest.version
+        : (phase === "checking" ? "检查中…" : "待检查");
+    }
+    $("updLatestCard")?.classList.toggle("has-new", hasNew);
+
+    const dot = $("updPhaseDot");
+    if (dot) {
+      dot.className = "upd-phase-dot" + (
+        phase === "up_to_date" || phase === "installing" ? " ok" :
+        phase === "available" ? " new" :
+        phase === "error" ? " err" :
+        isBusy ? " busy" : ""
+      );
+    }
+    if ($("updStatusMsg")) {
+      $("updStatusMsg").textContent = st.message || (
+        phase === "up_to_date" ? `当前已是最新版本（v${curVer}）` : "点击「检查更新」获取最新版本"
+      );
+    }
+
+    const showProg = phase === "downloading" || phase === "verifying" || phase === "installing";
+    if ($("updProgWrap")) $("updProgWrap").style.display = showProg ? "" : "none";
+    if ($("updProgBar")) $("updProgBar").style.width = `${Math.max(0, Math.min(100, st.progress || 0))}%`;
+    if ($("updPctTxt")) {
+      $("updPctTxt").textContent = showProg ? `${st.progress || 0}%` : (st.checkedAt ? `检查于 ${st.checkedAt}` : "");
+    }
+
+    const notesWrap = $("updNotesWrap");
+    const notesBody = $("updNotesBody");
+    if (notesWrap && notesBody) {
+      const notes = (latest && latest.notes || "").trim();
+      notesWrap.style.display = notes ? "" : "none";
+      if (notes) notesBody.textContent = notes;
+    }
+
+    const sel = $("updMirrorSelect");
+    if (sel && typeof st.mirrorPrefix === "string") {
+      const val = st.mirrorPrefix;
+      const exists = Array.from(sel.options).some(o => o.value === val);
+      if (!exists && val) {
+        const opt = document.createElement("option");
+        opt.value = val;
+        opt.textContent = `自定义镜像 (${val})`;
+        sel.appendChild(opt);
+      }
+      sel.value = val;
+      sel.disabled = isBusy;
+    }
+    if ($("updAutoCheck")) $("updAutoCheck").checked = st.autoCheck !== false;
+
+    const checkBtn = $("updCheckBtn");
+    const installBtn = $("updInstallBtn");
+    const cancelBtn = $("updCancelBtn");
+    if (checkBtn) {
+      checkBtn.disabled = isBusy;
+      checkBtn.textContent = phase === "checking" ? "检查中…" : "↻ 检查更新";
+      checkBtn.style.display = (phase === "downloading" || phase === "verifying" || phase === "installing") ? "none" : "";
+    }
+    if (installBtn) {
+      installBtn.style.display = (phase === "available" && latest) ? "" : "none";
+      installBtn.disabled = isBusy;
+      installBtn.textContent = latest ? `⬇ 升级到 v${latest.version}` : "⬇ 立即下载并静默升级";
+    }
+    if (cancelBtn) {
+      cancelBtn.style.display = phase === "downloading" ? "" : "none";
+    }
+  }
+
+  async function openUpdateModal(initialState = null) {
+    closeAllPopovers(false);
+    $("updateModal")?.classList.add("on");
+    if (initialState) renderUpdateState(initialState);
+    if (!bridge) {
+      renderUpdateState({
+        currentVersion: "1.7.0",
+        repo: "2892698098/WTX-AutoPage",
+        mirrorPrefix: "https://gh-proxy.com/",
+        autoCheck: true,
+        phase: "idle",
+        message: "请在桌面端运行以检查并下载 GitHub Releases 自动更新"
+      });
+      return;
+    }
+    const r = await bridgeRequest({ type: "updateGetState" });
+    if (r && r.state) {
+      renderUpdateState(r.state);
+      if (r.state.phase === "idle" || r.state.phase === "error") {
+        const cr = await bridgeRequest({ type: "updateCheck" });
+        if (cr && cr.state) renderUpdateState(cr.state);
+      }
+    }
+  }
+
   async function exportHtmlReport(openAfter = false) {
     const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length || v.jx?.elements?.length);
     if (!anyData) { toast("请先收集软件截图、.jx 程序或数据表格（或点标题栏下拉「⚡ 双面样例」体验）"); return; }
@@ -4930,8 +5054,41 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
       if (r) toast("已手动保存：" + r.name);
       else toast("当前尚未添加截图、图纸或表格，暂无需保存");
     });
-    ["metaModal", "reviewModal"].forEach(mid => {
+    ["metaModal", "reviewModal", "updateModal"].forEach(mid => {
       $(mid)?.addEventListener("click", e => { if (e.target.id === mid) $(mid).classList.remove("on"); });
+    });
+    $("btnUpdate")?.addEventListener("click", () => openUpdateModal());
+    $("updClose")?.addEventListener("click", () => $("updateModal")?.classList.remove("on"));
+    $("updCheckBtn")?.addEventListener("click", async () => {
+      if (!bridge) { toast("自动更新需在桌面应用中运行"); return; }
+      const mp = $("updMirrorSelect")?.value ?? "https://gh-proxy.com/";
+      const r = await bridgeRequest({ type: "updateCheck", mirrorPrefix: mp });
+      if (r && r.state) renderUpdateState(r.state);
+    });
+    $("updInstallBtn")?.addEventListener("click", async () => {
+      if (!bridge) return;
+      const r = await bridgeRequest({ type: "updateStart" });
+      if (r && r.state) renderUpdateState(r.state);
+    });
+    $("updCancelBtn")?.addEventListener("click", async () => {
+      if (!bridge) return;
+      const r = await bridgeRequest({ type: "updateCancel" });
+      if (r && r.state) renderUpdateState(r.state);
+    });
+    $("updOpenGh")?.addEventListener("click", async () => {
+      if (bridge) await bridgeRequest({ type: "updateOpenRelease" });
+      else window.open("https://github.com/2892698098/WTX-AutoPage/releases", "_blank");
+    });
+    $("updMirrorSelect")?.addEventListener("change", async () => {
+      if (!bridge) return;
+      const r = await bridgeRequest({ type: "updateSaveConfig", mirrorPrefix: $("updMirrorSelect").value });
+      if (r && r.state) renderUpdateState(r.state);
+      toast("已保存下载镜像配置");
+    });
+    $("updAutoCheck")?.addEventListener("change", async () => {
+      if (!bridge) return;
+      const r = await bridgeRequest({ type: "updateSaveConfig", autoCheck: !!$("updAutoCheck").checked });
+      if (r && r.state) renderUpdateState(r.state);
     });
     $("btnFloating").addEventListener("click", async () => {
       if (!bridge) { toast("48px 超薄桌面悬浮条需在桌面应用中运行"); return; }
@@ -5208,6 +5365,8 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     if (bridge) {
       const r = await bridgeRequest({ type: "ocrStatus" });
       if (r && r.ok) cs.ocrStatus = { available: !!r.available, bundled: !!r.bundled, engineLabel: r.engineLabel, message: r.message };
+      const ur = await bridgeRequest({ type: "updateGetState" });
+      if (ur && ur.state) renderUpdateState(ur.state);
     }
     setOcrBusy(false);
     refreshRecentProjects();

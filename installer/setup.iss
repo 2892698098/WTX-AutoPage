@@ -5,7 +5,9 @@
 
 #define AppName "检测对照与交互报告"
 #define AppExe "InspectStudio.exe"
-#define AppVersion "1.6.3"
+#ifndef AppVersion
+  #define AppVersion "1.7.0"
+#endif
 #define AppPublisher "JONVIS 匠选"
 #define AppId "{{D4B92E71-5C83-4F18-9A64-8E2D71B3C509}"
 
@@ -69,6 +71,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebView2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "正在安装 WebView2 运行时…"; Flags: waituntilterminated; Check: not HasWebView2
 Filename: "{app}\{#AppExe}"; Description: "立即运行 {#AppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Flags: nowait skipifnotsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\wwwroot"

@@ -35,23 +35,32 @@ public partial class MainWindow : Window
     private static readonly JsonSerializerOptions WebJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     private FloatingCollectorWindow? _floating;
+    private readonly UpdateService _updater = new();
     private string _inboxDir = "";
     private readonly HashSet<string> _allowedPaths = new(StringComparer.OrdinalIgnoreCase);
     private bool _webReady;
     private bool _isDark;
     private bool _initialFloatShown;
+    private bool _autoUpdateTriggered;
     private CollectorProgressSnapshot _lastProgress = new(
         "v1", "正面", new List<ViewBrief>(), false, 0, "", false, "", false, "", 0, 0, 0, false);
 
     public MainWindow()
     {
         InitializeComponent();
+        TitleVerText.Text = $"· InspectStudio v{UpdateService.CurrentVersion}";
+        _updater.StateChanged += OnUpdaterStateChanged;
+        _updater.InstallLaunched += OnUpdaterInstallLaunched;
         StateChanged += (_, _) =>
         {
             if (BtnMax != null) BtnMax.Content = WindowState == WindowState.Maximized ? "❐" : "□";
         };
         Loaded += async (_, _) => await InitAsync();
-        Closing += (_, _) => { try { _floating?.Close(); } catch { } };
+        Closing += (_, _) =>
+        {
+            try { _floating?.Close(); } catch { }
+            try { _updater.Dispose(); } catch { }
+        };
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -98,6 +107,65 @@ public partial class MainWindow : Window
     private void TitleBarMax_Click(object sender, RoutedEventArgs e) => ToggleMaximize();
     private void TitleBarClose_Click(object sender, RoutedEventArgs e) => Close();
     private void TitleBarFloat_Click(object sender, RoutedEventArgs e) => ToggleFloatingCollector();
+    private void TitleBarUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        PushHostEvent(new { @event = "openUpdateModal", state = _updater.GetSnapshot() });
+    }
+
+    private void OnUpdaterStateChanged(UpdateSnapshot snap)
+    {
+        PushHostEvent(new { @event = "updateState", state = snap });
+        if (Dispatcher.CheckAccess()) ApplyTitleUpdateBadge(snap);
+        else _ = Dispatcher.BeginInvoke(new Action(() => ApplyTitleUpdateBadge(snap)));
+    }
+
+    private void OnUpdaterInstallLaunched()
+    {
+        _ = Dispatcher.BeginInvoke(new Action(async () =>
+        {
+            await Task.Delay(450);
+            try { _floating?.Close(); } catch { }
+            Application.Current.Shutdown(0);
+        }));
+    }
+
+    private void ApplyTitleUpdateBadge(UpdateSnapshot snap)
+    {
+        if (BtnTitleUpdate == null || TitleVerText == null) return;
+        string cur = $"v{snap.CurrentVersion}";
+        if (snap.Phase == "available" && snap.Latest != null)
+        {
+            TitleVerText.Text = $"· {cur}  ⬆ 新版本 v{snap.Latest.Version}";
+            BtnTitleUpdate.Background = new SolidColorBrush(_isDark ? Color.FromArgb(0x45, 0x02, 0x84, 0xC7) : Color.FromArgb(0x28, 0x02, 0x84, 0xC7));
+            BtnTitleUpdate.BorderBrush = new SolidColorBrush(_isDark ? Color.FromArgb(0x90, 0x38, 0xBD, 0xF8) : Color.FromArgb(0x70, 0x02, 0x84, 0xC7));
+            TitleVerText.Foreground = new SolidColorBrush(_isDark ? Color.FromRgb(0x7D, 0xD3, 0xFC) : Color.FromRgb(0x03, 0x69, 0xA1));
+            BtnTitleUpdate.ToolTip = $"发现新版本 v{snap.Latest.Version}，点击查看更新说明并一键升级";
+        }
+        else if (snap.Phase == "downloading")
+        {
+            TitleVerText.Text = $"· ⬇ 更新下载中 {snap.Progress}%";
+            BtnTitleUpdate.Background = new SolidColorBrush(_isDark ? Color.FromArgb(0x45, 0x25, 0x63, 0xEB) : Color.FromArgb(0x24, 0x25, 0x63, 0xEB));
+            BtnTitleUpdate.BorderBrush = new SolidColorBrush(_isDark ? Color.FromArgb(0x90, 0x60, 0xA5, 0xFA) : Color.FromArgb(0x70, 0x25, 0x63, 0xEB));
+            TitleVerText.Foreground = new SolidColorBrush(_isDark ? Color.FromRgb(0x93, 0xC5, 0xFD) : Color.FromRgb(0x1D, 0x4E, 0xD8));
+            BtnTitleUpdate.ToolTip = snap.Message;
+        }
+        else if (snap.Phase is "verifying" or "installing")
+        {
+            TitleVerText.Text = snap.Phase == "verifying" ? "· 校验更新包…" : "· 正在静默升级…";
+            BtnTitleUpdate.Background = new SolidColorBrush(_isDark ? Color.FromArgb(0x40, 0x10, 0xB9, 0x81) : Color.FromArgb(0x22, 0x10, 0xB9, 0x81));
+            BtnTitleUpdate.BorderBrush = new SolidColorBrush(_isDark ? Color.FromArgb(0x88, 0x34, 0xD3, 0x99) : Color.FromArgb(0x66, 0x05, 0x96, 0x69));
+            TitleVerText.Foreground = new SolidColorBrush(_isDark ? Color.FromRgb(0x6E, 0xE7, 0xB7) : Color.FromRgb(0x04, 0x78, 0x57));
+            BtnTitleUpdate.ToolTip = snap.Message;
+        }
+        else
+        {
+            TitleVerText.Text = $"· InspectStudio {cur}";
+            BtnTitleUpdate.Background = Brushes.Transparent;
+            BtnTitleUpdate.BorderBrush = Brushes.Transparent;
+            TitleVerText.Foreground = new SolidColorBrush(_isDark ? Color.FromRgb(0x94, 0xA3, 0xB8) : Color.FromRgb(0x64, 0x74, 0x8B));
+            BtnTitleUpdate.ToolTip = $"当前版本 {cur}（GitHub: {snap.Repo}）· 点击检查自动更新";
+        }
+    }
 
     private void ApplyWindowTheme(bool dark)
     {
@@ -115,6 +183,7 @@ public partial class MainWindow : Window
         BtnMin.Foreground = btnFg;
         BtnMax.Foreground = btnFg;
         BtnClose.Foreground = btnFg;
+        ApplyTitleUpdateBadge(_updater.GetSnapshot());
         _floating?.ApplyTheme(dark);
     }
 
@@ -124,6 +193,12 @@ public partial class MainWindow : Window
         if (cli.Length >= 2 && cli[1] == "--doctor")
         {
             int code = RunDoctor(cli.Length >= 3 ? cli[2] : Path.Combine(App.DataDirectory, "doctor.log"));
+            Application.Current.Shutdown(code);
+            return;
+        }
+        if (cli.Length >= 2 && cli[1] == "--check-update")
+        {
+            int code = await RunCheckUpdateCliAsync(cli.Length >= 3 ? cli[2] : Path.Combine(App.DataDirectory, "update-check.log"));
             Application.Current.Shutdown(code);
             return;
         }
@@ -158,6 +233,15 @@ public partial class MainWindow : Window
                 {
                     _initialFloatShown = true;
                     ShowFloatingCollector(activate: startMinimized);
+                }
+                if (!_autoUpdateTriggered)
+                {
+                    _autoUpdateTriggered = true;
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(3200);
+                        await _updater.CheckForUpdateAsync(silent: true);
+                    });
                 }
             };
             wv.Navigate("https://inspectstudio.app/index.html");
@@ -593,6 +677,42 @@ public partial class MainWindow : Window
                 case "projectDelete":
                     reply = Serialize(new { ok = ProjectStore.Delete(Str(root, "id")) });
                     break;
+                case "updateGetState":
+                    reply = Serialize(new { ok = true, state = _updater.GetSnapshot() });
+                    break;
+                case "updateCheck":
+                {
+                    if (root.TryGetProperty("mirrorPrefix", out var mp) && mp.ValueKind == JsonValueKind.String)
+                        _updater.UpdateSettings(mp.GetString(), null);
+                    _ = HandleUpdateCheckAsync(reqId);
+                    return;
+                }
+                case "updateStart":
+                {
+                    _ = _updater.DownloadAndInstallAsync();
+                    reply = Serialize(new { ok = true, started = true, state = _updater.GetSnapshot() });
+                    break;
+                }
+                case "updateCancel":
+                    _updater.CancelDownload();
+                    reply = Serialize(new { ok = true, state = _updater.GetSnapshot() });
+                    break;
+                case "updateSaveConfig":
+                {
+                    string? mp = root.TryGetProperty("mirrorPrefix", out var mpe) && mpe.ValueKind == JsonValueKind.String ? mpe.GetString() : null;
+                    bool? ac = root.TryGetProperty("autoCheck", out var ace) && ace.ValueKind is JsonValueKind.True or JsonValueKind.False ? ace.GetBoolean() : null;
+                    var st = _updater.UpdateSettings(mp, ac);
+                    reply = Serialize(new { ok = true, state = st });
+                    break;
+                }
+                case "updateOpenRelease":
+                {
+                    string repo = _updater.GetSnapshot().Repo;
+                    string url = $"https://github.com/{repo}/releases";
+                    try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+                    reply = Serialize(new { ok = true, url });
+                    break;
+                }
                 default:
                     reply = Serialize(new { ok = false, message = "未知指令 " + type });
                     break;
@@ -604,6 +724,38 @@ public partial class MainWindow : Window
         }
 
         if (reply != null) PostWebReply(reqId, reply);
+    }
+
+    private async Task HandleUpdateCheckAsync(string reqId)
+    {
+        var snap = await _updater.CheckForUpdateAsync(silent: false);
+        PostWebReply(reqId, Serialize(new { ok = snap.Phase != "error", state = snap, message = snap.Message }));
+    }
+
+    private async Task<int> RunCheckUpdateCliAsync(string logPath)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("InspectStudio update-check " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+        sb.AppendLine("当前版本: " + UpdateService.CurrentVersion);
+        var snap = await _updater.CheckForUpdateAsync(silent: false);
+        sb.AppendLine("目标仓库: " + snap.Repo);
+        sb.AppendLine("镜像前缀: " + (string.IsNullOrEmpty(snap.MirrorPrefix) ? "(直连)" : snap.MirrorPrefix));
+        sb.AppendLine("检测状态: " + snap.Phase);
+        sb.AppendLine("状态消息: " + snap.Message);
+        if (snap.Latest != null)
+        {
+            sb.AppendLine("远端版本: " + snap.Latest.Version);
+            sb.AppendLine("下载地址: " + snap.Latest.Url);
+            sb.AppendLine("SHA-256 : " + snap.Latest.Sha256);
+        }
+        try
+        {
+            string full = Path.GetFullPath(logPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, sb.ToString(), new UTF8Encoding(false));
+        }
+        catch { }
+        return snap.Phase is "available" or "up_to_date" ? 0 : 2;
     }
 
     private async Task HandleParseDrawingAsync(string reqId, string pathOrSrc, string filename, string dataBase64, bool renderOnly, int page)
@@ -760,6 +912,8 @@ public partial class MainWindow : Window
             Ok("数据目录可写：" + App.DataDirectory);
         }
         catch (Exception ex) { Fail("数据目录不可写：" + ex.Message); }
+
+        Ok($"自动更新仓库：{UpdateService.DefaultGithubRepo}（当前版本 v{UpdateService.CurrentVersion}）");
 
         sb.AppendLine();
         sb.AppendLine($"结果：{(failures == 0 ? (warnings == 0 ? "全部通过" : $"通过（{warnings} 条警告）") : $"发现 {failures} 个问题")}");
