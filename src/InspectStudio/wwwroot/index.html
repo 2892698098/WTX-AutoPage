@@ -27,6 +27,15 @@
         <button type="button" class="on" data-tab="stage">📐 画布</button>
         <button type="button" class="btn-tab" data-tab="preview">📱 预览</button>
       </div>
+      <span class="vsep"></span>
+      <!-- 编辑操作历史记录与撤销 / 重做（Ctrl+Z / Ctrl+Y） -->
+      <div class="undo-group" id="undoGroup">
+        <button type="button" class="undo-btn" id="btnUndo" title="暂无可撤销操作 (Ctrl+Z)" disabled>↶</button>
+        <button type="button" class="undo-btn" id="btnRedo" title="暂无可重做操作 (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷</button>
+        <button type="button" class="undo-hist-btn" id="btnEditHist" title="查看编辑操作记录，点击任意节点一键回退">
+          <span>🕒</span><span class="uh-cnt" id="editHistCnt">0</span>
+        </button>
+      </div>
     </div>
 
     <div class="bar-r">
@@ -472,6 +481,23 @@
       </div>
     </div>
   </div>
+</div>
+
+<!-- 编辑操作历史记录时间线浮层（支持点击任意历史步骤一键回退/前进） -->
+<div class="popover edit-hist-pop" id="editHistPop" role="dialog" aria-label="编辑操作记录">
+  <div class="eh-head">
+    <div style="display:flex;align-items:center;gap:6px;">
+      <strong>操作记录</strong>
+      <span class="hist-total-pill" id="ehCountPill">0 步</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;">
+      <button type="button" class="mini-btn" id="ehUndoBtn" title="撤销 (Ctrl+Z)" disabled>↶ 撤销</button>
+      <button type="button" class="mini-btn" id="ehRedoBtn" title="重做 (Ctrl+Y)" disabled>↷ 重做</button>
+      <button type="button" class="ib" id="ehClose" style="width:22px;height:22px;font-size:11px;">✕</button>
+    </div>
+  </div>
+  <div class="eh-list" id="editHistList"></div>
+  <div class="eh-foot">快捷键：<b>Ctrl+Z</b> 撤销 · <b>Ctrl+Y</b> / <b>Ctrl+Shift+Z</b> 重做</div>
 </div>
 
 <!-- 标题栏融合下拉：历史检测项目切换 / 搜索 / 新建空白 / 载入样例 -->

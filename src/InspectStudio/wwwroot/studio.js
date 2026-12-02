@@ -398,6 +398,259 @@
     saveTimer = setTimeout(() => { saveProjectNow(false); }, 1500);
   }
 
+  /* ========================================================================
+     编辑操作记录与撤销 / 重做引擎（轻量结构快照 · 复用不可变图片引用）
+     ======================================================================== */
+  const UNDO_MAX = 60;
+  let undoStack = [];
+  let undoIdx = -1;
+  let undoSuppressed = false;
+  let undoLastTs = 0;
+
+  function fmtNowHms() {
+    const d = new Date();
+    return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, "0")).join(":");
+  }
+  function clonePinObj(p) { return p ? { ...p } : null; }
+  function cloneItemObj(it) {
+    return {
+      ...it,
+      trials: Array.isArray(it.trials) ? it.trials.slice() : [],
+      leftPin: clonePinObj(it.leftPin),
+      rightPin: clonePinObj(it.rightPin)
+    };
+  }
+  function cloneJxObj(jx) {
+    if (!jx) return null;
+    return {
+      ...jx,
+      elements: Array.isArray(jx.elements) ? jx.elements.map(e => ({ ...e })) : []
+    };
+  }
+  function captureUndoSnap() {
+    return {
+      title: cs.title,
+      meta: { ...cs.meta },
+      left: {
+        src: cs.left.src, name: cs.left.name, diskPath: cs.left.diskPath,
+        w: cs.left.w, h: cs.left.h, pdfPages: cs.left.pdfPages, pdfPage: cs.left.pdfPage,
+        _pdfB64: cs.left._pdfB64
+      },
+      activeViewId: cs.activeViewId,
+      activeItemId: cs.activeItemId,
+      syncView: cs.syncView,
+      onionOpacity: cs.onionOpacity,
+      views: cs.views.map(v => ({
+        id: v.id,
+        name: v.name,
+        shots: v.shots.map(s => ({ id: s.id, src: s.src, name: s.name, w: s.w, h: s.h })),
+        activeShotId: v.activeShotId,
+        right: {
+          src: v.right.src, name: v.right.name, w: v.right.w, h: v.right.h,
+          rot: v.right.rot, flipX: v.right.flipX
+        },
+        align: v.align ? { ...v.align } : null,
+        tableName: v.tableName,
+        rawTableText: v.rawTableText,
+        maxTrials: v.maxTrials,
+        smartZeroIds: Array.isArray(v.smartZeroIds) ? v.smartZeroIds.slice() : [],
+        items: v.items.map(cloneItemObj),
+        jx: cloneJxObj(v.jx)
+      }))
+    };
+  }
+
+  function resetUndoHistory(label = "初始状态") {
+    undoStack = [{ label, time: fmtNowHms(), mergeKey: "", snap: captureUndoSnap() }];
+    undoIdx = 0;
+    undoLastTs = Date.now();
+    renderUndoUi();
+  }
+
+  function recordHistory(label, mergeKey = "") {
+    if (undoSuppressed) return;
+    const now = Date.now();
+    const time = fmtNowHms();
+    if (!undoStack.length) {
+      undoStack = [{ label: "初始状态", time, mergeKey: "", snap: captureUndoSnap() }];
+      undoIdx = 0;
+    }
+    const snap = captureUndoSnap();
+    if (mergeKey && undoIdx > 0 && undoIdx === undoStack.length - 1 &&
+        undoStack[undoIdx]?.mergeKey === mergeKey && (now - undoLastTs) < 1600) {
+      undoStack[undoIdx] = { label, time, mergeKey, snap };
+    } else {
+      if (undoIdx < undoStack.length - 1) undoStack = undoStack.slice(0, undoIdx + 1);
+      undoStack.push({ label, time, mergeKey, snap });
+      if (undoStack.length > UNDO_MAX) undoStack.shift();
+      undoIdx = undoStack.length - 1;
+    }
+    undoLastTs = now;
+    renderUndoUi();
+  }
+
+  function applyUndoSnap(snap, keepHistPop = false) {
+    if (!snap) return;
+    undoSuppressed = true;
+    try {
+      const prevLeftSrc = cs.left.src;
+      const prevLeftCam = { tx: cs.left.tx, ty: cs.left.ty, scale: cs.left.scale };
+      const prevViewMap = new Map(cs.views.map(v => [v.id, {
+        src: v.right.src, tx: v.right.tx, ty: v.right.ty, scale: v.right.scale, leftCam: v.leftCam
+      }]));
+      const prevActiveViewId = cs.activeViewId;
+      const prevRightSrc = activeView().right.src;
+
+      cs.title = snap.title || "未命名检测报告";
+      cs.meta = { ...cs.meta, ...(snap.meta || {}) };
+      const keepLeft = snap.left.src && snap.left.src === prevLeftSrc;
+      cs.left = {
+        ...cs.left, ...snap.left,
+        tx: keepLeft ? prevLeftCam.tx : 0,
+        ty: keepLeft ? prevLeftCam.ty : 0,
+        scale: keepLeft ? prevLeftCam.scale : 1,
+        rot: 0, flipX: false
+      };
+
+      cs.views = snap.views.map(v => {
+        const pv = prevViewMap.get(v.id);
+        const keepRight = pv && v.right.src && pv.src === v.right.src;
+        return {
+          ...createView(v.name, v.id),
+          id: v.id,
+          name: v.name,
+          shots: v.shots.map(s => ({ ...s })),
+          activeShotId: v.activeShotId,
+          right: {
+            ...v.right,
+            tx: keepRight ? pv.tx : 0,
+            ty: keepRight ? pv.ty : 0,
+            scale: keepRight ? pv.scale : 1
+          },
+          leftCam: pv ? pv.leftCam : null,
+          align: v.align ? { ...v.align } : null,
+          tableName: v.tableName || "",
+          rawTableText: v.rawTableText || "",
+          maxTrials: v.maxTrials || 0,
+          smartZeroIds: Array.isArray(v.smartZeroIds) ? v.smartZeroIds.slice() : [],
+          items: v.items.map(cloneItemObj),
+          jx: cloneJxObj(v.jx)
+        };
+      });
+      if (!cs.views.length) cs.views = [createView("正面", "v1")];
+      cs.activeViewId = cs.views.some(v => v.id === snap.activeViewId) ? snap.activeViewId : cs.views[0].id;
+      cs.activeItemId = snap.activeItemId || null;
+      cs.syncView = snap.syncView !== false;
+      cs.onionOpacity = snap.onionOpacity || 0;
+      cs.pendingPin = null; cs.ghostPin = null; cs.editPinItemId = null;
+      cs.selectedJxId = null; cs.hoverJxId = null;
+
+      ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop"]
+        .forEach(id => $(id)?.classList.remove("on"));
+      if (!keepHistPop) $("editHistPop")?.classList.remove("on");
+      $("btnEditHist")?.classList.toggle("on", !!($("editHistPop")?.classList.contains("on")));
+
+      if ($("tablePaste")) $("tablePaste").value = activeView().rawTableText || "";
+      renderAll();
+
+      const leftChanged = cs.left.src !== prevLeftSrc;
+      const rightChanged = cs.activeViewId !== prevActiveViewId || activeView().right.src !== prevRightSrc;
+      if (leftChanged || rightChanged) {
+        requestAnimationFrame(() => {
+          if (leftChanged && cs.left.w) fitPane("left");
+          if (rightChanged && activeView().right.w) fitPane("right");
+          updateTransforms();
+        });
+      }
+      scheduleAutoSave();
+    } finally {
+      undoSuppressed = false;
+      renderUndoUi();
+    }
+  }
+
+  function undoAction(keepHistPop = false) {
+    if (undoIdx <= 0) return;
+    const undone = undoStack[undoIdx];
+    undoIdx--;
+    applyUndoSnap(undoStack[undoIdx].snap, keepHistPop);
+    toast(`已撤销：${undone?.label || "上一步操作"}`);
+  }
+
+  function redoAction(keepHistPop = false) {
+    if (undoIdx >= undoStack.length - 1) return;
+    undoIdx++;
+    const redone = undoStack[undoIdx];
+    applyUndoSnap(redone.snap, keepHistPop);
+    toast(`已重做：${redone?.label || "下一步操作"}`);
+  }
+
+  function jumpToHistory(targetIdx) {
+    if (targetIdx < 0 || targetIdx >= undoStack.length || targetIdx === undoIdx) return;
+    const dir = targetIdx < undoIdx ? "已回退至" : "已前进至";
+    undoIdx = targetIdx;
+    applyUndoSnap(undoStack[undoIdx].snap, true);
+    toast(`${dir}：${undoStack[undoIdx].label}`);
+  }
+
+  function renderUndoUi() {
+    const canUndo = undoIdx > 0;
+    const canRedo = undoIdx >= 0 && undoIdx < undoStack.length - 1;
+    const uBtn = $("btnUndo"), rBtn = $("btnRedo"), hBtn = $("btnEditHist");
+    if (uBtn) {
+      uBtn.disabled = !canUndo;
+      uBtn.title = canUndo ? `撤销：${undoStack[undoIdx].label} (Ctrl+Z)` : "暂无可撤销操作 (Ctrl+Z)";
+    }
+    if (rBtn) {
+      rBtn.disabled = !canRedo;
+      rBtn.title = canRedo ? `重做：${undoStack[undoIdx + 1].label} (Ctrl+Y / Ctrl+Shift+Z)` : "暂无可重做操作 (Ctrl+Y)";
+    }
+    if ($("editHistCnt")) $("editHistCnt").textContent = String(Math.max(0, undoIdx));
+    if (hBtn) {
+      hBtn.classList.toggle("has-steps", undoIdx > 0);
+      hBtn.title = `操作记录（已记录 ${Math.max(0, undoStack.length - 1)} 步，当前位于第 ${Math.max(0, undoIdx)} 步）· 点击展开时间线`;
+    }
+    if ($("ehUndoBtn")) $("ehUndoBtn").disabled = !canUndo;
+    if ($("ehRedoBtn")) $("ehRedoBtn").disabled = !canRedo;
+    if ($("ehCountPill")) $("ehCountPill").textContent = `${Math.max(0, undoIdx)}/${Math.max(0, undoStack.length - 1)} 步`;
+
+    const listEl = $("editHistList");
+    if (!listEl || !$("editHistPop")?.classList.contains("on")) return;
+    if (!undoStack.length) {
+      listEl.innerHTML = `<div style="padding:18px;text-align:center;color:var(--ink-3);font-size:12px;">暂无编辑操作记录</div>`;
+      return;
+    }
+    listEl.innerHTML = "";
+    for (let i = undoStack.length - 1; i >= 0; i--) {
+      const entry = undoStack[i];
+      const isCur = i === undoIdx;
+      const isFuture = i > undoIdx;
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "eh-row" + (isCur ? " is-cur" : "") + (isFuture ? " is-future" : "");
+      row.innerHTML = `<span class="eh-idx">${i === 0 ? "起" : "#" + i}</span>
+        <span class="eh-lbl" title="${esc(entry.label)}">${esc(entry.label)}</span>
+        ${isCur ? `<span class="eh-cur-tag">当前</span>` : ""}
+        <span class="eh-time">${esc(entry.time || "")}</span>`;
+      const idx = i;
+      row.addEventListener("click", () => jumpToHistory(idx));
+      listEl.appendChild(row);
+    }
+  }
+
+  function toggleEditHistoryPopover() {
+    const pop = $("editHistPop");
+    if (!pop) return;
+    const willOpen = !pop.classList.contains("on");
+    closeAllPopovers(false);
+    if (!willOpen) return;
+    pop.classList.add("on");
+    $("btnEditHist")?.classList.add("on");
+    renderUndoUi();
+    const r = $("undoGroup").getBoundingClientRect();
+    positionPopoverNear(pop, r.left, r.bottom - 6);
+  }
+
   if (bridge) {
     bridge.addEventListener("message", e => {
       const m = e.data;
@@ -478,6 +731,7 @@
     const v = createView(nextName);
     cs.views.push(v);
     switchActiveView(v.id);
+    recordHistory(`新建测量面【${v.name}】`);
     scheduleAutoSave();
     toast(`已新建并切到【${v.name}】· 原有测量面数据已安全保留`);
     return v;
@@ -491,6 +745,7 @@
     cs.views = cs.views.filter(v => v.id !== viewId);
     if (cs.activeViewId === viewId) switchActiveView(cs.views[0].id);
     else renderAll();
+    recordHistory(`删除测量面【${target.name}】`);
     scheduleAutoSave();
   }
 
@@ -512,7 +767,7 @@
       btn.addEventListener("dblclick", e => {
         e.stopPropagation();
         const nn = prompt("重命名测量面（如 正面 / 侧面 / 局部放大）：", v.name);
-        if (nn && nn.trim()) { v.name = nn.trim(); renderAll(); scheduleAutoSave(); }
+        if (nn && nn.trim() && nn.trim() !== v.name) { v.name = nn.trim(); renderAll(); recordHistory(`重命名测量面【${v.name}】`); scheduleAutoSave(); }
       });
       host.appendChild(btn);
     });
@@ -613,6 +868,7 @@
       cs.syncView = true;
       updateTransforms(); renderControls();
       toast(`【${v.name}】两点自动对齐完成（旋转 ${rotDeg}° · 后续点左图将自动预测右图位置）`);
+      recordHistory(`两点自动对齐（${rotDeg}°）`);
       scheduleAutoSave();
     }
     return v.align;
@@ -1194,6 +1450,7 @@
     cs.activeItemId = created[0]?.id || null;
     closeAllPopovers(false);
     renderAll();
+    recordHistory(`从 .jx 生成 ${created.length} 个检测项`);
     scheduleAutoSave();
     toast(`已从 ${jx.name} 一键生成并绑定 ${created.length} 个检测项`);
   }
@@ -1210,6 +1467,7 @@
       cs.selectedJxId = null;
       const autoCnt = autoMatchJxToItems(v, false);
       renderAll();
+      recordHistory(`导入 .jx 程序（${parsed.elements.length} 矢量）`);
       scheduleAutoSave();
       const calHint = parsed.mmPerPx > 0 ? ` · 自动标定 ${parsed.mmPerPx.toFixed(5)} mm/px` : "";
       if (autoCnt > 0) {
@@ -1232,6 +1490,7 @@
     v.items.forEach(it => { delete it.jxId; delete it.jxName; });
     closeAllPopovers(false);
     renderAll();
+    recordHistory(`清空【${v.name}】.jx 矢量层`);
     scheduleAutoSave();
     toast(`已清空【${v.name}】的 .jx 矢量层`);
   }
@@ -1246,14 +1505,16 @@
     const v = activeView();
     const cleanName = name || `${v.name}截图_${v.shots.length + 1}.png`;
     let entry = v.shots.find(s => s.src === src);
+    let isNew = false;
     if (!entry) {
       entry = { id: "sh" + (++cs.seq) + "_" + Math.random().toString(36).slice(2, 5), src, name: cleanName, w: 0, h: 0 };
       v.shots.push(entry);
+      isNew = true;
     }
-    selectShotInActiveView(entry.id, onDone);
+    selectShotInActiveView(entry.id, onDone, isNew ? `添加实测图：${cleanName}` : `切换实测图：${cleanName}`);
   }
 
-  function selectShotInActiveView(shotId, onDone) {
+  function selectShotInActiveView(shotId, onDone, undoLabel = "") {
     const v = activeView();
     const entry = v.shots.find(s => s.id === shotId) || v.shots[0];
     if (!entry) return;
@@ -1275,6 +1536,7 @@
       cs.ghostPin = null;
       renderAll();
       requestAnimationFrame(() => { fitPane("right"); updateTransforms(); });
+      if (undoLabel) recordHistory(undoLabel);
       scheduleAutoSave();
       if (typeof onDone === "function") onDone();
     };
@@ -1282,7 +1544,7 @@
     img.src = entry.src;
   }
 
-  function loadBlueprintImage(src, name, onDone) {
+  function loadBlueprintImage(src, name, onDone, recordUndo = true) {
     cs.left.src = src;
     cs.left.name = name || "客户图纸";
     const img = new Image();
@@ -1293,6 +1555,7 @@
       cs.pendingPin = null; cs.ghostPin = null;
       renderAll();
       requestAnimationFrame(() => { fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
+      if (recordUndo) recordHistory(`载入客户图纸：${cs.left.name}`);
       scheduleAutoSave();
       if (typeof onDone === "function") onDone();
     };
@@ -1301,12 +1564,14 @@
   }
 
   function clearBlueprint() {
+    const oldName = cs.left.name || "客户图纸";
     cs.left = { src: "", name: "", diskPath: "", w: 0, h: 0, pdfPages: 1, pdfPage: 0, _pdfB64: "", tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
     cs.views.forEach(v => { v.align = null; v.leftCam = null; });
     cs.pendingPin = null; cs.ghostPin = null; cs.onionOpacity = 0;
     closeAllPopovers();
     renderAll();
     requestAnimationFrame(() => { if (activeView().right.w) fitPane("right"); updateTransforms(); });
+    recordHistory(`移除客户图纸：${oldName}`);
     scheduleAutoSave();
     toast("已移除客户图纸，已切换回全屏单图标注模式");
   }
@@ -1382,6 +1647,7 @@
     v.tableName = sourceLabel || `${v.name}数据表`;
     const jxMatched = v.jx ? autoMatchJxToItems(v, false) : 0;
     renderAll();
+    recordHistory(`导入数据表（${r.count} 项）`);
     scheduleAutoSave();
     toast(`【${v.name}】已导入 ${r.count} 项${r.maxTrials >= 2 ? ` × ${r.maxTrials} 次` : ""}${jxMatched > 0 ? ` · 已自动关联 ${jxMatched} 项 .jx 矢量！` : " · 直接在图上点击即可弹窗绑定尺寸"}`);
   }
@@ -1412,7 +1678,8 @@
   }
 
   function closeAllPopovers(clearPending = false) {
-    ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop"].forEach(id => $(id)?.classList.remove("on"));
+    ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop", "editHistPop"].forEach(id => $(id)?.classList.remove("on"));
+    $("btnEditHist")?.classList.remove("on");
     $("projSwitcher")?.classList.remove("open");
     $("btnProjDrop")?.setAttribute("aria-expanded", "false");
     if (clearPending) {
@@ -1539,12 +1806,14 @@
     }
     if (cs.bindStatusOverride !== "AUTO") item.status = cs.bindStatusOverride;
 
+    const isRebind = !!(pp.rebindItemId && pp.rebindItemId !== itemId);
     cs.activeItemId = item.id;
     cs.selectedJxId = item.jxId || null;
     cs.pendingPin = null;
     cs.ghostPin = null;
     closeAllPopovers(false);
     renderAll();
+    recordHistory(`${isRebind ? "换绑" : "绑定"}标点 #${item.globalIndex} ${item.name}`);
     scheduleAutoSave();
 
     const paired = view.items.filter(x => x.leftPin && x.rightPin).length;
@@ -1556,7 +1825,8 @@
   }
 
   function openPinEditPopover(itemId, clientX, clientY) {
-    ["bindPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop"].forEach(id => $(id)?.classList.remove("on"));
+    ["bindPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop", "editHistPop"].forEach(id => $(id)?.classList.remove("on"));
+    $("btnEditHist")?.classList.remove("on");
     $("projSwitcher")?.classList.remove("open");
     $("btnProjDrop")?.setAttribute("aria-expanded", "false");
     const found = findItemById(itemId);
@@ -2023,6 +2293,8 @@
       } else if (st.kind === "movePin") {
         if (st.moved) {
           if (activeView().align) computeTwoPointAlignment(false);
+          const mf = findItemById(st.id);
+          recordHistory(mf ? `移动标点 #${mf.item.globalIndex} ${mf.item.name}` : "移动画布标点");
           schedulePreviewRefresh(); scheduleAutoSave();
         } else {
           openPinEditPopover(st.id, e.clientX, e.clientY);
@@ -2194,20 +2466,34 @@
         if (item.rightPin) focusPin("right", item.rightPin);
         renderDrawer(); updateTransforms();
       });
-      div.querySelector(".it-name").addEventListener("input", e => { item.name = e.target.value; item.unit = detectUnit(item.name); schedulePreviewRefresh(); scheduleAutoSave(); });
-      div.querySelector(".st-sel").addEventListener("change", e => { item.status = e.target.value; e.target.className = "st-sel st-" + item.status; updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave(); });
+      div.querySelector(".it-name").addEventListener("input", e => {
+        item.name = e.target.value; item.unit = detectUnit(item.name);
+        recordHistory(`修改名称 #${item.globalIndex} ${item.name}`, "item-name:" + item.id);
+        schedulePreviewRefresh(); scheduleAutoSave();
+      });
+      div.querySelector(".st-sel").addEventListener("change", e => {
+        item.status = e.target.value; e.target.className = "st-sel st-" + item.status;
+        updateTransforms();
+        recordHistory(`修改状态 #${item.globalIndex} → ${(STATUS_META[item.status] || {}).label || item.status}`);
+        schedulePreviewRefresh(); scheduleAutoSave();
+      });
       div.querySelector(".it-del").addEventListener("click", e => {
         e.stopPropagation();
+        const delLabel = `#${item.globalIndex} ${item.name}`;
         view.items = view.items.filter(x => x.id !== item.id);
         if (cs.activeItemId === item.id) cs.activeItemId = view.items[0]?.id || null;
-        renderAll(); scheduleAutoSave();
+        renderAll();
+        recordHistory(`删除检测项 ${delLabel}`);
+        scheduleAutoSave();
       });
       div.querySelectorAll(".it-edit input").forEach(inp => inp.addEventListener("change", () => {
         const val = toNum(inp.value);
         if (val !== null) {
           item[inp.dataset.f] = round(val, 4);
           if (inp.dataset.f === "actual" && (!item.trials || item.trials.length <= 1)) item.trials = [item.actual];
-          recalcItem(item); renderDrawer(); updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave();
+          recalcItem(item); renderDrawer(); updateTransforms();
+          recordHistory(`修改数值 #${item.globalIndex} ${item.name}`);
+          schedulePreviewRefresh(); scheduleAutoSave();
         }
       }));
       host.appendChild(div);
@@ -2351,8 +2637,9 @@
     $("tablePaste").value = vFront.rawTableText;
 
     loadBlueprintImage(makeDemoBlueprintSvg(), "示例-正侧双视图图纸.svg", () => {
+      resetUndoHistory("载入双面样例");
       toast("已载入「正面(5项) + 侧面(4项)」双面样例！在图上点一下即可原地弹框绑定未绑尺寸");
-    });
+    }, false);
   }
 
   async function resetBlankProject(saveBefore = true) {
@@ -2367,6 +2654,7 @@
     closeAllPopovers(false);
     setSaveStatus("idle", "就绪");
     renderAll();
+    resetUndoHistory("新建空白项目");
     refreshRecentProjects();
     toast("已新建空白检测项目");
   }
@@ -4587,6 +4875,7 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     cs.pendingPin = null; cs.ghostPin = null; cs.selectedJxId = null; cs.hoverJxId = null;
     $("tablePaste").value = activeView().rawTableText || "";
     renderAll();
+    resetUndoHistory(`打开项目：${cs.title}`);
     requestAnimationFrame(() => { if (cs.left.w) fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
   }
 
@@ -4628,8 +4917,15 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     if (res.customer && res.customer !== "客户" && !cs.meta.customer) cs.meta.customer = res.customer;
     if (res.sample && !cs.meta.sample) cs.meta.sample = res.sample;
     $("reviewModal").classList.remove("on");
-    if (res.preview_uri && !cs.left.src) loadBlueprintImage(res.preview_uri, res.source_file || "客户图纸");
-    else { renderAll(); scheduleAutoSave(); }
+    if (res.preview_uri && !cs.left.src) {
+      loadBlueprintImage(res.preview_uri, res.source_file || "客户图纸", () => {
+        recordHistory(`应用离线 OCR 识别（${v.items.length} 项）`);
+      }, false);
+    } else {
+      renderAll();
+      recordHistory(`应用离线 OCR 识别（${v.items.length} 项）`);
+      scheduleAutoSave();
+    }
     toast(`已将 ${v.items.length} 项图纸尺寸导入【${v.name}】`);
   }
 
@@ -4869,9 +5165,17 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
             e.stopPropagation();
             v.shots = v.shots.filter(x => x.id !== s.id);
             if (v.activeShotId === s.id) {
-              if (v.shots.length) selectShotInActiveView(v.shots[0].id);
-              else { v.activeShotId = ""; v.right = { src: "", name: "", w: 0, h: 0, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false }; renderAll(); }
-            } else renderAll();
+              if (v.shots.length) selectShotInActiveView(v.shots[0].id, () => recordHistory(`移除实测图：${s.name}`));
+              else {
+                v.activeShotId = "";
+                v.right = { src: "", name: "", w: 0, h: 0, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
+                renderAll();
+                recordHistory(`移除实测图：${s.name}`);
+              }
+            } else {
+              renderAll();
+              recordHistory(`移除实测图：${s.name}`);
+            }
             openShotMenu(anchorEl); scheduleAutoSave(); return;
           }
           selectShotInActiveView(s.id); closeAllPopovers(false);
@@ -4975,11 +5279,23 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     let d = Number(deg) || 0;
     while (d > 180) d -= 360; while (d < -180) d += 360;
     v.right.rot = Number(d.toFixed(1)); v.align = null; cs.ghostPin = null;
-    renderControls(); updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave();
+    renderControls(); updateTransforms();
+    recordHistory(`旋转实测图（${v.right.rot}°）`, "rot:" + v.id);
+    schedulePreviewRefresh(); scheduleAutoSave();
   }
 
   function wireAll() {
-    $("docTitleInput").addEventListener("input", e => { cs.title = e.target.value; scheduleAutoSave(); });
+    $("docTitleInput").addEventListener("input", e => {
+      cs.title = e.target.value;
+      recordHistory("修改报告名称", "doc-title");
+      scheduleAutoSave();
+    });
+    $("btnUndo")?.addEventListener("click", () => undoAction(false));
+    $("btnRedo")?.addEventListener("click", () => redoAction(false));
+    $("btnEditHist")?.addEventListener("click", e => { e.stopPropagation(); toggleEditHistoryPopover(); });
+    $("ehUndoBtn")?.addEventListener("click", () => undoAction(true));
+    $("ehRedoBtn")?.addEventListener("click", () => redoAction(true));
+    $("ehClose")?.addEventListener("click", () => closeAllPopovers(false));
     $("cpShot").addEventListener("click", e => { e.stopPropagation(); openShotMenu($("cpShot")); });
     $("cpBp").addEventListener("click", e => { e.stopPropagation(); openBpMenu($("cpBp")); });
     $("cpTable").addEventListener("click", () => { cs.drawerOpen = true; renderControls(); $("tablePaste").focus(); });
@@ -4987,13 +5303,13 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     $("jmClose")?.addEventListener("click", () => closeAllPopovers(false));
     ["jmPick", "btnEmptyPickJx"].forEach(id => $(id)?.addEventListener("click", () => { closeAllPopovers(false); $("inJx")?.click(); }));
     $("inJx")?.addEventListener("change", async e => { const f = e.target.files?.[0]; if (f) await handleJxFile(f); e.target.value = ""; });
-    $("jmAutoBind")?.addEventListener("click", () => { autoMatchJxToItems(activeView(), true); renderJxMenuBody(); renderAll(); scheduleAutoSave(); });
+    $("jmAutoBind")?.addEventListener("click", () => { autoMatchJxToItems(activeView(), true); renderJxMenuBody(); renderAll(); recordHistory("自动关联 .jx 矢量层"); scheduleAutoSave(); });
     $("jmGenItems")?.addEventListener("click", () => generateItemsFromJx(activeView()));
     $("jmExportJson")?.addEventListener("click", () => exportJxJson(activeView()));
     $("jmClear")?.addEventListener("click", clearActiveViewJx);
-    $("jmShowLayer")?.addEventListener("change", e => { const v = activeView(); if (v.jx) { v.jx.showLayer = e.target.checked; updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave(); } });
-    $("jmShowLabels")?.addEventListener("change", e => { const v = activeView(); if (v.jx) { v.jx.showLabels = e.target.checked; updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave(); } });
-    $("jmScaleInp")?.addEventListener("input", e => { const v = activeView(); if (v.jx) { v.jx.mmPerPx = Number(e.target.value) || 0; renderJxMenuBody(); updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave(); } });
+    $("jmShowLayer")?.addEventListener("change", e => { const v = activeView(); if (v.jx) { v.jx.showLayer = e.target.checked; updateTransforms(); recordHistory("切换 .jx 矢量显隐", "jx-opt"); schedulePreviewRefresh(); scheduleAutoSave(); } });
+    $("jmShowLabels")?.addEventListener("change", e => { const v = activeView(); if (v.jx) { v.jx.showLabels = e.target.checked; updateTransforms(); recordHistory("切换 .jx 标签显隐", "jx-opt"); schedulePreviewRefresh(); scheduleAutoSave(); } });
+    $("jmScaleInp")?.addEventListener("input", e => { const v = activeView(); if (v.jx) { v.jx.mmPerPx = Number(e.target.value) || 0; renderJxMenuBody(); updateTransforms(); recordHistory("调整 .jx 像素标定", "jx-scale"); schedulePreviewRefresh(); scheduleAutoSave(); } });
 
     $("btnDrawer").addEventListener("click", () => { cs.drawerOpen = !cs.drawerOpen; renderControls(); });
     $("btnDrawerClose").addEventListener("click", () => { cs.drawerOpen = false; renderControls(); });
@@ -5096,7 +5412,7 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     $("smClear").addEventListener("click", () => {
       const v = activeView(); v.shots = []; v.activeShotId = "";
       v.right = { src: "", name: "", w: 0, h: 0, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
-      closeAllPopovers(false); renderAll(); scheduleAutoSave();
+      closeAllPopovers(false); renderAll(); recordHistory(`清空【${v.name}】实测图`); scheduleAutoSave();
     });
     $("smClose").addEventListener("click", () => closeAllPopovers(false));
     $("bmClose").addEventListener("click", () => closeAllPopovers(false));
@@ -5116,12 +5432,12 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     $("btnDrawerAddItem").addEventListener("click", () => {
       const v = activeView();
       const it = buildMeasuredItem({ index: v.items.length + 1, name: `检测项 ${v.items.length + 1}`, nom: 0, up: 0.05, low: -0.05, actual: null, trials: [] });
-      v.items.push(it); cs.activeItemId = it.id; renderAll(); scheduleAutoSave();
+      v.items.push(it); cs.activeItemId = it.id; renderAll(); recordHistory(`新增检测项：${it.name}`); scheduleAutoSave();
     });
     $("btnFixZero").addEventListener("click", () => {
       const v = activeView();
       v.items.forEach(it => { if (v.smartZeroIds.includes(it.id)) { it.status = "RISK"; it.note = "原表标准值为 0（疑似假 NG），建议核对图纸。"; } });
-      v.smartZeroIds = []; renderAll(); scheduleAutoSave(); toast("已补齐说明");
+      v.smartZeroIds = []; renderAll(); recordHistory("批量标注零标称风险项"); scheduleAutoSave(); toast("已补齐说明");
     });
 
     // 双屏选一：左图点完后的引导条动作
@@ -5189,11 +5505,15 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
       const f = findItemById(cs.editPinItemId); if (!f) return;
       f.item.status = b.dataset.st;
       document.querySelectorAll("#epStatusBar .st-chip").forEach(x => x.classList.toggle("on", x === b));
-      renderAll(); scheduleAutoSave();
+      renderAll();
+      recordHistory(`修改状态 #${f.item.globalIndex} → ${(STATUS_META[f.item.status] || {}).label || f.item.status}`);
+      scheduleAutoSave();
     });
     $("epNoteInp").addEventListener("input", e => {
       const f = findItemById(cs.editPinItemId); if (!f) return;
-      f.item.note = e.target.value; schedulePreviewRefresh(); scheduleAutoSave();
+      f.item.note = e.target.value;
+      recordHistory(`编辑备注 #${f.item.globalIndex}`, "pin-note:" + f.item.id);
+      schedulePreviewRefresh(); scheduleAutoSave();
     });
     $("epRebind").addEventListener("click", () => {
       const f = findItemById(cs.editPinItemId); if (!f) return;
@@ -5208,8 +5528,11 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     });
     $("epDelete").addEventListener("click", () => {
       const f = findItemById(cs.editPinItemId); if (!f) return;
+      const lbl = `#${f.item.globalIndex} ${f.item.name}`;
       f.item.leftPin = null; f.item.rightPin = null; f.item.shotId = ""; delete f.item.jxId; delete f.item.jxName;
-      closeAllPopovers(false); renderAll(); scheduleAutoSave();
+      closeAllPopovers(false); renderAll();
+      recordHistory(`移除画布标点 ${lbl}`);
+      scheduleAutoSave();
       toast(`已移除 #${f.item.globalIndex} 的画布标点（表格数据仍保留）`);
     });
 
@@ -5247,7 +5570,7 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     $("btnRot180").addEventListener("click", () => setRightRot((activeView().right.rot || 0) + 180));
     $("btnRotReset").addEventListener("click", () => setRightRot(0));
     $("rotSlider").addEventListener("input", e => setRightRot(Number(e.target.value)));
-    $("btnFlipX").addEventListener("click", () => { const v = activeView(); v.right.flipX = !v.right.flipX; v.align = null; cs.ghostPin = null; renderControls(); updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave(); });
+    $("btnFlipX").addEventListener("click", () => { const v = activeView(); v.right.flipX = !v.right.flipX; v.align = null; cs.ghostPin = null; renderControls(); updateTransforms(); recordHistory("水平镜像实测图"); schedulePreviewRefresh(); scheduleAutoSave(); });
     $("onionSlider").addEventListener("input", e => { cs.onionOpacity = Number(e.target.value) || 0; renderControls(); updateOnion(); });
 
     $("leftZoomIn").addEventListener("click", () => { const v = $("leftViewport"); zoomPaneAt("left", 1.25, v.clientWidth / 2, v.clientHeight / 2); });
@@ -5260,7 +5583,7 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     $("pdfNext").addEventListener("click", () => switchPdfPage(1));
 
     [["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"], ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"]]
-      .forEach(([id, k]) => $(id).addEventListener("input", e => { cs.meta[k] = e.target.value; }));
+      .forEach(([id, k]) => $(id).addEventListener("input", e => { cs.meta[k] = e.target.value; recordHistory("编辑报告抬头信息", "meta"); }));
     $("rdClose").addEventListener("click", () => $("reviewModal").classList.remove("on"));
     $("rdCancel").addEventListener("click", () => $("reviewModal").classList.remove("on"));
     $("rdApply").addEventListener("click", applyReviewModal);
@@ -5302,8 +5625,8 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
 
     // 点击空白关闭轻菜单泡；Esc 取消待绑定锚点与浮窗；按住空格临时拖拽画布
     document.addEventListener("pointerdown", e => {
-      if (!e.target.closest(".popover, #projSwitcher, #cpShot, #cpBp, #cpJx, #btnPosturePop, .pin-node, .jx-elem, #ghostPin")) {
-        if ($("shotMenuPop").classList.contains("on") || $("bpMenuPop").classList.contains("on") || $("jxMenuPop")?.classList.contains("on") || $("pinEditPopover").classList.contains("on") || $("posturePop")?.classList.contains("on") || $("projMenuPop")?.classList.contains("on")) {
+      if (!e.target.closest(".popover, #projSwitcher, #undoGroup, #cpShot, #cpBp, #cpJx, #btnPosturePop, .pin-node, .jx-elem, #ghostPin")) {
+        if ($("shotMenuPop").classList.contains("on") || $("bpMenuPop").classList.contains("on") || $("jxMenuPop")?.classList.contains("on") || $("pinEditPopover").classList.contains("on") || $("posturePop")?.classList.contains("on") || $("projMenuPop")?.classList.contains("on") || $("editHistPop")?.classList.contains("on")) {
           closeAllPopovers(false);
         }
       }
@@ -5320,6 +5643,17 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
         closeAllPopovers(true);
         ["metaModal", "reviewModal", "updateModal"].forEach(mid => $(mid)?.classList.remove("on"));
       }
+      const keyLow = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (keyLow === "z" || keyLow === "y")) {
+        const tag = (e.target?.tagName || "").toLowerCase();
+        const isTyping = tag === "input" || tag === "textarea" || !!e.target?.isContentEditable;
+        if (!isTyping) {
+          e.preventDefault();
+          if (keyLow === "y" || (keyLow === "z" && e.shiftKey)) redoAction(false);
+          else undoAction(false);
+          return;
+        }
+      }
       if (e.code === "Space" && !e.repeat) {
         const tag = (e.target?.tagName || "").toLowerCase();
         const modalOn = ["metaModal", "reviewModal", "updateModal"].some(mid => $(mid)?.classList.contains("on")) || $("projMenuPop")?.classList.contains("on");
@@ -5329,7 +5663,7 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
           renderControls();
         }
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      if ((e.ctrlKey || e.metaKey) && keyLow === "s") {
         e.preventDefault();
         saveProjectNow(true).then(r => { if (r) toast("已保存：" + r.name); });
       }
@@ -5354,6 +5688,7 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     wireAll();
     setSaveStatus("idle", "就绪");
     renderAll();
+    resetUndoHistory("初始状态");
     if (bridge) {
       const r = await bridgeRequest({ type: "ocrStatus" });
       if (r && r.ok) cs.ocrStatus = { available: !!r.available, bundled: !!r.bundled, engineLabel: r.engineLabel, message: r.message };
@@ -5362,7 +5697,7 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     }
     setOcrBusy(false);
     refreshRecentProjects();
-    window.InspectStudio = { cs, loadTwoFaceDemo, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, exportHtmlReport, saveProjectNow, openHistoryModal, refreshRecentProjects };
+    window.InspectStudio = { cs, loadTwoFaceDemo, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, exportHtmlReport, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })) };
   }
 
   boot();
