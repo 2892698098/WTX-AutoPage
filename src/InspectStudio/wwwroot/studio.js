@@ -99,7 +99,8 @@
     meta: {
       customer: "", sample: "", model: "WTX-SC系列", engineer: "",
       cycle: "2.4 s / 件", fixture: "免定制工装，直接平放载物玻璃",
-      batchCode: "", date: new Date().toISOString().slice(0, 10)
+      batchCode: "", date: new Date().toISOString().slice(0, 10),
+      uiStyle: "glass"
     },
     // 全项目共享客户图纸（可为空）
     left: { src: "", name: "", diskPath: "", w: 0, h: 0, pdfPages: 1, pdfPage: 0, _pdfB64: "", tx: 0, ty: 0, scale: 1, rot: 0, flipX: false },
@@ -2502,8 +2503,8 @@
 
   function renderMeta() {
     if (document.activeElement !== $("docTitleInput")) $("docTitleInput").value = cs.title || "未命名检测报告";
-    [["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"], ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"]]
-      .forEach(([id, k]) => { const el = $(id); if (el && document.activeElement !== el) el.value = cs.meta[k] || ""; });
+    [["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"], ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"], ["mUiStyle", "uiStyle"]]
+      .forEach(([id, k]) => { const el = $(id); if (el && document.activeElement !== el) el.value = cs.meta[k] || (k === "uiStyle" ? "glass" : ""); });
   }
 
   function renderAll() {
@@ -2728,9 +2729,10 @@
     const dateStr = cs.meta.date || new Date().toISOString().slice(0, 10);
     const cycle = cs.meta.cycle || "≤ 2.5 s / 件";
     const fixture = cs.meta.fixture || "免定制工装，直接平放载物玻璃";
+    const uiStyle = cs.meta.uiStyle === "industrial" ? "industrial" : "glass";
 
     const payload = {
-      customer, sample, model: modelKey, engineer, date: dateStr, cycle, fixture,
+      customer, sample, model: modelKey, engineer, date: dateStr, cycle, fixture, uiStyle,
       batchCode: cs.meta.batchCode || "", maxTrials, items: exportItems, views: exportViews,
       models: MODELS_DB, blueprint: { src: bpInline || "", name: cs.left.name || "客户图纸" }
     };
@@ -2741,11 +2743,11 @@
     ).join("");
 
     return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-ui="${uiStyle}">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-<meta name="theme-color" content="#0f172a"/>
+<meta name="theme-color" id="meta-theme-color" content="${uiStyle === "industrial" ? "#182230" : "#0f172a"}"/>
 <title>${esc(customer)} · ${esc(sample)} 交互式检测报告</title>
 <style>
 :root{color-scheme:light;--navy:#0f172a;--blue:#1d4ed8;--blue-b:#2563eb;--blue-s:rgba(239,246,255,.84);--blue-l:rgba(147,197,253,.65);--ok:#059669;--ok-s:rgba(236,253,245,.88);--ok-l:rgba(110,231,183,.68);--ng:#dc2626;--ng-s:rgba(254,242,242,.90);--ng-l:rgba(252,165,165,.70);--warn:#b45309;--warn-s:rgba(255,251,235,.90);--warn-l:rgba(252,211,77,.74);--text:#0f172a;--text2:#334155;--muted:#475569;--bd:rgba(255,255,255,.72);--bds:rgba(148,163,184,.34);--lg:linear-gradient(135deg,rgba(255,255,255,.76) 0%,rgba(238,245,255,.56) 100%);--lg-strong:linear-gradient(140deg,rgba(255,255,255,.88) 0%,rgba(240,246,255,.74) 100%);--lg-dark:linear-gradient(155deg,rgba(15,23,42,.76) 0%,rgba(30,41,59,.62) 100%);--lg-sh:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(148,163,184,.16),0 14px 36px -10px rgba(15,23,42,.16),0 2px 8px rgba(15,23,42,.05);--lg-dark-sh:inset 0 1px 0 rgba(255,255,255,.32),0 14px 36px -10px rgba(2,6,23,.42);--ease:cubic-bezier(.22,1,.36,1)}
@@ -3031,6 +3033,152 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .qchip .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}.qchip.is-ng .dot{background:var(--ng)}.qchip.is-warn .dot{background:var(--warn)}
 .qchip.active{background:linear-gradient(135deg,#2563eb,#0ea5e9);border-color:transparent;color:#fff}.qchip.active .dot{background:#fff}
 
+/* 顶部导航风格切换胶囊（电脑端隐藏在悬停导航内，不改现有桌面主画面） */
+.tn-style-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:999px;background:rgba(226,232,240,.66);border:1px solid rgba(255,255,255,.78);flex:none}
+.tn-style-btn{border:none;background:transparent;color:var(--text2);font-size:11.5px;font-weight:700;padding:3.5px 9px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s,box-shadow .15s}
+.tn-style-btn:hover{color:var(--navy);background:rgba(255,255,255,.65)}
+.tn-style-btn.active{background:#fff;color:var(--navy);box-shadow:0 2px 6px rgba(15,23,42,.12)}
+
+/* 移动端专用顶栏 / 底部导航 / 舞台快捷栏 / 弹层遮罩（桌面端完全隐藏） */
+.mob-top-bar,.mob-bottom-nav,.mob-stage-bar,.mob-sheet-backdrop{display:none}
+.mob-sheet-backdrop{position:fixed;inset:0;z-index:74;background:rgba(15,23,42,.44);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.mob-sheet-backdrop.on{display:block}
+.mob-dim-close{display:none}
+
+/* ==========================================================================
+   第二套视觉风格：工业冷静（Precision Metrology · 哑光钛灰 / 精密钢蓝 / 无反光）
+   ========================================================================== */
+html[data-ui="industrial"]{
+  --navy:#131c28;--blue:#0f4c81;--blue-b:#0284c7;--blue-s:#e8f1f8;--blue-l:#9fc2df;
+  --ok:#0f766e;--ok-s:#e7f6f4;--ok-l:#8fd0c8;
+  --ng:#b91c1c;--ng-s:#fcecec;--ng-l:#e8a8a8;
+  --warn:#a16207;--warn-s:#faf3e0;--warn-l:#e4c986;
+  --text:#131c28;--text2:#334155;--muted:#526175;
+  --bd:#c5d0de;--bds:#aebccf;
+  --lg:#ffffff;--lg-strong:#f7f9fc;--lg-dark:#182230;
+  --lg-sh:0 1px 3px rgba(15,23,42,.08);
+  --lg-dark-sh:0 6px 18px rgba(15,23,42,.26);
+}
+html[data-ui="industrial"] body{
+  background:#e7ecf2;
+  background-image:linear-gradient(rgba(15,23,42,.038) 1px,transparent 1px),linear-gradient(90deg,rgba(15,23,42,.038) 1px,transparent 1px);
+  background-size:24px 24px;
+}
+html[data-ui="industrial"] .card,
+html[data-ui="industrial"] .rp-pane,
+html[data-ui="industrial"] .rp-pane-head,
+html[data-ui="industrial"] .top-nav-tab,
+html[data-ui="industrial"] .top-nav-bar,
+html[data-ui="industrial"] .deck-arrow,
+html[data-ui="industrial"] .rp-split-pill,
+html[data-ui="industrial"] .dim-panel-box,
+html[data-ui="industrial"] .spc-sheet,
+html[data-ui="industrial"] .spc-edge-dock,
+html[data-ui="industrial"] .hero-card,
+html[data-ui="industrial"] .kpi,
+html[data-ui="industrial"] .spec-c,
+html[data-ui="industrial"] .maint-card,
+html[data-ui="industrial"] .tbl-loc-pop,
+html[data-ui="industrial"] .seg,
+html[data-ui="industrial"] .badge,
+html[data-ui="industrial"] .dim-dd-btn,
+html[data-ui="industrial"] .rp-zbtn,
+html[data-ui="industrial"] .rp-zoom-btn,
+html[data-ui="industrial"] .rp-sync-btn,
+html[data-ui="industrial"] .mob-top-bar,
+html[data-ui="industrial"] .mob-bottom-nav,
+html[data-ui="industrial"] .mob-stage-bar{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+html[data-ui="industrial"] .card{background:#fff;border:1px solid #c5d0de;border-radius:8px;box-shadow:0 1px 3px rgba(15,23,42,.07)}
+html[data-ui="industrial"] .card.hero-stage{background:#eef2f7;border:1px solid #c5d0de}
+html[data-ui="industrial"] .page-num-pill{border-radius:4px;background:#0f4c81;letter-spacing:.04em}
+html[data-ui="industrial"] .badge{border-radius:4px}
+html[data-ui="industrial"] .glass-pin-btn{border-radius:4px;background:#f3f6fa;border-color:#c5d0de;color:#334155}
+html[data-ui="industrial"] .glass-pin-btn:hover{background:#e2e8f0;color:#0f172a;border-color:#94a3b8}
+html[data-ui="industrial"] .glass-pin-btn.on{background:#0f4c81;border-color:#0f4c81;color:#fff;box-shadow:none}
+html[data-ui="industrial"] .top-nav-tab{border-radius:0 0 6px 6px;background:#182230;border:1px solid #334155;border-top:none;color:#e2e8f0;box-shadow:0 4px 12px rgba(15,23,42,.20)}
+html[data-ui="industrial"] .top-nav-tab:hover{background:#0f4c81;color:#fff}
+html[data-ui="industrial"] .top-nav-tab .tn-pg{color:#7dd3fc}
+html[data-ui="industrial"] .top-nav-bar{border-radius:6px;background:#182230;border:1px solid #334155;border-bottom:2px solid #0284c7;box-shadow:0 10px 26px rgba(15,23,42,.28)}
+html[data-ui="industrial"] .tn-brand{border-right-color:#334155}
+html[data-ui="industrial"] .tn-title{color:#f8fafc}
+html[data-ui="industrial"] .tn-sub{color:#94a3b8}
+html[data-ui="industrial"] .tn-tabs{background:#0f172a;border-radius:4px;padding:2px}
+html[data-ui="industrial"] .tn-tab{border-radius:3px;color:#cbd5e1}
+html[data-ui="industrial"] .tn-tab:hover{background:#243247;color:#fff}
+html[data-ui="industrial"] .tn-tab.active{background:#0284c7;color:#fff;box-shadow:none}
+html[data-ui="industrial"] .tn-style-seg{background:#0f172a;border-color:#334155;border-radius:4px}
+html[data-ui="industrial"] .tn-style-btn{border-radius:3px;color:#94a3b8}
+html[data-ui="industrial"] .tn-style-btn:hover{background:#243247;color:#f8fafc}
+html[data-ui="industrial"] .tn-style-btn.active{background:#334155;color:#7dd3fc;box-shadow:none}
+html[data-ui="industrial"] .top-nav-bar .glass-pin-btn{background:#243247;border-color:#3b4d66;color:#cbd5e1}
+html[data-ui="industrial"] .top-nav-bar .glass-pin-btn.on{background:#0284c7;border-color:#0284c7;color:#fff}
+html[data-ui="industrial"] .deck-arrow{border-radius:4px;background:#182230;border:1px solid #334155;color:#e2e8f0;opacity:.62;box-shadow:0 4px 12px rgba(15,23,42,.18)}
+html[data-ui="industrial"] .deck-arrow:hover{background:#0f4c81;border-color:#0284c7;color:#fff;opacity:1}
+html[data-ui="industrial"] .seg{background:#e3e9f1;border:1px solid #c5d0de;border-radius:5px;padding:2px}
+html[data-ui="industrial"] .seg button{border-radius:3px;color:#475569}
+html[data-ui="industrial"] .seg button.active{background:#182230;color:#fff;box-shadow:none}
+html[data-ui="industrial"] .rp-pane{border-radius:6px;background:#fff;border:1px solid #b9c6d6;box-shadow:0 1px 4px rgba(15,23,42,.08)}
+html[data-ui="industrial"] .rp-pane-head{background:#182230;border-bottom:2px solid #0284c7;color:#f1f5f9}
+html[data-ui="industrial"] .rp-pane-title{color:#f1f5f9;font-size:12px;letter-spacing:.01em}
+html[data-ui="industrial"] .rp-global-tools{border-right-color:#334155}
+html[data-ui="industrial"] .rp-global-tools .seg{background:#0f172a;border-color:#334155}
+html[data-ui="industrial"] .rp-global-tools .seg button{color:#cbd5e1}
+html[data-ui="industrial"] .rp-global-tools .seg button.active{background:#0284c7;color:#fff}
+html[data-ui="industrial"] .rp-zbtn,html[data-ui="industrial"] .rp-zoom-btn,html[data-ui="industrial"] .rp-sync-btn{border-radius:4px;background:#243247;border:1px solid #3b4d66;color:#e2e8f0}
+html[data-ui="industrial"] .rp-zbtn:hover,html[data-ui="industrial"] .rp-zoom-btn:hover,html[data-ui="industrial"] .rp-sync-btn:hover{background:#0284c7;border-color:#38bdf8;color:#fff}
+html[data-ui="industrial"] .rp-zbtn.on,html[data-ui="industrial"] .rp-sync-btn.active{background:#0f4c81;border-color:#38bdf8;color:#fff;box-shadow:none}
+html[data-ui="industrial"] .dim-dd-btn{border-radius:4px;background:#0f4c81;border:1px solid #38bdf8;color:#fff;box-shadow:none}
+html[data-ui="industrial"] .dim-dd-btn .dd-cnt{border-radius:3px;background:#0284c7}
+html[data-ui="industrial"] .rp-stage{background:#dce3ec;background-image:radial-gradient(rgba(15,23,42,.08) 1px,transparent 1px);background-size:18px 18px}
+html[data-ui="industrial"] .rp-rot-box img{border-radius:2px;box-shadow:0 2px 10px rgba(15,23,42,.18)}
+html[data-ui="industrial"] .rp-split-pill{border-radius:6px;background:#182230;border:1px solid #334155;box-shadow:0 4px 12px rgba(15,23,42,.22)}
+html[data-ui="industrial"] .rp-split-btn{border-radius:4px;background:#243247;color:#e2e8f0}
+html[data-ui="industrial"] .rp-split-btn:hover{background:#0284c7;color:#fff}
+html[data-ui="industrial"] .dim-panel-box{border-radius:8px;background:#f8fafc;border:1px solid #94a3b8;box-shadow:0 12px 30px rgba(15,23,42,.20)}
+html[data-ui="industrial"] .dim-row{border-radius:5px;background:#fff;border:1px solid #d5dfe9;border-left:3px solid #cbd5e1;box-shadow:none}
+html[data-ui="industrial"] .dim-row:hover{background:#edf4fb;border-color:#94a3b8;transform:none}
+html[data-ui="industrial"] .dim-row.is-warn{border-left-color:#b45309;background:#fdf8eb}
+html[data-ui="industrial"] .dim-row.is-ng{border-left-color:#b91c1c;background:#fdf0f0}
+html[data-ui="industrial"] .dim-row.active{background:#182230;border-color:#182230;border-left:3px solid #0284c7;color:#fff;box-shadow:none}
+html[data-ui="industrial"] .dim-num{border-radius:3px;background:#e2e8f0}
+html[data-ui="industrial"] .dim-row.active .dim-num{background:#0284c7;color:#fff}
+html[data-ui="industrial"] .spc-edge-dock{border-radius:5px;background:#182230;border:1px solid #334155;border-top:2px solid #0284c7;box-shadow:0 6px 18px rgba(15,23,42,.26)}
+html[data-ui="industrial"] .spc-sheet{border-radius:7px;background:#f4f7fb;border:1px solid #94a3b8;border-top:2px solid #0f4c81;box-shadow:0 8px 24px rgba(15,23,42,.18)}
+html[data-ui="industrial"] .spc-ctrl-col,html[data-ui="industrial"] .spc-svg-wrap{border-radius:5px;background:#fff;border:1px solid #c5d0de;box-shadow:none}
+html[data-ui="industrial"] .spc-spec-chip{border-radius:4px;background:#eef2f7;border-color:#cbd5e1}
+html[data-ui="industrial"] .hero-card{border-radius:5px;background:#fff;border:1px solid #c5d0de;box-shadow:none}
+html[data-ui="industrial"] .hero-card.primary{background:#182230;border-color:#182230;border-left:3px solid #0284c7}
+html[data-ui="industrial"] .hero-card.primary.is-warn{background:#3b2709;border-color:#a16207;border-left:3px solid #f59e0b}
+html[data-ui="industrial"] .hero-card.primary.is-ng{background:#3d1212;border-color:#b91c1c;border-left:3px solid #ef4444}
+html[data-ui="industrial"] .hero-pill{border-radius:4px}
+html[data-ui="industrial"] .ind-meta-strip{border-radius:5px;background:#eef2f7;border-color:#c5d0de}
+html[data-ui="industrial"] .ind-tbl-wrap{border-radius:5px;background:#fff;border:1px solid #aebccf;box-shadow:none}
+html[data-ui="industrial"] .ind-tbl th{background:#182230;border-bottom:2px solid #0284c7}
+html[data-ui="industrial"] .ind-tbl td{border-bottom-color:#d5dfe9;border-right-color:#e2e8f0}
+html[data-ui="industrial"] .ind-tbl tbody tr:nth-child(even){background:#f7f9fc}
+html[data-ui="industrial"] .ind-tbl tbody tr:hover{background:#e7f0f9}
+html[data-ui="industrial"] .ind-tbl tbody tr.is-sel{box-shadow:inset 3px 0 0 #0f4c81;background:#ddeaf7}
+html[data-ui="industrial"] .tbl-loc-btn .loc-ico{border-radius:3px;background:#e5eef8;color:#0f4c81}
+html[data-ui="industrial"] .tbl-loc-btn:hover .loc-ico{background:#0f4c81;color:#fff}
+html[data-ui="industrial"] .tbl-loc-pop{border-radius:8px;background:#fff;border:1px solid #64748b;border-top:3px solid #0f4c81;box-shadow:0 18px 42px rgba(15,23,42,.30)}
+html[data-ui="industrial"] .tlp-pane{border-radius:5px;background:#dde4ed;border-color:#c5d0de}
+html[data-ui="industrial"] .tlp-cap{background:#f1f5f9;border-bottom-color:#cbd5e1}
+html[data-ui="industrial"] .tlp-jump{border-radius:4px;background:#0f4c81;box-shadow:none}
+html[data-ui="industrial"] .kpi{border-radius:6px;background:#f8fafc;border:1px solid #c5d0de;box-shadow:none}
+html[data-ui="industrial"] .kpi.hl{border-left:4px solid #0f4c81;background:#fff}
+html[data-ui="industrial"] .kpi-chip{border-radius:4px}
+html[data-ui="industrial"] .spec-c{border-radius:5px;background:#f8fafc;border:1px solid #c5d0de;box-shadow:none}
+html[data-ui="industrial"] .maint-card{border-radius:6px;background:#f8fafc;border:1px solid #c5d0de;border-top:3px solid #0f4c81;box-shadow:none}
+html[data-ui="industrial"] .maint-ico{border-radius:5px;background:#e5eef8;border-color:#b9cfe5;color:#0f4c81}
+html[data-ui="industrial"] .maint-foot{border-radius:5px;background:#eef2f7;border-color:#c5d0de}
+html[data-ui="industrial"] .qchip{border-radius:4px;background:#fff;border:1px solid #c5d0de;color:#334155}
+html[data-ui="industrial"] .qchip.active{background:#0f4c81;border-color:#0f4c81;color:#fff}
+html[data-ui="industrial"] .lb{background:rgba(15,23,42,.92)}
+html[data-ui="industrial"] .lb-top{background:#182230;border-bottom:2px solid #0284c7}
+html[data-ui="industrial"] .lb-close-btn{border-radius:4px;background:#0f4c81;border-color:#38bdf8}
+
 @media(max-width:1240px){
   .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
   .spc-grid{grid-template-columns:clamp(180px,18%,210px) minmax(0,1fr) clamp(276px,29%,330px)}
@@ -3040,29 +3188,182 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
   .spc-sheet{max-height:min(42vh,320px);overflow-y:auto}
   .spec-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* ==========================================================================
+   移动端专属自适应排版（<= 860px）：不干扰电脑端输出，针对竖屏/横屏手机重新编排
+   ========================================================================== */
 @media(max-width:860px){
-  .top-nav-tab{display:none!important}
-  .top-nav-bar{top:0;left:0;right:0;transform:none!important;opacity:1!important;pointer-events:auto!important;max-width:none;width:100%;border-radius:0;border:none;border-bottom:1px solid rgba(255,255,255,.8);padding:6px 8px;justify-content:center}
-  .tn-brand,.top-nav-bar .glass-pin-btn{display:none!important}
-  .tn-tabs{width:100%;justify-content:space-between}
-  .tn-tab{flex:1;padding:5px 4px;font-size:12px;text-align:center}
-  .deck-viewport{top:42px;height:calc(100vh - 42px)}
-  .deck-slide.slide-stage{overflow-y:auto;padding:8px}
-  .card.hero-stage{flex:none;height:auto;overflow:visible}
-  .dual-wrap{flex-direction:column;gap:10px}
-  .rp-splitter{display:none!important}
-  .rp-pane{flex:none!important;height:clamp(250px,40vh,360px)}
-  .dual-wrap.view-left .rp-pane-right,.dual-wrap.view-right .rp-pane-left{height:0;margin:0;border-width:0}
-  .dim-dd-btn,.spc-edge-dock,.deck-arrow{display:none!important}
-  .dim-drawer,.spc-drawer{position:static;transform:none!important;opacity:1!important;pointer-events:auto!important;width:100%;max-width:none;max-height:none;margin-top:10px}
-  .dim-panel-box{max-height:300px}
-  .spc-sheet{max-height:none;overflow:visible}
-  .mobile-chips{display:flex}
-  .slide-inner{padding:0 2px 24px;margin-top:4px}
-  .maint-grid,.spec-grid,.tlp-grid{grid-template-columns:1fr}
+  .top-nav-tab,.top-nav-bar,.rp-splitter,.rp-global-tools,.spc-edge-dock,.deck-arrow,.spc-ctrl-acts{display:none!important}
+
+  /* 移动端顶部极简标题栏（含一键液态玻璃 / 工业冷静切换） */
+  .mob-top-bar{
+    position:fixed;top:0;left:0;right:0;z-index:62;height:44px;padding:0 10px;
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    background:rgba(255,255,255,.88);backdrop-filter:blur(24px) saturate(190%);-webkit-backdrop-filter:blur(24px) saturate(190%);
+    border-bottom:1px solid rgba(148,163,184,.26);box-shadow:0 4px 14px -6px rgba(15,23,42,.12);
+  }
+  .mtb-brand{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+  .mtb-title{font-size:13.5px;font-weight:800;color:var(--navy);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mtb-sub{font-size:10.5px;font-weight:700;padding:1.5px 6px;border-radius:999px;background:var(--blue-s);color:var(--blue);flex-shrink:0;white-space:nowrap}
+  .mob-land-tabs{display:none;align-items:center;gap:3px;flex-shrink:0}
+  .mob-land-tabs button{border:none;background:transparent;color:var(--text2);font-size:11.5px;font-weight:700;padding:4px 8px;border-radius:999px;cursor:pointer;white-space:nowrap}
+  .mob-land-tabs button.active{background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff}
+  .mtb-ui-btn{
+    display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border-radius:999px;flex-shrink:0;
+    border:1px solid rgba(148,163,184,.36);background:rgba(255,255,255,.85);color:var(--navy);
+    font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;
+  }
+  html[data-ui="industrial"] .mob-top-bar{background:#182230;border-bottom:2px solid #0284c7;box-shadow:none}
+  html[data-ui="industrial"] .mtb-title{color:#f8fafc}
+  html[data-ui="industrial"] .mtb-sub{border-radius:3px;background:#243247;color:#7dd3fc}
+  html[data-ui="industrial"] .mtb-ui-btn{border-radius:4px;background:#243247;border-color:#3b4d66;color:#f1f5f9}
+  html[data-ui="industrial"] .mob-land-tabs button{border-radius:3px;color:#cbd5e1}
+  html[data-ui="industrial"] .mob-land-tabs button.active{background:#0284c7;color:#fff}
+
+  /* 移动端底部 4 页拇指导航栏 */
+  .mob-bottom-nav{
+    position:fixed;left:0;right:0;bottom:0;z-index:62;
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+    padding:5px 6px calc(5px + env(safe-area-inset-bottom));
+    background:rgba(255,255,255,.90);backdrop-filter:blur(26px) saturate(190%);-webkit-backdrop-filter:blur(26px) saturate(190%);
+    border-top:1px solid rgba(148,163,184,.26);box-shadow:0 -6px 20px -8px rgba(15,23,42,.16);
+  }
+  .mbn-btn{
+    border:none;background:transparent;color:var(--muted);padding:4px 2px;border-radius:12px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    font-size:11px;font-weight:700;cursor:pointer;transition:background .15s,color .15s;
+  }
+  .mbn-btn .mbn-ico{font-size:15px;line-height:1}
+  .mbn-btn.active{background:rgba(37,99,235,.12);color:var(--blue)}
+  html[data-ui="industrial"] .mob-bottom-nav{background:#182230;border-top:1px solid #334155;box-shadow:none}
+  html[data-ui="industrial"] .mbn-btn{border-radius:4px;color:#94a3b8}
+  html[data-ui="industrial"] .mbn-btn.active{background:#0f4c81;color:#fff}
+
+  .deck-viewport{top:44px;bottom:calc(54px + env(safe-area-inset-bottom));height:auto}
+  .deck-slide{padding:8px 8px 18px}
+  .deck-slide.slide-stage{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 8px 18px}
+  .card{padding:12px;border-radius:14px}
+  .card.hero-stage{flex:none;height:auto;overflow:visible;padding:8px}
+  .card-head{margin-bottom:8px;gap:6px}
+  .card-head h2{font-size:15px}
+
+  /* 第 1 页手机端专属控制条（双图/图纸/实测 + 多面 + 清单抽屉 + 复位） */
+  .mob-stage-bar{
+    display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;
+    margin-bottom:8px;padding:5px 7px;border-radius:12px;
+    background:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.92);
+    box-shadow:0 2px 8px rgba(15,23,42,.06);
+  }
+  .mob-stage-bar .seg{padding:2px;gap:2px}
+  .mob-stage-bar .seg button{padding:3.5px 9px;font-size:12px}
+  .mob-bar-r{display:inline-flex;align-items:center;gap:5px;margin-left:auto}
+  .mob-act-btn{
+    display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 9px;border-radius:999px;
+    border:1px solid rgba(148,163,184,.36);background:rgba(255,255,255,.92);color:var(--navy);
+    font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;
+  }
+  .mob-act-btn.primary{background:var(--lg-dark);border-color:rgba(148,163,184,.36);color:#f8fafc}
+  html[data-ui="industrial"] .mob-stage-bar{border-radius:5px;background:#fff;border:1px solid #c5d0de;box-shadow:none}
+  html[data-ui="industrial"] .mob-act-btn{border-radius:4px;background:#f1f5f9;border-color:#c5d0de;color:#131c28}
+  html[data-ui="industrial"] .mob-act-btn.primary{background:#0f4c81;border-color:#0f4c81;color:#fff}
+
+  /* 第 1 页画布：单图宽大清晰，双图紧凑上下堆叠，标题栏零溢出 */
+  .dual-wrap{flex-direction:column;gap:8px}
+  .rp-pane{flex:none!important;height:clamp(198px,28vh,252px);border-radius:12px}
+  .dual-wrap.single .rp-pane,.dual-wrap.view-left .rp-pane-left,.dual-wrap.view-right .rp-pane-right{height:clamp(285px,44vh,410px)}
+  .dual-wrap.view-left .rp-pane-right,.dual-wrap.view-right .rp-pane-left{height:0!important;min-height:0;margin:0;border-width:0;opacity:0;overflow:hidden}
+  .rp-pane-head{padding:4px 8px;min-height:32px;font-size:12px}
+  .rp-zbtn{min-width:24px;height:24px;padding:0 6px;font-size:11.5px}
+  .rp-zval{min-width:38px;font-size:11px}
+  .rp-zoom-btn{height:24px;padding:0 8px;font-size:11px}
+  .rp-stage{padding:6px}
+
+  /* 快捷横向尺寸条 */
+  .mobile-chips{display:flex;padding:8px 0 2px;gap:6px;scroll-snap-type:x proximity}
+  .qchip{scroll-snap-align:center;padding:5.5px 10px;font-size:12px}
+
+  /* 手机端尺寸清单改为底部滑出弹层（不再重复占满 300px 静态空间） */
+  .dim-drawer{
+    position:fixed;left:8px;right:8px;bottom:calc(60px + env(safe-area-inset-bottom));top:auto;
+    width:auto;max-width:none;max-height:66vh;z-index:76;
+    transform:translateY(115%);transform-origin:bottom center;opacity:0;pointer-events:none;
+  }
+  .dim-drawer.is-open{transform:translateY(0);opacity:1;pointer-events:auto}
+  .dim-panel-box{max-height:66vh;border-radius:16px}
+  #rp-dim-pin{display:none!important}
+  .mob-dim-close{display:inline-flex!important}
+
+  /* 手机端 SPC 卡片：紧凑单行头 + 全宽折线 + 清晰分层 KPI 卡 */
+  .spc-drawer{position:static;transform:none!important;opacity:1!important;pointer-events:auto!important;width:100%;max-width:none;margin-top:8px}
+  .spc-sheet{max-height:none;overflow:visible;padding:9px;border-radius:14px}
+  .spc-grid{grid-template-columns:1fr;gap:8px}
+  .spc-ctrl-col{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:7px 9px}
+  #rp-spc-meta{min-width:0;flex:1 1 160px}
+  .spc-ctrl-col .seg{width:auto;flex:none}
+  .spc-svg{max-height:165px}
+  .spc-metrics{display:grid;grid-template-columns:1fr;gap:6px}
+  .hero-card{padding:8px 10px;min-height:38px;gap:6px}
+  .hero-val{font-size:15.5px}
+  .hero-val.range-val{font-size:12.5px}
+  .spc-note{white-space:normal;line-height:1.45}
+
+  /* 第 2 页工业数据表：冻结前两列（# 与 名称），预览卡居中模态弹层 */
+  .slide-inner{padding:0;margin-top:0;gap:10px}
+  .ind-meta-strip{flex-direction:column;align-items:flex-start;gap:4px;padding:8px 10px;font-size:11.5px}
+  .ind-tbl-wrap{max-height:none;-webkit-overflow-scrolling:touch}
+  .ind-tbl{font-size:12px}
+  .ind-tbl th,.ind-tbl td{padding:7px 8px}
+  .ind-tbl:not(.raw-mode) th:nth-child(1),.ind-tbl:not(.raw-mode) td:nth-child(1){position:sticky;left:0;z-index:3;width:34px;min-width:34px;max-width:34px;padding-left:4px;padding-right:4px;background:#f8fafc}
+  .ind-tbl:not(.raw-mode) th:nth-child(2),.ind-tbl:not(.raw-mode) td:nth-child(2){position:sticky;left:34px;z-index:3;background:#fff;box-shadow:2px 0 6px -2px rgba(15,23,42,.12)}
+  .ind-tbl:not(.raw-mode) tr.is-warn td:nth-child(1),.ind-tbl:not(.raw-mode) tr.is-warn td:nth-child(2){background:#fffbeb}
+  .ind-tbl:not(.raw-mode) tr.is-ng td:nth-child(1),.ind-tbl:not(.raw-mode) tr.is-ng td:nth-child(2){background:#fef2f2}
+  .ind-tbl:not(.raw-mode) tr.is-sel td:nth-child(1),.ind-tbl:not(.raw-mode) tr.is-sel td:nth-child(2){background:#dbeafe}
+  .ind-tbl:not(.raw-mode) th:nth-child(1),.ind-tbl:not(.raw-mode) th:nth-child(2){z-index:5;background:#0f172a}
+  html[data-ui="industrial"] .ind-tbl:not(.raw-mode) th:nth-child(1),html[data-ui="industrial"] .ind-tbl:not(.raw-mode) th:nth-child(2){background:#182230}
+  .tbl-loc-pop{
+    left:10px!important;right:10px!important;top:50%!important;transform:translateY(-50%)!important;
+    width:auto!important;max-width:none!important;max-height:80vh;overflow-y:auto;z-index:82;padding:10px;
+  }
+  .tlp-grid{grid-template-columns:1fr;gap:8px}
+  .tlp-cvs,.tlp-empty{height:152px}
+
+  /* 第 3 页选型 KPI 2x2 紧凑网格 & 第 4 页维护卡片 */
+  .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px!important}
+  .kpi{padding:10px 11px;gap:5px;border-radius:12px}
+  .kpi .k{font-size:11.5px}
+  .kpi-chip{font-size:10.5px;padding:1.5px 6px}
+  .kpi .v{font-size:16px}
+  .kpi .v.v-text{font-size:12.5px}
+  .spec-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+  .spec-c{padding:10px 11px;border-radius:10px}
+  .spec-c span{font-size:11.5px}
+  .spec-c strong{font-size:13px;margin-top:3px}
+  .maint-grid{grid-template-columns:1fr;gap:10px}
+  .maint-card{padding:13px 14px;border-radius:12px}
+  .maint-ico{width:30px;height:30px;font-size:15px}
+  .maint-card h3{font-size:14px}
+  .maint-card p{font-size:12.5px;line-height:1.6}
+  .maint-foot{flex-direction:column;align-items:flex-start;gap:4px;padding:10px 12px;font-size:11.5px}
+  .lb-tip{display:none!important}
+  .lb-top{padding:8px 10px;font-size:12.5px}
 }
-@media(max-width:600px){
-  .kpi-strip{grid-template-columns:1fr}
+@media(max-width:520px){
+  .spec-grid{grid-template-columns:1fr}
+  .mtb-sub{display:none}
+}
+/* 手机横屏（如 844×390）：收起底部导航释放纵高，4 页入口并入 38px 顶栏，双图恢复左右并排 */
+@media(max-height:500px) and (max-width:920px){
+  .mob-top-bar{height:38px;padding:0 8px}
+  .mob-land-tabs{display:inline-flex}
+  .mob-bottom-nav{display:none!important}
+  .deck-viewport{top:38px;bottom:0}
+  .dual-wrap{flex-direction:row;gap:8px}
+  .rp-pane{flex:1 1 50%!important;height:clamp(210px,62vh,300px)!important}
+  .dual-wrap.single .rp-pane,.dual-wrap.view-left .rp-pane-left,.dual-wrap.view-right .rp-pane-right{flex:1 1 100%!important;height:clamp(220px,66vh,310px)!important}
+  .dual-wrap.view-left .rp-pane-right,.dual-wrap.view-right .rp-pane-left{flex:0 0 0%!important;width:0;height:0!important}
+  .dim-drawer{bottom:10px;max-height:80vh}
+  .tlp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tlp-cvs,.tlp-empty{height:132px}
 }
 </style>
 </head>
@@ -3079,12 +3380,38 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
     <button type="button" class="tn-tab" data-page="2">3 · 选型与介绍</button>
     <button type="button" class="tn-tab" data-page="3">4 · 维护与边界</button>
   </div>
+  <div class="tn-style-seg" id="tn-style-seg" title="切换界面视觉风格（液态玻璃 / 工业冷静）">
+    <button type="button" class="tn-style-btn${uiStyle === "glass" ? " active" : ""}" data-ui="glass">液态玻璃</button>
+    <button type="button" class="tn-style-btn${uiStyle === "industrial" ? " active" : ""}" data-ui="industrial">工业冷静</button>
+  </div>
   <button type="button" class="glass-pin-btn" id="tn-pin" title="固定 / 取消固定顶部导航">📌</button>
 </nav>
 <button type="button" class="top-nav-tab" id="rp-top-tab" title="鼠标靠近或点击展开导航菜单">
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg>
   <span class="tn-pg" id="tn-pg-ind">1/4</span>
 </button>
+
+<!-- 移动端专属极简顶栏 + 横屏内联导航 + 底部 4 页拇指导航（桌面端完全隐藏） -->
+<header class="mob-top-bar" id="mob-top-bar">
+  <div class="mtb-brand">
+    <span class="mtb-title">${esc(customer)} · ${esc(sample)}</span>
+    <span class="mtb-sub">${esc(modelKey)}</span>
+  </div>
+  <div class="mob-land-tabs" id="mob-land-tabs">
+    <button type="button" class="active" data-page="0">对照</button>
+    <button type="button" data-page="1">数据</button>
+    <button type="button" data-page="2">选型</button>
+    <button type="button" data-page="3">维护</button>
+  </div>
+  <button type="button" class="mtb-ui-btn" id="mob-ui-toggle" title="切换液态玻璃 / 工业冷静风格">${uiStyle === "industrial" ? "▣ 工业冷静" : "❖ 液态玻璃"}</button>
+</header>
+<nav class="mob-bottom-nav" id="mob-bottom-nav" aria-label="移动端页面切换">
+  <button type="button" class="mbn-btn active" data-page="0"><span class="mbn-ico">📐</span><span>图纸对照</span></button>
+  <button type="button" class="mbn-btn" data-page="1"><span class="mbn-ico">📊</span><span>数据表</span></button>
+  <button type="button" class="mbn-btn" data-page="2"><span class="mbn-ico">⚙</span><span>选型</span></button>
+  <button type="button" class="mbn-btn" data-page="3"><span class="mbn-ico">🛡</span><span>维护</span></button>
+</nav>
+<div class="mob-sheet-backdrop" id="mob-sheet-backdrop"></div>
 
 <!-- 左右边缘轻盈翻页按钮 -->
 <button type="button" class="deck-arrow deck-arrow-l is-hidden" id="deck-prev" title="上一页 (←)">‹</button>
@@ -3096,6 +3423,18 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
     <!-- ==================== 第 1 页：全屏图纸实测对照 & 中央收起展开标 & 超薄三栏 SPC ==================== -->
     <div class="deck-slide slide-stage" id="slide-0">
       <section class="card hero-stage" id="sec-compare">
+        <div class="mob-stage-bar" id="mob-stage-bar">
+          ${hasBoth ? `<div class="seg" id="mob-view-seg">
+            <button type="button" class="active" data-vm="dual">双图</button>
+            <button type="button" data-vm="left">图纸</button>
+            <button type="button" data-vm="right">实测</button>
+          </div>` : ""}
+          <div class="seg" id="mob-face-seg" style="display:none;"></div>
+          <div class="mob-bar-r">
+            <button type="button" class="mob-act-btn primary" id="mob-dim-btn">☰ 清单 (${exportItems.length})</button>
+            <button type="button" class="mob-act-btn" id="mob-reset-btn" title="复位视野">↺</button>
+          </div>
+        </div>
         <div class="visual-workspace${(bpInline || hasAnyShot) ? "" : " no-visual"}">
           ${(bpInline || hasAnyShot) ? `<div class="dual-wrap${hasBoth ? "" : " single"}" id="rp-dual">
             <div class="rp-pane rp-pane-left" id="rp-pane-left" style="${bpInline ? "" : "display:none"}">
@@ -3160,6 +3499,7 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
               <div style="display:flex;align-items:center;gap:6px;">
                 <strong class="dim-panel-title">尺寸清单 (${exportItems.length})</strong>
                 <button type="button" class="glass-pin-btn" id="rp-dim-pin" title="固定 / 取消固定尺寸清单">📌 固定</button>
+                <button type="button" class="glass-pin-btn mob-dim-close" id="mob-dim-close" title="关闭尺寸清单">✕ 收起</button>
               </div>
               <div class="seg" id="rp-filter">
                 <button type="button" class="active" data-f="ALL">全部</button>
@@ -3585,19 +3925,25 @@ function focusSidesForActivePin(focusTarget = "both", syncScaleFrom = null) {
 }
 
 function renderFaceSeg() {
-  const seg = $("#rp-face-seg");
-  if (!seg) return;
-  if (D.views.length <= 1) { seg.style.display = "none"; return; }
-  seg.innerHTML = D.views.map(v => \`<button type="button" class="\${v.id===activeViewId?"active":""}" data-vid="\${v.id}">\${esc(v.name)} (\${v.itemCount})</button>\`).join("");
-  seg.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
-    activeViewId = b.dataset.vid;
-    const v = curView(); activeShotId = v?.activeShotId || v?.shots?.[0]?.id || "";
-    const first = D.items.findIndex(x => x.viewId === activeViewId);
-    if (first >= 0) activeIdx = first;
-    activeJxId = first >= 0 ? (D.items[first]?.jxId || null) : null;
-    resetCam("both");
-    renderAllRp();
-  }));
+  const html = D.views.length > 1
+    ? D.views.map(v => \`<button type="button" class="\${v.id===activeViewId?"active":""}" data-vid="\${v.id}">\${esc(v.name)} (\${v.itemCount})</button>\`).join("")
+    : "";
+  ["#rp-face-seg", "#mob-face-seg"].forEach(sel => {
+    const seg = $(sel);
+    if (!seg) return;
+    if (D.views.length <= 1) { seg.style.display = "none"; return; }
+    seg.style.display = "inline-flex";
+    seg.innerHTML = html;
+    seg.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+      activeViewId = b.dataset.vid;
+      const v = curView(); activeShotId = v?.activeShotId || v?.shots?.[0]?.id || "";
+      const first = D.items.findIndex(x => x.viewId === activeViewId);
+      if (first >= 0) activeIdx = first;
+      activeJxId = first >= 0 ? (D.items[first]?.jxId || null) : null;
+      resetCam("both");
+      renderAllRp();
+    }));
+  });
 }
 
 function renderStages() {
@@ -3842,6 +4188,8 @@ function renderListAndChips() {
   if (qc) {
     qc.innerHTML = chipsHtml;
     qc.querySelectorAll(".qchip").forEach(b => b.addEventListener("click", () => selectItem(Number(b.dataset.i), true, true)));
+    const actChip = qc.querySelector(".qchip.active");
+    if (actChip && !isDesktopHud()) actChip.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
   }
   const list = $("#rp-dim-list");
   const filtered = D.items.map((x, i) => ({ x, i })).filter(({ x }) => filterMode === "ALL" ? true : (filterMode === "OK" ? x.status === "OK" : x.status !== "OK"));
@@ -3860,7 +4208,7 @@ function renderListAndChips() {
   }).join("") || '<div style="color:var(--muted);font-size:14px;padding:16px;text-align:center;">暂无匹配检测项</div>';
   list.querySelectorAll(".dim-row").forEach(el => el.addEventListener("click", () => {
     selectItem(Number(el.dataset.i), true, true);
-    if (typeof closeDimDropdown === "function" && !rightPinned) closeDimDropdown();
+    if (typeof closeDimDropdown === "function" && (!rightPinned || !isDesktopHud())) closeDimDropdown(true);
   }));
 }
 
@@ -3956,17 +4304,20 @@ function renderSpc() {
   const pts = trials.map((v, i) => \`\${mapX(i).toFixed(1)},\${mapY(v).toFixed(1)}\`).join(" ");
   const curX = mapX(trialIdx), curY = mapY(trials[trialIdx]);
   const tipX = Math.max(plotL + 54, Math.min(W - padR - 54, curX));
+  const isInd = document.documentElement.getAttribute("data-ui") === "industrial";
+  const lineStroke = isInd ? "#0f4c81" : "#2563eb";
+  const bandFill = isInd ? "#eef4fa" : "#ecfdf5";
   const tolBand = spcScale === "tol"
-    ? \`<rect x="\${padL}" y="\${Math.min(yU,yL)}" width="\${W-padL-padR}" height="\${Math.abs(yL-yU)}" fill="#ecfdf5"/>
+    ? \`<rect x="\${padL}" y="\${Math.min(yU,yL)}" width="\${W-padL-padR}" height="\${Math.abs(yL-yU)}" fill="\${bandFill}"/>
        <line x1="\${padL}" y1="\${yU}" x2="\${W-padR}" y2="\${yU}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5 3"/>
        <line x1="\${padL}" y1="\${yL}" x2="\${W-padR}" y2="\${yL}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5 3"/>
        <text x="\${padL-5}" y="\${yU+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#dc2626">U \${usl.toFixed(4)}</text>
        <text x="\${padL-5}" y="\${yL+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#dc2626">L \${lsl.toFixed(4)}</text>
        <line x1="\${padL}" y1="\${yN}" x2="\${W-padR}" y2="\${yN}" stroke="#94a3b8" stroke-dasharray="4 4"/>
        <text x="\${padL-5}" y="\${yN+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="600" fill="#475569">\${it.nom.toFixed(4)}</text>\`
-    : \`<line x1="\${padL}" y1="\${yM}" x2="\${W-padR}" y2="\${yM}" stroke="#2563eb" stroke-dasharray="4 4" opacity=".65"/>
+    : \`<line x1="\${padL}" y1="\${yM}" x2="\${W-padR}" y2="\${yM}" stroke="\${lineStroke}" stroke-dasharray="4 4" opacity=".65"/>
        <text x="\${padL-5}" y="\${mapY(dMax)+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#c2410c">\${dMax.toFixed(4)}</text>
-       <text x="\${padL-5}" y="\${yM+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#2563eb">\${it.mean.toFixed(4)}</text>
+       <text x="\${padL-5}" y="\${yM+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="\${lineStroke}">\${it.mean.toFixed(4)}</text>
        <text x="\${padL-5}" y="\${mapY(dMin)+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#0369a1">\${dMin.toFixed(4)}</text>\`;
   const xTicks = [0, Math.floor((trials.length - 1) / 4), Math.floor((trials.length - 1) / 2), Math.floor((trials.length - 1) * 3 / 4), trials.length - 1]
     .filter((v, i, a) => a.indexOf(v) === i).map(i => \`<text x="\${mapX(i)}" y="\${H-3.5}" text-anchor="middle" font-size="\${isP?9.5:11}" font-weight="600" fill="#475569">#\${i+1}</text>\`).join("");
@@ -3976,7 +4327,7 @@ function renderSpc() {
     const halo = oot
       ? \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="7" fill="rgba(220,38,38,.20)"/>\`
       : (isExt ? \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="7.2" fill="\${i===maxIdx?"rgba(234,88,12,.22)":"rgba(2,132,199,.22)"}"/>\` : "");
-    const fillCol = act ? (oot ? "#dc2626" : "#0f172a") : (oot ? "#dc2626" : (isExt ? (i === maxIdx ? "#ea580c" : "#0284c7") : "#2563eb"));
+    const fillCol = act ? (oot ? "#dc2626" : "#0f172a") : (oot ? "#dc2626" : (isExt ? (i === maxIdx ? "#ea580c" : "#0284c7") : lineStroke));
     return halo + \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="\${act?5.0:(oot||isExt?4.2:2.8)}" fill="\${fillCol}" stroke="#fff" stroke-width="1.4" style="cursor:pointer" data-t="\${i}"/>\`;
   }).join("");
 
@@ -4024,7 +4375,7 @@ function renderSpc() {
     chartHost.innerHTML = \`<svg class="spc-svg" id="spc-svg" viewBox="0 0 \${W} \${H}">
         \${tolBand}
         <line x1="\${curX.toFixed(1)}" y1="\${padT}" x2="\${curX.toFixed(1)}" y2="\${H-padB}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3 3"/>
-        <polyline fill="none" stroke="#2563eb" stroke-width="2.0" points="\${pts}"/>
+        <polyline fill="none" stroke="\${lineStroke}" stroke-width="2.0" points="\${pts}"/>
         \${dots}
         \${extremaSvg}
         <g transform="translate(\${tipX},10)"><rect x="-52" y="-9.5" width="104" height="19" rx="6" fill="\${curOot?"#dc2626":"#0f172a"}"/><text y="3" text-anchor="middle" fill="#fff" font-size="11" font-weight="700" font-family="Consolas,monospace">#\${trialIdx+1}: \${trials[trialIdx].toFixed(4)}</text></g>
@@ -4059,7 +4410,7 @@ function renderSpc() {
     const next = Math.round(ratio * (trials.length - 1));
     if (next !== trialIdx) { trialIdx = next; renderSpc(); highlightRawRow(); }
   };
-  svgEl?.addEventListener("pointermove", e => { if (e.pointerType === "mouse") pickFromClientX(e.clientX); });
+  svgEl?.addEventListener("pointermove", e => { if (e.pointerType === "mouse" || e.buttons === 1) pickFromClientX(e.clientX); });
   svgEl?.addEventListener("click", e => {
     const dt = e.target.closest("[data-t]");
     if (dt) {
@@ -4190,6 +4541,9 @@ async function drawLocCrop(canvas, src, pin, rot, flip, labelIdx, statusCol, jxE
 function closeLocPopover() {
   locPopIdx = -1;
   $("#tbl-loc-pop")?.classList.remove("on");
+  if (!$("#rp-dim-drawer")?.classList.contains("is-open") || isDesktopHud()) {
+    $("#mob-sheet-backdrop")?.classList.remove("on");
+  }
   document.querySelectorAll("#p2-tbl-host tr.is-sel").forEach(tr => tr.classList.remove("is-sel"));
 }
 
@@ -4224,6 +4578,12 @@ function openLocPopover(idx, anchorEl) {
   }
 
   pop.classList.add("on");
+  if (!isDesktopHud()) {
+    pop.style.left = "";
+    pop.style.top = "";
+    $("#mob-sheet-backdrop")?.classList.add("on");
+    return;
+  }
   const pw = pop.offsetWidth || 576, ph = pop.offsetHeight || 268;
   const ar = anchorEl ? anchorEl.getBoundingClientRect() : { left: 100, right: 200, top: 120, bottom: 150 };
   let left = Math.min(window.innerWidth - pw - 12, Math.max(12, ar.left + 12));
@@ -4331,6 +4691,7 @@ function setViewMode(mode) {
   w.classList.remove("view-left", "view-right");
   if (viewMode === "left") w.classList.add("view-left");
   if (viewMode === "right") w.classList.add("view-right");
+  document.querySelectorAll("#mob-view-seg button[data-vm]").forEach(b => b.classList.toggle("active", b.dataset.vm === viewMode));
 
   // 单图全屏时将顶部工具组（复位 + 尺寸清单下拉）无缝停靠到当前可见画布顶栏
   const gTools = $("#rp-global-tools"), syncBtn = $("#rp-sync-btn");
@@ -4477,15 +4838,27 @@ function goPage(p) {
   curPage = clamp(Number(p) || 0, 0, 3);
   if (deckTrack) deckTrack.style.transform = \`translate3d(-\${curPage * 25}%,0,0)\`;
   document.querySelectorAll("#tn-tabs .tn-tab").forEach(b => b.classList.toggle("active", Number(b.dataset.page) === curPage));
+  document.querySelectorAll("#mob-bottom-nav .mbn-btn, #mob-land-tabs button").forEach(b => b.classList.toggle("active", Number(b.dataset.page) === curPage));
   const pgInd = $("#tn-pg-ind");
   if (pgInd) pgInd.textContent = \`\${curPage + 1}/4\`;
   prevBtn?.classList.toggle("is-hidden", curPage <= 0);
   nextBtn?.classList.toggle("is-hidden", curPage >= 3);
   closeLocPopover();
-  if (curPage !== 0) closeDimDropdown();
+  if (curPage !== 0) closeDimDropdown(true);
   if (curPage === 0) {
     setTimeout(() => { measureStageBase("left"); measureStageBase("right"); updateJxTextScale(); }, 220);
   }
+}
+
+function applyUiStyle(nextStyle) {
+  const s = nextStyle === "industrial" ? "industrial" : "glass";
+  document.documentElement.setAttribute("data-ui", s);
+  document.querySelectorAll("#tn-style-seg .tn-style-btn").forEach(b => b.classList.toggle("active", b.dataset.ui === s));
+  const mobBtn = $("#mob-ui-toggle");
+  if (mobBtn) mobBtn.textContent = s === "industrial" ? "▣ 工业冷静" : "❖ 液态玻璃";
+  const mtc = $("#meta-theme-color");
+  if (mtc) mtc.setAttribute("content", s === "industrial" ? "#182230" : "#0f172a");
+  renderSpc();
 }
 
 function openTopNav() {
@@ -4498,19 +4871,22 @@ function schedCloseTopNav() {
   clearTimeout(tTopNav);
   tTopNav = setTimeout(() => { if (!topNavPinned) topNavEl.classList.remove("is-open"); }, 260);
 }
-function openDimDropdown() {
-  if (!isDesktopHud() || !dimDr) return;
+function openDimDropdown(forceMobile = false) {
+  if (!dimDr) return;
+  if (!isDesktopHud() && !forceMobile) return;
   clearTimeout(tRight);
   dimDr.classList.add("is-open");
   dimTrigger?.classList.add("is-open");
   dimTrigger?.setAttribute("aria-expanded", "true");
+  if (!isDesktopHud()) $("#mob-sheet-backdrop")?.classList.add("on");
 }
-function closeDimDropdown() {
-  if (!dimDr || rightPinned) return;
+function closeDimDropdown(force = false) {
+  if (!dimDr || (rightPinned && isDesktopHud() && !force)) return;
   clearTimeout(tRight);
   dimDr.classList.remove("is-open");
   dimTrigger?.classList.remove("is-open");
   dimTrigger?.setAttribute("aria-expanded", "false");
+  if (locPopIdx < 0) $("#mob-sheet-backdrop")?.classList.remove("on");
 }
 function schedCloseDimDropdown() {
   if (!isDesktopHud() || !dimDr || rightPinned) return;
@@ -4545,6 +4921,37 @@ $("#tn-tabs")?.addEventListener("click", e => {
   goPage(Number(b.dataset.page));
   if (!topNavPinned && isDesktopHud()) schedCloseTopNav();
 });
+$("#tn-style-seg")?.addEventListener("click", e => {
+  const b = e.target.closest("button[data-ui]"); if (!b) return;
+  applyUiStyle(b.dataset.ui);
+});
+$("#mob-ui-toggle")?.addEventListener("click", () => {
+  const cur = document.documentElement.getAttribute("data-ui") === "industrial" ? "industrial" : "glass";
+  applyUiStyle(cur === "industrial" ? "glass" : "industrial");
+});
+$("#mob-bottom-nav")?.addEventListener("click", e => {
+  const b = e.target.closest("button[data-page]"); if (!b) return;
+  goPage(Number(b.dataset.page));
+});
+$("#mob-land-tabs")?.addEventListener("click", e => {
+  const b = e.target.closest("button[data-page]"); if (!b) return;
+  goPage(Number(b.dataset.page));
+});
+$("#mob-view-seg")?.addEventListener("click", e => {
+  const b = e.target.closest("button[data-vm]"); if (!b) return;
+  setViewMode(b.dataset.vm);
+});
+$("#mob-dim-btn")?.addEventListener("click", e => {
+  e.stopPropagation();
+  if (dimDr?.classList.contains("is-open")) closeDimDropdown(true);
+  else openDimDropdown(true);
+});
+$("#mob-dim-close")?.addEventListener("click", () => closeDimDropdown(true));
+$("#mob-reset-btn")?.addEventListener("click", () => resetCam("both"));
+$("#mob-sheet-backdrop")?.addEventListener("click", () => {
+  closeDimDropdown(true);
+  closeLocPopover();
+});
 $("#tn-pin")?.addEventListener("click", e => {
   e.stopPropagation();
   topNavPinned = !topNavPinned;
@@ -4575,8 +4982,8 @@ $("#rp-dim-pin")?.addEventListener("click", e => {
 });
 
 document.addEventListener("click", e => {
-  if (dimDr?.classList.contains("is-open") && !rightPinned && !e.target.closest("#rp-dim-drawer, #rp-dim-trigger")) {
-    closeDimDropdown();
+  if (dimDr?.classList.contains("is-open") && (!rightPinned || !isDesktopHud()) && !e.target.closest("#rp-dim-drawer, #rp-dim-trigger, #mob-dim-btn")) {
+    closeDimDropdown(true);
   }
   if (locPopIdx >= 0 && !e.target.closest("#tbl-loc-pop, .tbl-loc-btn, .tbl-th-loc")) {
     closeLocPopover();
@@ -4621,7 +5028,8 @@ document.addEventListener("mousemove", e => {
   let sx = 0, sy = 0, swiping = false;
   $("#deck-vp")?.addEventListener("touchstart", e => {
     if (e.touches.length !== 1) return;
-    if (e.target.closest(".ind-tbl-wrap, .rp-stage") && (cam.left.scale > 1.05 || cam.right.scale > 1.05 || e.target.closest(".ind-tbl-wrap"))) return;
+    if (e.target.closest(".ind-tbl-wrap, .mobile-chips, .spc-svg-wrap, .seg")) return;
+    if (e.target.closest(".rp-stage") && (cam.left.scale > 1.05 || cam.right.scale > 1.05)) return;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; swiping = true;
   }, { passive: true });
   $("#deck-vp")?.addEventListener("touchend", e => {
@@ -4648,6 +5056,7 @@ document.addEventListener("keydown", e => {
 });
 
 window.addEventListener("resize", () => {
+  if (isDesktopHud()) $("#mob-sheet-backdrop")?.classList.remove("on");
   measureStageBase("left"); measureStageBase("right");
   if ($("#lb")?.classList.contains("on")) lbMeasureBase();
   renderSpc();
@@ -5582,8 +5991,8 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     $("pdfPrev").addEventListener("click", () => switchPdfPage(-1));
     $("pdfNext").addEventListener("click", () => switchPdfPage(1));
 
-    [["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"], ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"]]
-      .forEach(([id, k]) => $(id).addEventListener("input", e => { cs.meta[k] = e.target.value; recordHistory("编辑报告抬头信息", "meta"); }));
+    [["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"], ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"], ["mUiStyle", "uiStyle"]]
+      .forEach(([id, k]) => $(id)?.addEventListener(id === "mUiStyle" || id === "mModel" ? "change" : "input", e => { cs.meta[k] = e.target.value; recordHistory("编辑报告抬头信息", "meta"); }));
     $("rdClose").addEventListener("click", () => $("reviewModal").classList.remove("on"));
     $("rdCancel").addEventListener("click", () => $("reviewModal").classList.remove("on"));
     $("rdApply").addEventListener("click", applyReviewModal);
