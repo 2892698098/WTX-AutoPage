@@ -2518,8 +2518,8 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .wrap{width:100%;max-width:none;padding:10px 12px 28px 68px}
 .card{background:var(--lg);backdrop-filter:blur(26px) saturate(185%);-webkit-backdrop-filter:blur(26px) saturate(185%);border:1px solid var(--bd);border-radius:22px;padding:16px 18px;margin-bottom:16px;box-shadow:var(--lg-sh);scroll-margin-top:12px;min-width:0}
 /* 首屏 100vh 沉浸式液态玻璃画布舞台 */
-.card.hero-stage{height:calc(100vh - 20px);min-height:560px;padding:10px 12px 12px;display:flex;flex-direction:column;position:relative;overflow:hidden;background:linear-gradient(145deg,rgba(255,255,255,.66) 0%,rgba(236,244,255,.46) 100%)}
-.card-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;flex:none}
+.card.hero-stage{height:calc(100vh - 20px);min-height:560px;padding:8px 12px 10px;display:flex;flex-direction:column;position:relative;overflow:hidden;background:linear-gradient(145deg,rgba(255,255,255,.66) 0%,rgba(236,244,255,.46) 100%)}
+.card-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;flex:none}
 .card-head h2{margin:0;font-size:16.5px;font-weight:800;letter-spacing:-.01em;color:var(--navy)}
 .seg{display:inline-flex;background:rgba(226,232,240,.62);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.72);padding:3px;border-radius:999px;gap:3px;max-width:100%;overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}
 .seg button{border:none;background:transparent;padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:700;cursor:pointer;color:#475569;white-space:nowrap;flex-shrink:0;transition:background .15s,color .15s}
@@ -2579,15 +2579,19 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .rpc-val small{font-size:13.5px;font-weight:700}
 .rpc-chip{font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(241,245,249,.85);color:var(--text2);white-space:nowrap;flex-shrink:0}
 .rpc-chip.is-ng{background:var(--ng-s);color:var(--ng)}
-/* 右侧悬浮液态玻璃尺寸抽屉 + 贴边玻璃把手（鼠标靠近右侧自动滑出） */
-.dim-edge-tab{position:absolute;right:10px;top:38%;transform:translateY(-50%);z-index:36;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 9px;border-radius:18px;background:var(--lg-dark);backdrop-filter:blur(24px) saturate(190%);-webkit-backdrop-filter:blur(24px) saturate(190%);border:1px solid rgba(255,255,255,.28);color:#f8fafc;cursor:pointer;box-shadow:var(--lg-dark-sh);transition:opacity .22s ease,transform .22s var(--ease)}
-.dim-edge-tab:hover{transform:translateY(-50%) scale(1.03);border-color:rgba(147,197,253,.65)}
-.dim-edge-tab .et-vtxt{writing-mode:vertical-rl;font-size:12.5px;font-weight:700;letter-spacing:.14em;color:#e2e8f0}
-.dim-edge-tab .et-cnt{font-family:Consolas,monospace;font-size:11.5px;font-weight:800;padding:2px 6px;border-radius:999px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff}
-.dim-drawer{position:absolute;top:54px;right:10px;bottom:58px;width:336px;max-width:calc(100% - 24px);z-index:35;pointer-events:none;transform:translateX(calc(100% + 26px));opacity:0;transition:transform .32s var(--ease),opacity .24s ease}
-.dim-drawer.is-open,.dim-drawer.is-pinned{transform:translateX(0);opacity:1;pointer-events:auto}
-.dim-drawer.is-open ~ .dim-edge-tab,.dim-drawer.is-pinned ~ .dim-edge-tab{opacity:0;pointer-events:none;transform:translateY(-50%) translateX(18px)}
-.dim-panel-box{width:100%;height:100%;border-radius:20px;background:var(--lg-strong);backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);border:1px solid rgba(255,255,255,.82);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 22px 48px -12px rgba(15,23,42,.34);padding:11px;display:flex;flex-direction:column;min-width:0}
+/* 顶部右侧液态玻璃尺寸清单下拉触发按钮 + 下拉浮层（替代右侧悬浮条，彻底不挡图） */
+.dim-dd-btn{display:inline-flex;align-items:center;gap:6px;padding:4.5px 10px 4.5px 11px;border-radius:999px;background:var(--lg-dark);backdrop-filter:blur(20px) saturate(190%);-webkit-backdrop-filter:blur(20px) saturate(190%);border:1px solid rgba(255,255,255,.26);color:#f8fafc;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 14px rgba(15,23,42,.22);transition:border-color .16s,filter .16s}
+.dim-dd-btn:hover,.dim-dd-btn.is-open{border-color:rgba(147,197,253,.78);filter:brightness(1.06)}
+.dim-dd-btn .dd-dot{width:7px;height:7px;border-radius:50%;background:#10b981;box-shadow:0 0 6px #10b981;flex:none}
+.dim-dd-btn .dd-dot.is-warn{background:#f59e0b;box-shadow:0 0 6px #f59e0b}
+.dim-dd-btn .dd-dot.is-ng{background:#ef4444;box-shadow:0 0 6px #ef4444}
+.dim-dd-btn .dd-lbl{max-width:138px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dim-dd-btn .dd-cnt{font-family:Consolas,monospace;font-size:11.5px;font-weight:800;padding:1px 6px;border-radius:999px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff}
+.dim-dd-btn .dd-chev{font-size:11px;opacity:.85;transition:transform .2s ease}
+.dim-dd-btn.is-open .dd-chev{transform:rotate(180deg)}
+.dim-drawer{position:absolute;top:46px;right:12px;width:356px;max-width:calc(100% - 24px);max-height:min(62vh,460px);z-index:38;pointer-events:none;transform:translateY(-10px) scale(.98);transform-origin:top right;opacity:0;transition:transform .24s var(--ease),opacity .2s ease}
+.dim-drawer.is-open,.dim-drawer.is-pinned{transform:translateY(0) scale(1);opacity:1;pointer-events:auto}
+.dim-panel-box{width:100%;max-height:min(62vh,460px);border-radius:18px;background:var(--lg-strong);backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);border:1px solid rgba(255,255,255,.84);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 22px 48px -12px rgba(15,23,42,.36);padding:10px;display:flex;flex-direction:column;min-width:0}
 .dim-panel-head{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;flex:none}
 .dim-panel-title{font-size:14.5px;font-weight:800;color:var(--text)}
 .dim-panel-head .seg button{padding:3.5px 8px;font-size:12px}
@@ -2614,48 +2618,50 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .dim-row.active.is-warn .dim-val{color:#fcd34d}.dim-row.active.is-ng .dim-val{color:#fca5a5}
 .dim-ok-quiet{font-size:12px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(241,245,249,.85);color:#475569}
 .dim-row.active .dim-ok-quiet{background:rgba(16,185,129,.22);color:#6ee7b7}
-/* 底部悬浮液态玻璃 SPC 抽屉 + 居中胶囊 Dock（鼠标靠近底边或点选任意尺寸自动滑出） */
-.spc-edge-dock{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:31;display:inline-flex;align-items:center;gap:10px;padding:8px 16px;border-radius:999px;background:var(--lg-dark);backdrop-filter:blur(26px) saturate(190%);-webkit-backdrop-filter:blur(26px) saturate(190%);border:1px solid rgba(255,255,255,.28);color:#f8fafc;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;max-width:calc(100% - 28px);box-shadow:var(--lg-dark-sh);transition:opacity .22s ease,transform .24s var(--ease)}
+/* 底部超薄液态玻璃 SPC 抽屉 + 居中胶囊 Dock（不挡图纸视野） */
+.spc-edge-dock{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:31;display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:var(--lg-dark);backdrop-filter:blur(24px) saturate(190%);-webkit-backdrop-filter:blur(24px) saturate(190%);border:1px solid rgba(255,255,255,.28);color:#f8fafc;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;max-width:calc(100% - 28px);box-shadow:var(--lg-dark-sh);transition:opacity .22s ease,transform .24s var(--ease)}
 .spc-edge-dock:hover{transform:translateX(-50%) translateY(-2px);border-color:rgba(147,197,253,.72)}
-.spc-edge-dock .dk-dot{width:8px;height:8px;border-radius:50%;background:#10b981;box-shadow:0 0 8px #10b981;flex:none}
+.spc-edge-dock .dk-dot{width:7.5px;height:7.5px;border-radius:50%;background:#10b981;box-shadow:0 0 8px #10b981;flex:none}
 .spc-edge-dock .dk-dot.is-warn{background:#f59e0b;box-shadow:0 0 8px #f59e0b}
 .spc-edge-dock .dk-dot.is-ng{background:#ef4444;box-shadow:0 0 8px #ef4444}
-.spc-edge-dock .dk-hint{font-size:12px;color:#93c5fd;font-weight:600;padding-left:6px;border-left:1px solid rgba(255,255,255,.20)}
-.spc-drawer{position:absolute;left:12px;right:12px;bottom:10px;z-index:34;pointer-events:none;transform:translateY(calc(100% + 26px));opacity:0;transition:transform .32s var(--ease),opacity .24s ease}
+.spc-edge-dock .dk-hint{font-size:11.5px;color:#93c5fd;font-weight:600;padding-left:6px;border-left:1px solid rgba(255,255,255,.20)}
+.spc-drawer{position:absolute;left:10px;right:10px;bottom:8px;z-index:34;pointer-events:none;transform:translateY(calc(100% + 22px));opacity:0;transition:transform .28s var(--ease),opacity .22s ease}
 .spc-drawer.is-open,.spc-drawer.is-pinned{transform:translateY(0);opacity:1;pointer-events:auto}
-.spc-drawer.is-open ~ .spc-edge-dock,.spc-drawer.is-pinned ~ .spc-edge-dock{opacity:0;pointer-events:none;transform:translateX(-50%) translateY(16px)}
-.spc-sheet{max-height:min(44vh,340px);overflow-y:auto;border-radius:22px;background:var(--lg-strong);backdrop-filter:blur(30px) saturate(190%);-webkit-backdrop-filter:blur(30px) saturate(190%);border:1px solid rgba(255,255,255,.86);box-shadow:inset 0 1px 0 rgba(255,255,255,.96),0 -8px 42px -8px rgba(15,23,42,.34);padding:9px 13px 12px}
-.spc-sheet-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap}
-.spc-bar-l{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
-.spc-grabber{width:38px;height:4px;border-radius:999px;background:rgba(100,116,139,.34);flex:none}
-.spc-sheet-acts{display:inline-flex;align-items:center;gap:6px;flex:none}
+.spc-drawer.is-open ~ .spc-edge-dock,.spc-drawer.is-pinned ~ .spc-edge-dock{opacity:0;pointer-events:none;transform:translateX(-50%) translateY(14px)}
+.spc-sheet{max-height:min(30vh,224px);overflow-y:auto;border-radius:17px;background:var(--lg-strong);backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);border:1px solid rgba(255,255,255,.86);box-shadow:inset 0 1px 0 rgba(255,255,255,.96),0 -6px 34px -8px rgba(15,23,42,.30);padding:6px 11px 8px}
+.spc-sheet-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;min-height:24px;flex-wrap:wrap}
+.spc-sheet-bar .seg{padding:2px;gap:2px}
+.spc-sheet-bar .seg button{padding:2.5px 8px;font-size:12px}
+.spc-sheet-bar .glass-pin-btn{padding:2.5px 8px;font-size:12px}
+.spc-bar-l{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+.spc-grabber{width:34px;height:3.5px;border-radius:999px;background:rgba(100,116,139,.32);flex:none}
+.spc-sheet-acts{display:inline-flex;align-items:center;gap:5px;flex:none}
 .spc-panel{min-width:0}
-.spc-title{font-size:15.5px;font-weight:800;color:var(--text)}
-.spc-spec-chip{font-size:12.5px;font-weight:700;padding:2px 9px;border-radius:999px;background:rgba(255,255,255,.76);border:1px solid rgba(148,163,184,.28);color:var(--text2);white-space:nowrap}
-.spc-split{display:grid;grid-template-columns:minmax(0,1fr) clamp(286px,27%,352px);gap:10px;align-items:stretch}
-.spc-svg-wrap{background:rgba(255,255,255,.90);border:1px solid rgba(255,255,255,.95);border-radius:14px;padding:6px 8px 4px;position:relative;display:flex;flex-direction:column;justify-content:center;min-width:0;box-shadow:inset 0 1px 0 #fff,0 2px 8px rgba(15,23,42,.04)}
-.spc-svg{width:100%;height:auto;max-height:234px;display:block;cursor:crosshair}
-/* 右侧竖排三张紧凑核心指标卡（与左侧 SPC 曲线等高） */
-.spc-metrics{display:flex;flex-direction:column;justify-content:space-between;gap:7px;min-width:0}
-.spc-metrics.two{justify-content:center;gap:10px}
-.hero-card{background:rgba(255,255,255,.80);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.90);border-radius:13px;padding:9px 12px;min-width:0;flex:1;display:flex;flex-direction:column;justify-content:center;gap:4px;box-shadow:inset 0 1px 0 rgba(255,255,255,.94),0 3px 10px rgba(15,23,42,.05)}
+.spc-title{font-size:14px;font-weight:800;color:var(--text)}
+.spc-spec-chip{font-size:12px;font-weight:700;padding:1.5px 8px;border-radius:999px;background:rgba(255,255,255,.78);border:1px solid rgba(148,163,184,.28);color:var(--text2);white-space:nowrap}
+.spc-split{display:grid;grid-template-columns:minmax(0,1fr) clamp(316px,29.5%,376px);gap:8px;align-items:stretch}
+.spc-svg-wrap{background:rgba(255,255,255,.92);border:1px solid rgba(255,255,255,.95);border-radius:12px;padding:3px 6px 2px;position:relative;display:flex;flex-direction:column;justify-content:center;min-width:0;box-shadow:inset 0 1px 0 #fff,0 2px 6px rgba(15,23,42,.04)}
+.spc-svg{width:100%;height:auto;max-height:142px;display:block;cursor:crosshair}
+/* 右侧三行单行超薄指标条（与左侧 142px 折线图 1:1 等高） */
+.spc-metrics{display:flex;flex-direction:column;justify-content:space-between;gap:5px;min-width:0}
+.spc-metrics.two{justify-content:center;gap:7px}
+.hero-card{background:rgba(255,255,255,.82);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.90);border-radius:11px;padding:6px 11px;min-width:0;min-height:41px;flex:1;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;box-shadow:inset 0 1px 0 rgba(255,255,255,.94),0 2px 8px rgba(15,23,42,.04)}
 .hero-card.primary{background:linear-gradient(135deg,rgba(15,23,42,.90) 0%,rgba(30,41,59,.84) 100%);border-color:rgba(147,197,253,.35);color:#fff}
 .hero-card.primary.is-warn{background:linear-gradient(135deg,rgba(69,26,3,.90) 0%,rgba(120,53,15,.84) 100%);border-color:rgba(252,211,77,.4)}
 .hero-card.primary.is-ng{background:linear-gradient(135deg,rgba(69,10,10,.90) 0%,rgba(127,29,29,.84) 100%);border-color:rgba(252,165,165,.4)}
-.hero-top{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
-.hero-lbl{font-size:12.5px;font-weight:700;color:var(--muted)}
+.hero-lbl{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;flex-shrink:0}
 .hero-card.primary .hero-lbl{color:#e2e8f0}
 .hero-card.primary.is-warn .hero-lbl{color:#fde68a}.hero-card.primary.is-ng .hero-lbl{color:#fecaca}
-.hero-val{font-size:clamp(19px,1.55vw,23px);font-weight:800;line-height:1.15;letter-spacing:-.02em;white-space:nowrap}
-.hero-val small{font-size:12.5px;font-weight:700;opacity:.85}
-.hero-val.range-val{font-size:clamp(15px,1.25vw,17.5px);color:var(--text)}
-.hero-pill{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.hero-val{font-size:clamp(16px,1.25vw,18.5px);font-weight:800;line-height:1.1;letter-spacing:-.02em;white-space:nowrap;margin-left:auto}
+.hero-val small{font-size:11.5px;font-weight:700;opacity:.85}
+.hero-val.range-val{font-size:clamp(13px,1.02vw,14.5px);color:var(--text)}
+.hero-pill{font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap;flex-shrink:0}
 .hero-pill.good{background:rgba(16,185,129,.22);color:#6ee7b7}
 .hero-pill.warn{background:rgba(245,158,11,.25);color:#fde68a}
 .hero-pill.bad{background:rgba(239,68,68,.28);color:#fecaca}
 .hero-pill.soft{background:rgba(241,245,249,.88);color:var(--text2)}
 .hero-pill.soft-ng{background:var(--ng-s);color:var(--ng)}
-.spc-note{margin-top:8px;padding:9px 13px;border-radius:12px;background:rgba(255,251,235,.88);border:1px solid rgba(252,211,77,.65);color:#92400e;font-size:13.5px}
+.spc-note{margin-top:5px;padding:6px 10px;border-radius:10px;background:rgba(255,251,235,.88);border:1px solid rgba(252,211,77,.65);color:#92400e;font-size:12.5px}
 /* 下方方案摘要 4 张液态玻璃 KPI 卡片 + 原始表 + 机型 + 边界 */
 .kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .kpi{background:rgba(255,255,255,.70);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.84);border-radius:16px;padding:14px 16px;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:8px;box-shadow:inset 0 1px 0 rgba(255,255,255,.92),0 4px 14px rgba(15,23,42,.05)}
@@ -2720,8 +2726,8 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
   .dual-wrap{grid-template-columns:1fr;flex:none}
   .rp-pane-head{flex-wrap:wrap}
   .rp-stage{min-height:240px;height:clamp(260px,42vh,380px)}
-  .dim-edge-tab,.spc-edge-dock,.spc-grabber{display:none!important}
-  .dim-drawer,.spc-drawer{position:static;transform:none!important;opacity:1!important;pointer-events:auto!important;width:100%;max-width:none;margin-top:12px}
+  .dim-dd-btn,.spc-edge-dock,.spc-grabber{display:none!important}
+  .dim-drawer,.spc-drawer{position:static;transform:none!important;opacity:1!important;pointer-events:auto!important;width:100%;max-width:none;max-height:none;margin-top:12px}
   .dim-panel-box{max-height:340px;height:auto}
   .spc-sheet{max-height:none;overflow:visible;padding:12px}
   .mobile-chips{display:flex}
@@ -2737,7 +2743,7 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
   .rp-pin-card{left:8px!important;right:8px!important;top:auto!important;bottom:8px!important;width:auto!important;max-width:none}
 }
 @media print{
-  .sidebar,.mobile-nav,.seg,.pbtn,.rp-zoom-btn,.rp-zbtn,.rp-sync-btn,.rp-wheel-tip,.mobile-chips,.rp-pin-card,.dim-edge-tab,.spc-edge-dock,.spc-sheet-bar,.glass-pin-btn{display:none!important}
+  .sidebar,.mobile-nav,.seg,.pbtn,.rp-zoom-btn,.rp-zbtn,.rp-sync-btn,.rp-wheel-tip,.mobile-chips,.rp-pin-card,.dim-dd-btn,.spc-edge-dock,.spc-sheet-bar,.glass-pin-btn{display:none!important}
   body{background:#fff}
   .wrap{padding:0}
   .card,.card.hero-stage{height:auto;min-height:0;overflow:visible;background:#fff;backdrop-filter:none;box-shadow:none;break-inside:avoid;border:1px solid #cbd5e1}
@@ -2776,13 +2782,20 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
 <main class="wrap">
   <section class="card hero-stage" id="sec-compare">
     <div class="card-head">
-      <h2>${hasBoth ? `1. 图纸实测对照 & ${esc(spcTitle)}` : `1. 测量实景 & ${esc(spcTitle)}`}</h2>
       <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+        ${hasBoth ? `<div class="seg" id="rp-view-seg"><button type="button" class="active" data-v="dual">双屏对照</button><button type="button" data-v="left">仅图纸</button><button type="button" data-v="right">仅实测</button></div>` : ""}
         <div class="seg" id="rp-face-seg"></div>
-        ${hasBoth ? `<div class="seg" id="rp-view-seg"><button type="button" class="active" data-v="dual">双屏对照</button><button type="button" data-v="left">仅图纸</button><button type="button" data-v="right">仅实测</button></div>
-        <button type="button" class="rp-sync-btn active" id="rp-sync-btn" title="开关左右图同步缩放与拖动">🔗 同步缩放</button>` : ""}
+      </div>
+      <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+        ${hasBoth ? `<button type="button" class="rp-sync-btn active" id="rp-sync-btn" title="开关左右图同步缩放与拖动">🔗 同步缩放</button>` : ""}
         <button type="button" class="rp-sync-btn" id="rp-wheel-btn" title="关闭时普通滚轮正常翻页、按住 Ctrl+滚轮缩放；开启后在图上直接滚轮缩放（Esc 退出）">🖱 滚轮缩放</button>
         <button type="button" class="rp-sync-btn" id="rp-reset-btn" title="恢复 100% 原始视野">↺ 复位</button>
+        <button type="button" class="dim-dd-btn" id="rp-dim-trigger" aria-expanded="false" title="悬停或点击展开尺寸清单">
+          <span class="dd-dot" id="rp-dd-dot"></span>
+          <span class="dd-lbl" id="rp-dd-lbl">尺寸清单</span>
+          <span class="dd-cnt">${exportItems.length}</span>
+          <span class="dd-chev">▾</span>
+        </button>
       </div>
     </div>
     <div class="visual-workspace${(bpInline || hasAnyShot) ? "" : " no-visual"}">
@@ -2817,13 +2830,13 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
       </div>` : ""}
     </div>
     <div class="mobile-chips" id="rp-qchips"></div>
-    <!-- 右侧液态玻璃浮动尺寸抽屉（鼠标靠近右侧自动展开） -->
+    <!-- 顶部下拉液态玻璃尺寸清单（替代右侧悬浮条，不遮挡实景图） -->
     <div class="dim-drawer" id="rp-dim-drawer" aria-label="检测项列表">
       <div class="dim-panel-box">
         <div class="dim-panel-head">
           <div style="display:flex;align-items:center;gap:6px;">
-            <strong class="dim-panel-title">检测项 (${exportItems.length})</strong>
-            <button type="button" class="glass-pin-btn light" id="rp-dim-pin" title="固定 / 取消固定右侧尺寸列表">📌 固定</button>
+            <strong class="dim-panel-title">尺寸清单 (${exportItems.length})</strong>
+            <button type="button" class="glass-pin-btn light" id="rp-dim-pin" title="固定 / 取消固定尺寸清单">📌 固定</button>
           </div>
           <div class="seg" id="rp-filter">
             <button type="button" class="active" data-f="ALL">全部</button>
@@ -2834,11 +2847,6 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
         <div class="dim-list" id="rp-dim-list"></div>
       </div>
     </div>
-    <button type="button" class="dim-edge-tab" id="rp-dim-tab" title="鼠标靠近或点击展开检测项列表">
-      <span>📋</span>
-      <span class="et-vtxt">尺寸清单</span>
-      <span class="et-cnt">${exportItems.length}</span>
-    </button>
     <!-- 底部液态玻璃浮动 SPC 抽屉（鼠标靠近底边或点选尺寸后自动展开） -->
     <div class="spc-drawer" id="rp-spc-drawer" aria-label="重复性 SPC 面板">
       <div class="spc-sheet">
@@ -3105,7 +3113,7 @@ function focusSidesForActivePin(focusTarget = "both", syncScaleFrom = null) {
 
   const spcDr = $("#rp-spc-drawer");
   const spcVis = spcDr && window.innerWidth > 860 && (spcDr.classList.contains("is-open") || spcDr.classList.contains("is-pinned"));
-  const spcTop = spcVis ? (window.innerHeight - (spcDr.offsetHeight || 280) - 10) : window.innerHeight;
+  const spcTop = spcVis ? (window.innerHeight - (spcDr.offsetHeight || 190) - 8) : window.innerHeight;
 
   cancelCamAnim();
   let anyAnim = false;
@@ -3522,8 +3530,9 @@ function renderPinCard() {
     const pinEl = document.querySelector(prefSel) || document.querySelector(altSel);
     const cw = card.offsetWidth || 280, ch = card.offsetHeight || 126;
     let left = Math.max(8, (wr.width - cw) / 2), top = 12;
-    const spcOpenNow = $("#rp-spc-drawer")?.classList.contains("is-open") || $("#rp-spc-drawer")?.classList.contains("is-pinned");
-    const maxBot = spcOpenNow ? Math.max(ch + 16, wr.height * 0.50) : (wr.height - 8);
+    const spcDrEl = $("#rp-spc-drawer");
+    const spcOpenNow = spcDrEl?.classList.contains("is-open") || spcDrEl?.classList.contains("is-pinned");
+    const maxBot = spcOpenNow ? Math.max(ch + 16, wr.height - (spcDrEl?.offsetHeight || 190) - 14) : (wr.height - 8);
     if (pinEl) {
       const pr = pinEl.getBoundingClientRect();
       const px = pr.left + pr.width / 2 - wr.left;
@@ -3558,16 +3567,26 @@ function renderListAndChips() {
       </div>
     </div>\`;
   }).join("") || '<div style="color:var(--muted);font-size:14px;padding:16px;text-align:center;">暂无匹配检测项</div>';
-  list.querySelectorAll(".dim-row").forEach(el => el.addEventListener("click", () => selectItem(Number(el.dataset.i), true, true)));
+  list.querySelectorAll(".dim-row").forEach(el => el.addEventListener("click", () => {
+    selectItem(Number(el.dataset.i), true, true);
+    if (typeof closeDimDropdown === "function" && !rightPinned) closeDimDropdown();
+  }));
 }
 
 function updateSpcDock() {
   const it = D.items[activeIdx], dot = $("#rp-dock-dot"), txt = $("#rp-dock-txt");
-  if (!txt) return;
-  if (!it) { txt.textContent = "暂无检测项数据"; return; }
+  const ddDot = $("#rp-dd-dot"), ddLbl = $("#rp-dd-lbl");
+  if (!it) {
+    if (txt) txt.textContent = "暂无检测项数据";
+    if (ddLbl) ddLbl.textContent = "尺寸清单";
+    return;
+  }
   const st = ST[it.status] || ST.PENDING, u = it.unit || "mm";
-  if (dot) dot.className = "dk-dot" + (it.status === "NG" ? " is-ng" : (it.status === "RISK" ? " is-warn" : ""));
-  txt.innerHTML = \`#\${it.index} \${esc(dispName(it))} · <span class="mono" style="color:#93c5fd;">\${fmt(it.actual)} \${u}</span> · \${st.l}\`;
+  const stCls = it.status === "NG" ? " is-ng" : (it.status === "RISK" ? " is-warn" : "");
+  if (dot) dot.className = "dk-dot" + stCls;
+  if (txt) txt.innerHTML = \`#\${it.index} \${esc(dispName(it))} · <span class="mono" style="color:#93c5fd;">\${fmt(it.actual)} \${u}</span> · \${st.l}\`;
+  if (ddDot) ddDot.className = "dd-dot" + stCls;
+  if (ddLbl) ddLbl.textContent = \`#\${it.index} \${dispName(it)}\`;
 }
 
 function renderSpc() {
@@ -3609,15 +3628,17 @@ function renderSpc() {
         <span class="mono" style="text-align:right;font-weight:700;color:\${xst.c}">\${fmt(x.actual)} \${x.unit||"mm"}</span></div>\`;
     }).join("");
     host.innerHTML = \`<div class="spc-split">
-      <div class="spc-svg-wrap" style="padding:8px 12px;max-height:210px;overflow-y:auto;">\${rows || '<div style="color:var(--muted);font-size:14px;">尚未导入实测数值</div>'}</div>
+      <div class="spc-svg-wrap" style="padding:6px 10px;max-height:132px;overflow-y:auto;">\${rows || '<div style="color:var(--muted);font-size:13.5px;">尚未导入实测数值</div>'}</div>
       <div class="spc-metrics two">
         <div class="hero-card primary\${isNg?" is-ng":(isWarn?" is-warn":"")}">
-          <div class="hero-top"><span class="hero-lbl">设备实测值</span><span class="hero-pill \${isNg?"bad":(isWarn?"warn":"good")}">偏差 \${devStr}</span></div>
+          <span class="hero-lbl">实测值</span>
           <div class="hero-val mono">\${fmt(it.actual)} <small>\${u}</small></div>
+          <span class="hero-pill \${isNg?"bad":(isWarn?"warn":"good")}">偏差 \${devStr}</span>
         </div>
         <div class="hero-card secondary">
-          <div class="hero-top"><span class="hero-lbl">公差范围</span><span class="hero-pill soft mono">标称 \${fmt(it.nom)}</span></div>
+          <span class="hero-lbl">公差范围</span>
           <div class="hero-val mono" style="color:var(--text);">\${tolStr} <small>\${u}</small></div>
+          <span class="hero-pill soft mono">标称 \${fmt(it.nom)}</span>
         </div>
       </div>
     </div>\${noteHtml}\`;
@@ -3625,8 +3646,8 @@ function renderSpc() {
   }
 
   trialIdx = Math.max(0, Math.min(trials.length - 1, trialIdx));
-  const isP = window.innerWidth <= 560, W = isP ? 360 : 860, H = isP ? 196 : 224;
-  const padL = isP ? 66 : 86, plotL = padL + 10, padR = 18, padT = 36, padB = 28, plotW = W - plotL - padR, plotH = H - padT - padB;
+  const isP = window.innerWidth <= 560, W = isP ? 360 : 880, H = isP ? 156 : 144;
+  const padL = isP ? 64 : 84, plotL = padL + 8, padR = 16, padT = 24, padB = 19, plotW = W - plotL - padR, plotH = H - padT - padB;
   const usl = it.nom + it.up, lsl = it.nom + it.low, dMin = Math.min(...trials), dMax = Math.max(...trials);
   let maxIdx = 0, minIdx = 0;
   for (let i = 1; i < trials.length; i++) {
@@ -3634,67 +3655,67 @@ function renderSpc() {
     if (trials[i] < trials[minIdx]) minIdx = i;
   }
   let yMin, yMax;
-  if (spcScale === "tol") { const lo = Math.min(lsl, dMin), hi = Math.max(usl, dMax), pad = Math.max((hi - lo) * 0.22, 0.002); yMin = lo - pad; yMax = hi + pad; }
-  else { const sp = Math.max(dMax - dMin, 0.002); yMin = dMin - sp * 0.52; yMax = dMax + sp * 0.52; }
+  if (spcScale === "tol") { const lo = Math.min(lsl, dMin), hi = Math.max(usl, dMax), pad = Math.max((hi - lo) * 0.24, 0.002); yMin = lo - pad; yMax = hi + pad; }
+  else { const sp = Math.max(dMax - dMin, 0.002); yMin = dMin - sp * 0.62; yMax = dMax + sp * 0.62; }
   const mapX = i => plotL + (trials.length === 1 ? plotW / 2 : (i / (trials.length - 1)) * plotW);
   const mapY = v => padT + (1 - (v - yMin) / Math.max(1e-9, yMax - yMin)) * plotH;
   const yU = mapY(usl), yL = mapY(lsl), yN = mapY(it.nom), yM = mapY(it.mean);
   const pts = trials.map((v, i) => \`\${mapX(i).toFixed(1)},\${mapY(v).toFixed(1)}\`).join(" ");
   const curX = mapX(trialIdx), curY = mapY(trials[trialIdx]);
-  const tipX = Math.max(plotL + 60, Math.min(W - padR - 60, curX));
+  const tipX = Math.max(plotL + 56, Math.min(W - padR - 56, curX));
   const tolBand = spcScale === "tol"
     ? \`<rect x="\${padL}" y="\${Math.min(yU,yL)}" width="\${W-padL-padR}" height="\${Math.abs(yL-yU)}" fill="#ecfdf5"/>
-       <line x1="\${padL}" y1="\${yU}" x2="\${W-padR}" y2="\${yU}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5 3"/>
-       <line x1="\${padL}" y1="\${yL}" x2="\${W-padR}" y2="\${yL}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5 3"/>
-       <text x="\${padL-7}" y="\${yU+4}" text-anchor="end" font-size="\${isP?10.5:12.5}" font-weight="700" fill="#dc2626">U \${usl.toFixed(4)}</text>
-       <text x="\${padL-7}" y="\${yL+4}" text-anchor="end" font-size="\${isP?10.5:12.5}" font-weight="700" fill="#dc2626">L \${lsl.toFixed(4)}</text>
+       <line x1="\${padL}" y1="\${yU}" x2="\${W-padR}" y2="\${yU}" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="5 3"/>
+       <line x1="\${padL}" y1="\${yL}" x2="\${W-padR}" y2="\${yL}" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="5 3"/>
+       <text x="\${padL-6}" y="\${yU+3.5}" text-anchor="end" font-size="\${isP?10:11.5}" font-weight="700" fill="#dc2626">U \${usl.toFixed(4)}</text>
+       <text x="\${padL-6}" y="\${yL+3.5}" text-anchor="end" font-size="\${isP?10:11.5}" font-weight="700" fill="#dc2626">L \${lsl.toFixed(4)}</text>
        <line x1="\${padL}" y1="\${yN}" x2="\${W-padR}" y2="\${yN}" stroke="#94a3b8" stroke-dasharray="4 4"/>
-       <text x="\${padL-7}" y="\${yN+4}" text-anchor="end" font-size="\${isP?10.5:12.5}" font-weight="600" fill="#475569">\${it.nom.toFixed(4)}</text>\`
+       <text x="\${padL-6}" y="\${yN+3.5}" text-anchor="end" font-size="\${isP?10:11.5}" font-weight="600" fill="#475569">\${it.nom.toFixed(4)}</text>\`
     : \`<line x1="\${padL}" y1="\${yM}" x2="\${W-padR}" y2="\${yM}" stroke="#2563eb" stroke-dasharray="4 4" opacity=".65"/>
-       <text x="\${padL-7}" y="\${mapY(dMax)+4}" text-anchor="end" font-size="\${isP?10.5:12.5}" font-weight="700" fill="#c2410c">\${dMax.toFixed(4)}</text>
-       <text x="\${padL-7}" y="\${yM+4}" text-anchor="end" font-size="\${isP?10.5:12.5}" font-weight="700" fill="#2563eb">\${it.mean.toFixed(4)}</text>
-       <text x="\${padL-7}" y="\${mapY(dMin)+4}" text-anchor="end" font-size="\${isP?10.5:12.5}" font-weight="700" fill="#0369a1">\${dMin.toFixed(4)}</text>\`;
+       <text x="\${padL-6}" y="\${mapY(dMax)+3.5}" text-anchor="end" font-size="\${isP?10:11.5}" font-weight="700" fill="#c2410c">\${dMax.toFixed(4)}</text>
+       <text x="\${padL-6}" y="\${yM+3.5}" text-anchor="end" font-size="\${isP?10:11.5}" font-weight="700" fill="#2563eb">\${it.mean.toFixed(4)}</text>
+       <text x="\${padL-6}" y="\${mapY(dMin)+3.5}" text-anchor="end" font-size="\${isP?10:11.5}" font-weight="700" fill="#0369a1">\${dMin.toFixed(4)}</text>\`;
   const xTicks = [0, Math.floor((trials.length - 1) / 4), Math.floor((trials.length - 1) / 2), Math.floor((trials.length - 1) * 3 / 4), trials.length - 1]
-    .filter((v, i, a) => a.indexOf(v) === i).map(i => \`<text x="\${mapX(i)}" y="\${H-6}" text-anchor="middle" font-size="\${isP?10.5:12.5}" font-weight="600" fill="#475569">#\${i+1}</text>\`).join("");
+    .filter((v, i, a) => a.indexOf(v) === i).map(i => \`<text x="\${mapX(i)}" y="\${H-4}" text-anchor="middle" font-size="\${isP?10:11.5}" font-weight="600" fill="#475569">#\${i+1}</text>\`).join("");
   const dots = trials.map((v, i) => {
     const act = i === trialIdx, oot = v > usl + 1e-9 || v < lsl - 1e-9;
     const isExt = (i === maxIdx || i === minIdx) && dMax > dMin + 1e-9;
     const halo = oot
-      ? \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="8.8" fill="rgba(220,38,38,.20)"/>\`
-      : (isExt ? \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="9" fill="\${i===maxIdx?"rgba(234,88,12,.22)":"rgba(2,132,199,.22)"}"/>\` : "");
+      ? \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="7.5" fill="rgba(220,38,38,.20)"/>\`
+      : (isExt ? \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="7.8" fill="\${i===maxIdx?"rgba(234,88,12,.22)":"rgba(2,132,199,.22)"}"/>\` : "");
     const fillCol = act ? (oot ? "#dc2626" : "#0f172a") : (oot ? "#dc2626" : (isExt ? (i === maxIdx ? "#ea580c" : "#0284c7") : "#2563eb"));
-    return halo + \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="\${act?6.4:(oot||isExt?5.2:3.5)}" fill="\${fillCol}" stroke="#fff" stroke-width="1.8" style="cursor:pointer" data-t="\${i}"/>\`;
+    return halo + \`<circle cx="\${mapX(i)}" cy="\${mapY(v)}" r="\${act?5.4:(oot||isExt?4.5:3.0)}" fill="\${fillCol}" stroke="#fff" stroke-width="1.5" style="cursor:pointer" data-t="\${i}"/>\`;
   }).join("");
 
-  // 折线图顶点锚定标注：直接以指引线+箭头指向最大值/最小值折线点
+  // 折线图顶点锚定标注：紧贴峰值/谷值折线点，超薄高度下依然清晰零遮挡
   let extremaSvg = "";
   if (dMax > dMin + 1e-9) {
-    const bw = isP ? 98 : 116, bh = 21;
+    const bw = isP ? 92 : 108, bh = 18;
     const drawPin = (idx, val, preferAbove, label, bg, bd, fg) => {
       const px = mapX(idx), py = mapY(val);
       const bx = Math.max(plotL + bw / 2, Math.min(W - padR - bw / 2, px));
       let above = preferAbove;
-      let by = above ? (py - 27) : (py + 27);
-      if (above && by - bh / 2 < 27) {
-        if (Math.abs(bx - tipX) > bw / 2 + 64) by = Math.max(14, py - 24);
-        else { above = false; by = Math.min(H - padB - 12, py + 27); }
+      let by = above ? (py - 21) : (py + 21);
+      if (above && by - bh / 2 < 22) {
+        if (Math.abs(bx - tipX) > bw / 2 + 58) by = Math.max(10, py - 19);
+        else { above = false; by = Math.min(H - padB - 9, py + 21); }
       }
-      if (!above && by + bh / 2 > H - padB + 1) {
+      if (!above && by + bh / 2 > H - padB + 3) {
         above = true;
-        by = Math.max(29, py - 27);
+        by = Math.max(22, py - 21);
       }
       const ay = above ? (by + bh / 2) : (by - bh / 2);
-      const ty = above ? (py - 6.8) : (py + 6.8);
+      const ty = above ? (py - 5.6) : (py + 5.6);
       const arrowPts = above
-        ? \`\${px.toFixed(1)},\${ty.toFixed(1)} \${(px-4).toFixed(1)},\${(ty-5).toFixed(1)} \${(px+4).toFixed(1)},\${(ty-5).toFixed(1)}\`
-        : \`\${px.toFixed(1)},\${ty.toFixed(1)} \${(px-4).toFixed(1)},\${(ty+5).toFixed(1)} \${(px+4).toFixed(1)},\${(ty+5).toFixed(1)}\`;
-      const stemEndY = above ? (ty - 4.5) : (ty + 4.5);
+        ? \`\${px.toFixed(1)},\${ty.toFixed(1)} \${(px-3.6).toFixed(1)},\${(ty-4.4).toFixed(1)} \${(px+3.6).toFixed(1)},\${(ty-4.4).toFixed(1)}\`
+        : \`\${px.toFixed(1)},\${ty.toFixed(1)} \${(px-3.6).toFixed(1)},\${(ty+4.4).toFixed(1)} \${(px+3.6).toFixed(1)},\${(ty+4.4).toFixed(1)}\`;
+      const stemEndY = above ? (ty - 4) : (ty + 4);
       return \`<g style="cursor:pointer" data-t="\${idx}">
-        <line x1="\${bx.toFixed(1)}" y1="\${ay.toFixed(1)}" x2="\${px.toFixed(1)}" y2="\${stemEndY.toFixed(1)}" stroke="\${bd}" stroke-width="1.5"/>
+        <line x1="\${bx.toFixed(1)}" y1="\${ay.toFixed(1)}" x2="\${px.toFixed(1)}" y2="\${stemEndY.toFixed(1)}" stroke="\${bd}" stroke-width="1.3"/>
         <polygon points="\${arrowPts}" fill="\${bd}"/>
         <g transform="translate(\${bx.toFixed(1)},\${by.toFixed(1)})">
-          <rect x="\${(-bw/2).toFixed(1)}" y="\${(-bh/2).toFixed(1)}" width="\${bw}" height="\${bh}" rx="6.5" fill="\${bg}" stroke="\${bd}" stroke-width="1.4"/>
-          <text y="3.8" text-anchor="middle" fill="\${fg}" font-size="\${isP?10:11.5}" font-weight="800" font-family="Microsoft YaHei,Consolas,sans-serif">\${label} \${val.toFixed(4)}</text>
+          <rect x="\${(-bw/2).toFixed(1)}" y="\${(-bh/2).toFixed(1)}" width="\${bw}" height="\${bh}" rx="5.5" fill="\${bg}" stroke="\${bd}" stroke-width="1.3"/>
+          <text y="3.5" text-anchor="middle" fill="\${fg}" font-size="\${isP?9.5:11}" font-weight="800" font-family="Microsoft YaHei,Consolas,sans-serif">\${label} \${val.toFixed(4)}</text>
         </g>
       </g>\`;
     };
@@ -3714,25 +3735,28 @@ function renderSpc() {
         <svg class="spc-svg" id="spc-svg" viewBox="0 0 \${W} \${H}">
           \${tolBand}
           <line x1="\${curX.toFixed(1)}" y1="\${padT}" x2="\${curX.toFixed(1)}" y2="\${H-padB}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3 3"/>
-          <polyline fill="none" stroke="#2563eb" stroke-width="2.4" points="\${pts}"/>
+          <polyline fill="none" stroke="#2563eb" stroke-width="2.1" points="\${pts}"/>
           \${dots}
           \${extremaSvg}
-          <g transform="translate(\${tipX},15)"><rect x="-60" y="-13" width="120" height="23" rx="8" fill="\${curOot?"#dc2626":"#0f172a"}"/><text y="2.5" text-anchor="middle" fill="#fff" font-size="12.5" font-weight="700" font-family="Consolas,monospace">#\${trialIdx+1}: \${trials[trialIdx].toFixed(4)}</text></g>
+          <g transform="translate(\${tipX},11)"><rect x="-54" y="-10" width="108" height="20" rx="6.5" fill="\${curOot?"#dc2626":"#0f172a"}"/><text y="3" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700" font-family="Consolas,monospace">#\${trialIdx+1}: \${trials[trialIdx].toFixed(4)}</text></g>
           \${xTicks}
         </svg>
       </div>
       <div class="spc-metrics">
         <div class="hero-card primary\${isNg?" is-ng":(isWarn?" is-warn":"")}">
-          <div class="hero-top"><span class="hero-lbl">\${trials.length} 次重复性极差</span><span class="hero-pill \${repCls}">\${repTxt}</span></div>
+          <span class="hero-lbl">\${trials.length}次极差</span>
           <div class="hero-val mono">\${fmt(it.range)} <small>\${u}</small></div>
+          <span class="hero-pill \${repCls}">\${repTxt}</span>
         </div>
         <div class="hero-card secondary">
-          <div class="hero-top"><span class="hero-lbl">实测均值</span><span class="hero-pill \${isNg?"soft-ng":"soft"} mono">偏差 \${devStr}</span></div>
+          <span class="hero-lbl">实测均值</span>
           <div class="hero-val mono" style="color:\${isNg?"var(--ng)":(isWarn?"var(--warn)":"var(--navy)")};">\${fmt(it.mean)} <small>\${u}</small></div>
+          <span class="hero-pill \${isNg?"soft-ng":"soft"} mono">偏差 \${devStr}</span>
         </div>
         <div class="hero-card secondary">
-          <div class="hero-top"><span class="hero-lbl">实测范围</span><span class="hero-pill soft mono">6σ \${fmt(it.sigma6)}</span></div>
+          <span class="hero-lbl">实测范围</span>
           <div class="hero-val range-val mono">\${fmt(it.min)} ~ \${fmt(it.max)}</div>
+          <span class="hero-pill soft mono">6σ \${fmt(it.sigma6)}</span>
         </div>
       </div>
     </div>\${noteHtml}\`;
@@ -3917,11 +3941,11 @@ document.querySelectorAll(".rp-zoom-btn").forEach(b => b.addEventListener("click
   requestAnimationFrame(lbMeasureBase);
 }));
 $("#lb-close").addEventListener("click", () => $("#lb").classList.remove("on"));
-/* 左 / 右 / 下三向液态玻璃抽屉：鼠标靠近边缘或点选尺寸顺滑展开，支持固定与收起 */
+/* 左侧导航抽屉 + 顶部尺寸下拉浮层 + 底部超薄 SPC 抽屉 */
 let leftPinned = false, rightPinned = false, bottomPinned = false, spcLatched = false;
 let tLeft = null, tRight = null, tBottom = null;
 const isDesktopHud = () => window.innerWidth > 860;
-const sbEl = $("#rp-sidebar"), dimDr = $("#rp-dim-drawer"), dimTab = $("#rp-dim-tab"), spcDr = $("#rp-spc-drawer"), spcDock = $("#rp-spc-dock"), heroSec = $("#sec-compare");
+const sbEl = $("#rp-sidebar"), dimDr = $("#rp-dim-drawer"), dimTrigger = $("#rp-dim-trigger"), spcDr = $("#rp-spc-drawer"), spcDock = $("#rp-spc-dock"), heroSec = $("#sec-compare");
 
 function openLeftDrawer() {
   if (!isDesktopHud() || !sbEl) return;
@@ -3933,15 +3957,24 @@ function schedCloseLeft() {
   clearTimeout(tLeft);
   tLeft = setTimeout(() => { if (!leftPinned) sbEl.classList.remove("is-open"); }, 240);
 }
-function openRightDrawer() {
+function openDimDropdown() {
   if (!isDesktopHud() || !dimDr) return;
   clearTimeout(tRight);
   dimDr.classList.add("is-open");
+  dimTrigger?.classList.add("is-open");
+  dimTrigger?.setAttribute("aria-expanded", "true");
 }
-function schedCloseRight() {
+function closeDimDropdown() {
+  if (!dimDr || rightPinned) return;
+  clearTimeout(tRight);
+  dimDr.classList.remove("is-open");
+  dimTrigger?.classList.remove("is-open");
+  dimTrigger?.setAttribute("aria-expanded", "false");
+}
+function schedCloseDimDropdown() {
   if (!isDesktopHud() || !dimDr || rightPinned) return;
   clearTimeout(tRight);
-  tRight = setTimeout(() => { if (!rightPinned) dimDr.classList.remove("is-open"); }, 260);
+  tRight = setTimeout(closeDimDropdown, 260);
 }
 function openBottomDrawer(latch = false) {
   if (!isDesktopHud() || !spcDr) return;
@@ -3974,16 +4007,28 @@ $("#sb-pin")?.addEventListener("click", e => {
   e.currentTarget.classList.toggle("on", leftPinned);
 });
 
-dimTab?.addEventListener("mouseenter", openRightDrawer);
-dimTab?.addEventListener("click", openRightDrawer);
-dimDr?.addEventListener("mouseenter", openRightDrawer);
-dimDr?.addEventListener("mouseleave", schedCloseRight);
+dimTrigger?.addEventListener("mouseenter", openDimDropdown);
+dimTrigger?.addEventListener("mouseleave", schedCloseDimDropdown);
+dimTrigger?.addEventListener("click", e => {
+  e.stopPropagation();
+  if (dimDr?.classList.contains("is-open") && !rightPinned) closeDimDropdown();
+  else openDimDropdown();
+});
+dimDr?.addEventListener("mouseenter", openDimDropdown);
+dimDr?.addEventListener("mouseleave", schedCloseDimDropdown);
 $("#rp-dim-pin")?.addEventListener("click", e => {
   e.stopPropagation();
   rightPinned = !rightPinned;
   dimDr?.classList.toggle("is-pinned", rightPinned);
   dimDr?.classList.toggle("is-open", rightPinned);
+  dimTrigger?.classList.toggle("is-open", rightPinned);
+  dimTrigger?.setAttribute("aria-expanded", String(rightPinned));
   e.currentTarget.classList.toggle("on", rightPinned);
+});
+document.addEventListener("click", e => {
+  if (dimDr?.classList.contains("is-open") && !rightPinned && !e.target.closest("#rp-dim-drawer, #rp-dim-trigger")) {
+    closeDimDropdown();
+  }
 });
 
 spcDock?.addEventListener("mouseenter", () => openBottomDrawer(false));
@@ -4005,16 +4050,15 @@ $("#rp-spc-close")?.addEventListener("click", e => {
   if (pinCardOpen) requestAnimationFrame(renderPinCard);
 });
 
-// 鼠标靠近左 / 右 / 下边缘热区时顺滑展开对应液态玻璃抽屉
+// 鼠标靠近左 / 下边缘热区时顺滑展开对应液态玻璃抽屉
 document.addEventListener("mousemove", e => {
   if (!isDesktopHud() || e.buttons) return;
   if (e.clientX <= 20) openLeftDrawer();
   if (heroSec) {
     const r = heroSec.getBoundingClientRect();
     const inHero = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    if (inHero) {
-      if (r.right - e.clientX <= 26 && e.clientY >= r.top + 48 && e.clientY <= r.bottom - 48) openRightDrawer();
-      if (r.bottom - e.clientY <= 26 && e.clientX >= r.left + 60 && e.clientX <= r.right - 60) openBottomDrawer(false);
+    if (inHero && r.bottom - e.clientY <= 24 && e.clientX >= r.left + 60 && e.clientX <= r.right - 60) {
+      openBottomDrawer(false);
     }
   }
 });
@@ -4023,6 +4067,7 @@ document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
   if ($("#lb")?.classList.contains("on")) { $("#lb").classList.remove("on"); return; }
   if (wheelZoomLock) setWheelZoomLock(false);
+  if (dimDr?.classList.contains("is-open") && !rightPinned) closeDimDropdown();
   if (spcDr?.classList.contains("is-open") && !bottomPinned) closeBottomDrawer(true);
   if (pinCardOpen) { pinCardOpen = false; $("#rp-pin-card")?.classList.remove("on"); }
 });
