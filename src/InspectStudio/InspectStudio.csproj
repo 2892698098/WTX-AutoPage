@@ -10,8 +10,8 @@
     <RootNamespace>InspectStudio</RootNamespace>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <Platforms>x64;AnyCPU</Platforms>
-    <Version>1.4.3</Version>
-    <FileVersion>1.4.3.0</FileVersion>
+    <Version>1.5.0</Version>
+    <FileVersion>1.5.0.0</FileVersion>
     <AssemblyTitle>检测对照与交互报告</AssemblyTitle>
     <Product>检测对照与交互报告</Product>
     <Company>JONVIS 匠选</Company>

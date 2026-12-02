@@ -71,7 +71,7 @@
                            RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
                     <TextBlock x:Name="TitleAppText" Text="检测对照与交互报告" Margin="8,0,0,0" FontSize="12"
                                FontWeight="SemiBold" Foreground="#1D1B18" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="TitleVerText" Text="· InspectStudio v1.4" Margin="6,0,0,0" FontSize="11"
+                    <TextBlock x:Name="TitleVerText" Text="· InspectStudio v1.5" Margin="6,0,0,0" FontSize="11"
                                Foreground="#9A948A" VerticalAlignment="Center"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
