@@ -2522,38 +2522,50 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .seg button{border:none;background:transparent;padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:700;cursor:pointer;color:#475569;white-space:nowrap;flex-shrink:0;transition:background .15s,color .15s}
 .seg button.active{background:rgba(255,255,255,.95);color:var(--text);box-shadow:0 2px 8px rgba(15,23,42,.10)}
 
-/* 第 1 页：双图↔单图弹性伸缩动画 + 液态玻璃高斯模糊图像画布（彻底告别纯黑背景） */
+/* 第 1 页：双图↔单图弹性伸缩动画 + 中央收起/展开液态玻璃手柄 + 高斯模糊画布 */
 .visual-workspace{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
-.dual-wrap{position:relative;flex:1;min-height:0;display:flex;gap:10px;width:100%}
-.rp-pane{flex:1 1 50%;min-width:0;min-height:0;border:1px solid rgba(255,255,255,.82);border-radius:18px;overflow:hidden;background:linear-gradient(150deg,rgba(255,255,255,.54) 0%,rgba(232,242,255,.38) 100%);backdrop-filter:blur(28px) saturate(185%);-webkit-backdrop-filter:blur(28px) saturate(185%);display:flex;flex-direction:column;box-shadow:inset 0 1px 0 rgba(255,255,255,.94),0 12px 32px -12px rgba(15,23,42,.14);opacity:1;transform:scale(1);transform-origin:center center;transition:flex-grow .44s var(--ease),flex-basis .44s var(--ease),opacity .28s ease,transform .44s var(--ease),margin .44s var(--ease),border-width .28s ease}
+.dual-wrap{position:relative;flex:1;min-height:0;display:flex;gap:0;width:100%}
+.rp-pane{flex:1 1 50%;min-width:0;min-height:0;border:1px solid rgba(255,255,255,.82);border-radius:18px;overflow:hidden;background:linear-gradient(150deg,rgba(255,255,255,.54) 0%,rgba(232,242,255,.38) 100%);backdrop-filter:blur(28px) saturate(185%);-webkit-backdrop-filter:blur(28px) saturate(185%);display:flex;flex-direction:column;box-shadow:inset 0 1px 0 rgba(255,255,255,.94),0 12px 32px -12px rgba(15,23,42,.14);opacity:1;transform:scale(1);transform-origin:center center;transition:flex-grow .44s var(--ease),flex-basis .44s var(--ease),opacity .28s ease,transform .44s var(--ease),border-width .28s ease}
 .dual-wrap.single .rp-pane{flex:1 1 100%}
 .dual-wrap.view-left .rp-pane-left{flex:1 1 100%}
-.dual-wrap.view-left .rp-pane-right{flex:0 0 0%;opacity:0;transform:scale(.90);pointer-events:none;border-width:0;margin-left:-10px}
+.dual-wrap.view-left .rp-pane-right{flex:0 0 0%;opacity:0;transform:scale(.90);pointer-events:none;border-width:0}
 .dual-wrap.view-right .rp-pane-right{flex:1 1 100%}
-.dual-wrap.view-right .rp-pane-left{flex:0 0 0%;opacity:0;transform:scale(.90);pointer-events:none;border-width:0;margin-right:-10px}
-.rp-pane-head{padding:6px 11px;background:rgba(255,255,255,.68);backdrop-filter:blur(20px) saturate(185%);-webkit-backdrop-filter:blur(20px) saturate(185%);border-bottom:1px solid rgba(148,163,184,.22);color:var(--navy);font-size:13px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:nowrap;flex:none}
+.dual-wrap.view-right .rp-pane-left{flex:0 0 0%;opacity:0;transform:scale(.90);pointer-events:none;border-width:0}
+/* 中央分屏收起/展开液态玻璃手柄（紧贴双图中缝，收起单侧时随边缘滑动并变为展开标） */
+.rp-splitter{position:relative;flex:none;width:10px;z-index:28;display:flex;align-items:center;justify-content:center}
+.dual-wrap.view-left .rp-splitter,.dual-wrap.view-right .rp-splitter{width:0}
+.rp-split-pill{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 3px;border-radius:999px;background:rgba(255,255,255,.88);backdrop-filter:blur(22px) saturate(195%);-webkit-backdrop-filter:blur(22px) saturate(195%);border:1px solid rgba(255,255,255,.96);box-shadow:inset 0 1px 0 #fff,0 10px 26px -4px rgba(15,23,42,.24);transition:transform .24s var(--ease),background .16s}
+.dual-wrap.view-left .rp-split-pill{left:auto;right:6px;transform:translateY(-50%);background:var(--lg-dark);border-color:rgba(147,197,253,.55);padding:6px 4px}
+.dual-wrap.view-right .rp-split-pill{left:6px;right:auto;transform:translateY(-50%);background:var(--lg-dark);border-color:rgba(147,197,253,.55);padding:6px 4px}
+.rp-split-btn{width:22px;height:26px;border:none;border-radius:999px;background:rgba(226,232,240,.58);color:var(--navy);font-size:11px;font-weight:800;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;padding:0;transition:background .15s,color .15s,transform .15s}
+.rp-split-btn:hover{background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;transform:scale(1.06)}
+.rp-split-btn .sp-lbl{display:none;writing-mode:vertical-rl;font-size:11px;font-weight:700;letter-spacing:.08em}
+.dual-wrap.view-left .rp-split-btn[data-dir="right"]{display:none}
+.dual-wrap.view-right .rp-split-btn[data-dir="left"]{display:none}
+.dual-wrap.view-left .rp-split-btn[data-dir="left"],.dual-wrap.view-right .rp-split-btn[data-dir="right"]{width:24px;height:auto;padding:7px 2px;background:transparent;color:#f8fafc}
+.dual-wrap.view-left .rp-split-btn[data-dir="left"] .sp-lbl,.dual-wrap.view-right .rp-split-btn[data-dir="right"] .sp-lbl{display:inline}
+.rp-pane-head{padding:5px 10px;background:rgba(255,255,255,.72);backdrop-filter:blur(20px) saturate(185%);-webkit-backdrop-filter:blur(20px) saturate(185%);border-bottom:1px solid rgba(148,163,184,.22);color:var(--navy);font-size:12.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:nowrap;flex:none;min-height:36px}
 .rp-pane-title{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--navy)}
-.rp-pane-tools{display:inline-flex;align-items:center;gap:5px;flex-shrink:0}
-.rp-zbtn{min-width:26px;height:25px;padding:0 8px;border:1px solid rgba(148,163,184,.34);background:rgba(255,255,255,.78);backdrop-filter:blur(10px);color:var(--text2);font-size:12.5px;font-weight:700;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s,color .15s,border-color .15s}
+.rp-pane-tools{display:inline-flex;align-items:center;gap:4px;flex-shrink:0}
+.rp-global-tools{display:inline-flex;align-items:center;gap:4px;flex-shrink:0;padding-right:5px;margin-right:2px;border-right:1px solid rgba(148,163,184,.30)}
+.rp-global-tools .seg{padding:2px;gap:2px}
+.rp-global-tools .seg button{padding:2px 7px;font-size:11.5px}
+.rp-zbtn{min-width:24px;height:24px;padding:0 7px;border:1px solid rgba(148,163,184,.34);background:rgba(255,255,255,.80);backdrop-filter:blur(10px);color:var(--text2);font-size:12px;font-weight:700;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s,color .15s,border-color .15s}
 .rp-zbtn:hover{background:#2563eb;border-color:#2563eb;color:#fff}
 .rp-zbtn.on{background:linear-gradient(135deg,#2563eb,#0ea5e9);border-color:rgba(147,197,253,.85);color:#fff;box-shadow:0 2px 8px rgba(37,99,235,.28)}
-.rp-zval{min-width:44px;font-family:Consolas,"Cascadia Mono",monospace;font-size:12px}
-.rp-zoom-btn{border:1px solid rgba(148,163,184,.34);background:rgba(255,255,255,.78);backdrop-filter:blur(10px);color:var(--text2);font-size:12px;font-weight:700;height:25px;padding:0 10px;border-radius:999px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.rp-zval{min-width:42px;font-family:Consolas,"Cascadia Mono",monospace;font-size:11.5px}
+.rp-zoom-btn{border:1px solid rgba(148,163,184,.34);background:rgba(255,255,255,.80);backdrop-filter:blur(10px);color:var(--text2);font-size:11.5px;font-weight:700;height:24px;padding:0 9px;border-radius:999px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
 .rp-zoom-btn:hover{background:#2563eb;border-color:#2563eb;color:#fff}
-.rp-sync-btn{border:1px solid rgba(255,255,255,.86);background:rgba(255,255,255,.72);backdrop-filter:blur(14px);color:var(--text2);padding:4.5px 11px;border-radius:999px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.94),0 2px 6px rgba(15,23,42,.05);transition:background .15s,color .15s}
-.rp-sync-btn:hover{background:rgba(255,255,255,.96)}
-.rp-sync-btn.active{background:rgba(219,234,254,.88);border-color:rgba(59,130,246,.52);color:var(--blue)}
-.rp-sync-btn.wheel-on{background:linear-gradient(135deg,#2563eb,#0ea5e9);border-color:rgba(186,230,253,.75);color:#fff;box-shadow:0 4px 12px rgba(37,99,235,.32)}
+.rp-sync-btn{border:1px solid rgba(148,163,184,.34);background:rgba(255,255,255,.80);backdrop-filter:blur(12px);color:var(--text2);height:24px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;transition:background .15s,color .15s,border-color .15s}
+.rp-sync-btn:hover{background:#fff;border-color:rgba(59,130,246,.55);color:var(--blue)}
+.rp-sync-btn.active{background:rgba(219,234,254,.92);border-color:rgba(59,130,246,.55);color:var(--blue)}
 .rp-stage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:10px;cursor:grab;user-select:none;background:radial-gradient(circle at 26% 22%,rgba(255,255,255,.55),rgba(222,235,255,.28) 60%,rgba(208,224,250,.22) 100%);transition:box-shadow .15s}
-.rp-stage.wheel-armed{box-shadow:inset 0 0 0 2px #38bdf8}
 .rp-stage.panning{cursor:grabbing}
 .rp-cam{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .rp-cam.is-anim{transition:transform .32s var(--ease)}
 .rp-rot-box{position:relative;display:block;flex:none;line-height:0;transform-origin:center center}
 .rp-rot-box.is-anim{transition:width .32s var(--ease),height .32s var(--ease)}
 .rp-rot-box img{display:block;width:100%;height:100%;max-width:none;max-height:none;border-radius:6px;box-shadow:0 8px 28px rgba(15,23,42,.12);pointer-events:none;-webkit-user-drag:none;image-rendering:-webkit-optimize-contrast}
-.rp-wheel-tip{position:absolute;left:50%;bottom:54px;transform:translateX(-50%);z-index:22;background:rgba(15,23,42,.78);backdrop-filter:blur(18px);color:#f8fafc;font-size:13px;font-weight:600;padding:7px 15px;border-radius:999px;pointer-events:none;opacity:0;transition:opacity .18s;white-space:nowrap;box-shadow:0 10px 26px rgba(2,6,23,.32);border:1px solid rgba(255,255,255,.22)}
-.rp-wheel-tip.on{opacity:1}
 .rp-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:3}
 .rp-jx-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:2}
 .rp-jx-elem{pointer-events:all;cursor:pointer;transition:opacity .15s ease}
@@ -2570,16 +2582,16 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .rp-pin-dot.is-jump-ping{animation:rpJumpPing .78s cubic-bezier(.16,1,.3,1)}
 
 /* 顶部右侧液态玻璃尺寸清单下拉触发按钮 + 下拉浮层 */
-.dim-dd-btn{display:inline-flex;align-items:center;gap:6px;padding:4.5px 10px 4.5px 11px;border-radius:999px;background:var(--lg-dark);backdrop-filter:blur(20px) saturate(190%);-webkit-backdrop-filter:blur(20px) saturate(190%);border:1px solid rgba(255,255,255,.26);color:#f8fafc;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 14px rgba(15,23,42,.22);transition:border-color .16s,filter .16s}
+.dim-dd-btn{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px 0 9px;border-radius:999px;background:var(--lg-dark);backdrop-filter:blur(20px) saturate(190%);-webkit-backdrop-filter:blur(20px) saturate(190%);border:1px solid rgba(255,255,255,.26);color:#f8fafc;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 3px 10px rgba(15,23,42,.20);transition:border-color .16s,filter .16s}
 .dim-dd-btn:hover,.dim-dd-btn.is-open{border-color:rgba(147,197,253,.78);filter:brightness(1.06)}
-.dim-dd-btn .dd-dot{width:7px;height:7px;border-radius:50%;background:#10b981;box-shadow:0 0 6px #10b981;flex:none}
+.dim-dd-btn .dd-dot{width:6.5px;height:6.5px;border-radius:50%;background:#10b981;box-shadow:0 0 6px #10b981;flex:none}
 .dim-dd-btn .dd-dot.is-warn{background:#f59e0b;box-shadow:0 0 6px #f59e0b}
 .dim-dd-btn .dd-dot.is-ng{background:#ef4444;box-shadow:0 0 6px #ef4444}
-.dim-dd-btn .dd-lbl{max-width:138px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dim-dd-btn .dd-cnt{font-family:Consolas,monospace;font-size:11.5px;font-weight:800;padding:1px 6px;border-radius:999px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff}
-.dim-dd-btn .dd-chev{font-size:11px;opacity:.85;transition:transform .2s ease}
+.dim-dd-btn .dd-lbl{max-width:108px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dim-dd-btn .dd-cnt{font-family:Consolas,monospace;font-size:11px;font-weight:800;padding:0.5px 5.5px;border-radius:999px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff}
+.dim-dd-btn .dd-chev{font-size:10.5px;opacity:.85;transition:transform .2s ease}
 .dim-dd-btn.is-open .dd-chev{transform:rotate(180deg)}
-.dim-drawer{position:absolute;top:44px;right:10px;width:356px;max-width:calc(100% - 20px);max-height:min(62vh,460px);z-index:38;pointer-events:none;transform:translateY(-10px) scale(.98);transform-origin:top right;opacity:0;transition:transform .24s var(--ease),opacity .2s ease}
+.dim-drawer{position:absolute;top:46px;right:14px;width:356px;max-width:calc(100% - 20px);max-height:min(62vh,460px);z-index:38;pointer-events:none;transform:translateY(-10px) scale(.98);transform-origin:top right;opacity:0;transition:transform .24s var(--ease),opacity .2s ease}
 .dim-drawer.is-open,.dim-drawer.is-pinned{transform:translateY(0) scale(1);opacity:1;pointer-events:auto}
 .dim-panel-box{width:100%;max-height:min(62vh,460px);border-radius:18px;background:var(--lg-strong);backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);border:1px solid rgba(255,255,255,.86);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 22px 48px -12px rgba(15,23,42,.34);padding:10px;display:flex;flex-direction:column;min-width:0}
 .dim-panel-head{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;flex:none}
@@ -2758,7 +2770,8 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
   .deck-viewport{top:42px;height:calc(100vh - 42px)}
   .deck-slide.slide-stage{overflow-y:auto;padding:8px}
   .card.hero-stage{flex:none;height:auto;overflow:visible}
-  .dual-wrap{flex-direction:column}
+  .dual-wrap{flex-direction:column;gap:10px}
+  .rp-splitter{display:none!important}
   .rp-pane{flex:none!important;height:clamp(250px,40vh,360px)}
   .dual-wrap.view-left .rp-pane-right,.dual-wrap.view-right .rp-pane-left{height:0;margin:0;border-width:0}
   .dim-dd-btn,.spc-edge-dock,.deck-arrow{display:none!important}
@@ -2801,32 +2814,25 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 <div class="deck-viewport" id="deck-vp">
   <div class="deck-track" id="deck-track">
 
-    <!-- ==================== 第 1 页：图纸实测对照 & 超薄三栏 SPC ==================== -->
+    <!-- ==================== 第 1 页：全屏图纸实测对照 & 中央收起展开标 & 超薄三栏 SPC ==================== -->
     <div class="deck-slide slide-stage" id="slide-0">
       <section class="card hero-stage" id="sec-compare">
-        <div class="card-head">
-          <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
-            ${hasBoth ? `<div class="seg" id="rp-view-seg"><button type="button" class="active" data-v="dual">双屏对照</button><button type="button" data-v="left">仅图纸</button><button type="button" data-v="right">仅实测</button></div>` : ""}
-            <div class="seg" id="rp-face-seg"></div>
-          </div>
-          <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
-            ${hasBoth ? `<button type="button" class="rp-sync-btn active" id="rp-sync-btn" title="开关左右图同步缩放与拖动">🔗 同步缩放</button>` : ""}
-            <button type="button" class="rp-sync-btn" id="rp-wheel-btn" title="关闭时按住 Ctrl+滚轮缩放；开启后在图上直接滚轮缩放（Esc 退出）">🖱 滚轮缩放</button>
-            <button type="button" class="rp-sync-btn" id="rp-reset-btn" title="恢复 100% 原始视野">↺ 复位</button>
-            <button type="button" class="dim-dd-btn" id="rp-dim-trigger" aria-expanded="false" title="悬停或点击展开尺寸清单">
-              <span class="dd-dot" id="rp-dd-dot"></span>
-              <span class="dd-lbl" id="rp-dd-lbl">尺寸清单</span>
-              <span class="dd-cnt">${exportItems.length}</span>
-              <span class="dd-chev">▾</span>
-            </button>
-          </div>
-        </div>
         <div class="visual-workspace${(bpInline || hasAnyShot) ? "" : " no-visual"}">
           ${(bpInline || hasAnyShot) ? `<div class="dual-wrap${hasBoth ? "" : " single"}" id="rp-dual">
             <div class="rp-pane rp-pane-left" id="rp-pane-left" style="${bpInline ? "" : "display:none"}">
               <div class="rp-pane-head">
                 <span class="rp-pane-title" title="共享客户图纸 · ${esc(cs.left.name || "")}">📐 图纸 · ${esc(cs.left.name || "")}</span>
-                <div class="rp-pane-tools">
+                <div class="rp-pane-tools" id="rp-tools-left">
+                  ${!hasAnyShot ? `<div class="rp-global-tools" id="rp-global-tools">
+                    <div class="seg" id="rp-face-seg"></div>
+                    <button type="button" class="rp-sync-btn" id="rp-reset-btn" title="恢复 100% 原始视野">↺ 复位</button>
+                    <button type="button" class="dim-dd-btn" id="rp-dim-trigger" aria-expanded="false" title="悬停或点击展开尺寸清单">
+                      <span class="dd-dot" id="rp-dd-dot"></span>
+                      <span class="dd-lbl" id="rp-dd-lbl">尺寸清单</span>
+                      <span class="dd-cnt">${exportItems.length}</span>
+                      <span class="dd-chev">▾</span>
+                    </button>
+                  </div>` : ""}
                   <button type="button" class="rp-zbtn" data-zact="out" data-side="left" title="缩小">−</button>
                   <button type="button" class="rp-zbtn rp-zval" id="rp-zval-left" data-zact="reset" data-side="left" title="点击复位 100%">100%</button>
                   <button type="button" class="rp-zbtn" data-zact="in" data-side="left" title="放大">+</button>
@@ -2835,10 +2841,27 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
               </div>
               <div class="rp-stage" id="rp-stage-left"></div>
             </div>
+            ${hasBoth ? `<div class="rp-splitter" id="rp-splitter">
+              <div class="rp-split-pill">
+                <button type="button" class="rp-split-btn" data-dir="left" title="收起左侧图纸 / 展开实测对照"><span>◀</span><span class="sp-lbl">实测</span></button>
+                <button type="button" class="rp-split-btn" data-dir="right" title="收起右侧实测 / 展开图纸对照"><span>▶</span><span class="sp-lbl">图纸</span></button>
+              </div>
+            </div>` : ""}
             <div class="rp-pane rp-pane-right" id="rp-pane-right" style="${hasAnyShot ? "" : "display:none"}">
               <div class="rp-pane-head">
                 <span class="rp-pane-title" id="rp-right-head">📷 测量实景</span>
-                <div class="rp-pane-tools">
+                <div class="rp-pane-tools" id="rp-tools-right">
+                  <div class="rp-global-tools" id="rp-global-tools">
+                    <div class="seg" id="rp-face-seg"></div>
+                    ${hasBoth ? `<button type="button" class="rp-sync-btn active" id="rp-sync-btn" title="开关左右图同步缩放与拖动">🔗 同步</button>` : ""}
+                    <button type="button" class="rp-sync-btn" id="rp-reset-btn" title="恢复 100% 原始视野">↺ 复位</button>
+                    <button type="button" class="dim-dd-btn" id="rp-dim-trigger" aria-expanded="false" title="悬停或点击展开尺寸清单">
+                      <span class="dd-dot" id="rp-dd-dot"></span>
+                      <span class="dd-lbl" id="rp-dd-lbl">尺寸清单</span>
+                      <span class="dd-cnt">${exportItems.length}</span>
+                      <span class="dd-chev">▾</span>
+                    </button>
+                  </div>
                   <button type="button" class="rp-zbtn on" id="rp-jx-toggle" style="display:none;" title="显示或隐藏 .jx 矢量测量层">📐 矢量</button>
                   <button type="button" class="rp-zbtn" data-zact="out" data-side="right" title="缩小">−</button>
                   <button type="button" class="rp-zbtn rp-zval" id="rp-zval-right" data-zact="reset" data-side="right" title="点击复位 100%">100%</button>
@@ -2848,7 +2871,6 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
               </div>
               <div class="rp-stage" id="rp-stage-right"></div>
             </div>
-            <div class="rp-wheel-tip" id="rp-wheel-tip">按住 Ctrl + 滚轮缩放图片，或点击右上「🖱 滚轮缩放」直接缩放</div>
           </div>` : ""}
         </div>
         <div class="mobile-chips" id="rp-qchips"></div>
@@ -3033,7 +3055,7 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 <script>
 const D = ${safeJson(payload)};
 const ST = { OK:{l:"OK",c:"#059669",cls:"badge-ok"}, NG:{l:"NG",c:"#dc2626",cls:"badge-ng"}, RISK:{l:"风险/偶超",c:"#b45309",cls:"badge-warn"}, UNMEAS:{l:"2D不可测",c:"#475569",cls:"badge-blue"}, PENDING:{l:"待实测",c:"#2563eb",cls:"badge-blue"} };
-let activeIdx = 0, activeViewId = (D.items[0]?.viewId) || (D.views[0]?.id) || "", activeShotId = (D.items[0]?.shotId) || "", filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), syncZoom = true, wheelZoomLock = false, suppressStageClick = false, wheelTipTimer = null, lastWheelTipAt = 0, showJxLayer = true, activeJxId = (D.items[0]?.jxId) || null, curPage = 0, p2Filter = "ALL", p2Mode = "summary", locPopIdx = -1;
+let activeIdx = 0, activeViewId = (D.items[0]?.viewId) || (D.views[0]?.id) || "", activeShotId = (D.items[0]?.shotId) || "", filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), syncZoom = true, suppressStageClick = false, showJxLayer = true, activeJxId = (D.items[0]?.jxId) || null, curPage = 0, viewMode = "dual", p2Filter = "ALL", p2Mode = "summary", locPopIdx = -1;
 const cam = { left: { tx: 0, ty: 0, scale: 1, baseW: 0, baseH: 0, rot: 0, flip: false }, right: { tx: 0, ty: 0, scale: 1, baseW: 0, baseH: 0, rot: 0, flip: false } };
 const lbCam = { tx: 0, ty: 0, scale: 1, baseW: 0, baseH: 0, rot: 0, flip: false };
 const $ = s => document.querySelector(s);
@@ -3123,32 +3145,9 @@ function applyCamTransforms() {
     const stageEl = $("#rp-stage-" + side);
     if (stageEl) {
       stageEl.style.touchAction = c.scale > 1.02 ? "none" : "pan-y pinch-zoom";
-      stageEl.classList.toggle("wheel-armed", wheelZoomLock);
     }
   });
   updateJxTextScale();
-}
-
-function showWheelTip() {
-  const tip = $("#rp-wheel-tip");
-  if (!tip) return;
-  const now = Date.now();
-  if (now - lastWheelTipAt < 5500) return;
-  lastWheelTipAt = now;
-  tip.classList.add("on");
-  clearTimeout(wheelTipTimer);
-  wheelTipTimer = setTimeout(() => tip.classList.remove("on"), 2200);
-}
-
-function setWheelZoomLock(on) {
-  wheelZoomLock = !!on;
-  const btn = $("#rp-wheel-btn");
-  if (btn) {
-    btn.classList.toggle("wheel-on", wheelZoomLock);
-    btn.textContent = wheelZoomLock ? "🖱 滚轮缩放中 (Esc退出)" : "🖱 滚轮缩放";
-  }
-  if (wheelZoomLock) $("#rp-wheel-tip")?.classList.remove("on");
-  applyCamTransforms();
 }
 
 function resetCam(side = "both") {
@@ -3494,11 +3493,7 @@ function bindStageInteractions(side) {
   let pan = null, pinch = null;
 
   stage.addEventListener("wheel", e => {
-    const allowZoom = wheelZoomLock || e.ctrlKey || e.metaKey;
-    if (!allowZoom) {
-      showWheelTip();
-      return; // 普通滚轮正常翻页，绝不抢占下滑
-    }
+    if (window.innerWidth <= 860 && !e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     const r = stage.getBoundingClientRect();
     const step = Math.abs(e.deltaY) < 40 ? 1.08 : 1.16;
@@ -4050,21 +4045,36 @@ function selectItem(idx, focusTarget = "both", revealSpc = false, syncScaleFrom 
 function renderAllRp() { renderFaceSeg(); renderStages(); renderListAndChips(); renderSpc(); }
 
 let splitAnimTimer = null;
-$("#rp-view-seg")?.addEventListener("click", e => {
-  const b = e.target.closest("button[data-v]"); if (!b) return;
-  $("#rp-view-seg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b));
-  const w = $("#rp-dual"); w.classList.remove("view-left", "view-right");
-  if (b.dataset.v === "left") w.classList.add("view-left");
-  if (b.dataset.v === "right") w.classList.add("view-right");
+function setViewMode(mode) {
+  const w = $("#rp-dual");
+  if (!w) return;
+  viewMode = mode === "left" || mode === "right" ? mode : "dual";
+  w.classList.remove("view-left", "view-right");
+  if (viewMode === "left") w.classList.add("view-left");
+  if (viewMode === "right") w.classList.add("view-right");
+
+  // 单图全屏时将顶部工具组（复位 + 尺寸清单下拉）无缝停靠到当前可见画布顶栏
+  const gTools = $("#rp-global-tools"), syncBtn = $("#rp-sync-btn");
+  if (gTools) {
+    const targetHost = viewMode === "left" ? $("#rp-tools-left") : ($("#rp-tools-right") || $("#rp-tools-left"));
+    if (targetHost && gTools.parentElement !== targetHost) targetHost.prepend(gTools);
+  }
+  if (syncBtn) syncBtn.style.display = viewMode === "dual" ? "inline-flex" : "none";
+
   clearTimeout(splitAnimTimer);
   requestAnimationFrame(() => { measureStageBase("left"); measureStageBase("right"); });
   splitAnimTimer = setTimeout(() => { measureStageBase("left"); measureStageBase("right"); updateJxTextScale(); }, 470);
+}
+$("#rp-splitter")?.addEventListener("click", e => {
+  const b = e.target.closest("button[data-dir]"); if (!b) return;
+  const dir = b.dataset.dir;
+  if (viewMode !== "dual") setViewMode("dual");
+  else setViewMode(dir === "left" ? "right" : "left");
 });
 $("#rp-sync-btn")?.addEventListener("click", e => {
   syncZoom = !syncZoom;
   e.currentTarget.classList.toggle("active", syncZoom);
 });
-$("#rp-wheel-btn")?.addEventListener("click", () => setWheelZoomLock(!wheelZoomLock));
 $("#rp-reset-btn")?.addEventListener("click", () => resetCam("both"));
 $("#rp-jx-toggle")?.addEventListener("click", () => { showJxLayer = !showJxLayer; renderStages(); });
 document.querySelectorAll(".rp-zbtn[data-zact]").forEach(b => b.addEventListener("click", () => {
@@ -4349,7 +4359,6 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     if ($("#lb")?.classList.contains("on")) { $("#lb").classList.remove("on"); return; }
     if (locPopIdx >= 0) { closeLocPopover(); return; }
-    if (wheelZoomLock) setWheelZoomLock(false);
     if (dimDr?.classList.contains("is-open") && !rightPinned) closeDimDropdown();
     if (spcDr?.classList.contains("is-open") && !bottomPinned) closeBottomDrawer(true);
     return;
