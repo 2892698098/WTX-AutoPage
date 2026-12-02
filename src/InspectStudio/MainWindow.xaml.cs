@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 using InspectStudio.Services;
@@ -187,6 +188,8 @@ public partial class MainWindow : Window
                 PushHostEvent(new { @event = "tableImported", fileName = "剪贴板表格", text = txt });
                 _floating?.FlashStatus("已粘贴表格 ✓");
             };
+            _floating.JxFileSelected += path => ImportJxFile(path);
+            _floating.JxClearRequested += () => PushHostEvent(new { @event = "clearJx" });
             _floating.SwitchViewRequested += vid => PushHostEvent(new { @event = "switchView", viewId = vid });
             _floating.AddNextViewRequested += () => PushHostEvent(new { @event = "addNextView" });
             _floating.OpenMainRequested += ShowMainWindow;
@@ -253,19 +256,39 @@ public partial class MainWindow : Window
             string baseName = Path.GetFileNameWithoutExtension(sourcePath);
             string destName = $"{baseName}_{DateTime.Now:HHmmssfff}{ext}";
             string destPath = Path.Combine(_inboxDir, destName);
-            File.Copy(sourcePath, destPath, true);
+            int imgW = 0, imgH = 0;
+
+            // 大尺寸未压缩 BMP（如闪测仪 5472×3648 原始底图，~20MB）原分辨率无损坐标转码为高质 JPG（~1MB），确保与 .jx 像素坐标 1:1 严格对齐且秒开
+            if (ext == ".bmp" || ext == ".tif" || ext == ".tiff")
+            {
+                destName = $"{baseName}_{DateTime.Now:HHmmssfff}.jpg";
+                destPath = Path.Combine(_inboxDir, destName);
+                using var fsIn = File.OpenRead(sourcePath);
+                var dec = BitmapDecoder.Create(fsIn, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                var frame = dec.Frames[0];
+                imgW = frame.PixelWidth;
+                imgH = frame.PixelHeight;
+                var enc = new JpegBitmapEncoder { QualityLevel = 92 };
+                enc.Frames.Add(BitmapFrame.Create(frame));
+                using var fsOut = File.Create(destPath);
+                enc.Save(fsOut);
+            }
+            else
+            {
+                File.Copy(sourcePath, destPath, true);
+            }
             _allowedPaths.Add(Path.GetFullPath(destPath));
             string url = "https://inspectstudio.inbox/" + Uri.EscapeDataString(destName);
 
             if (slot == "blueprint")
             {
-                PushHostEvent(new { @event = "blueprintReady", ok = true, path = destPath, fileName = Path.GetFileName(sourcePath), src = url, pdfPages = 1 });
+                PushHostEvent(new { @event = "blueprintReady", ok = true, path = destPath, fileName = Path.GetFileName(sourcePath), src = url, width = imgW, height = imgH, pdfPages = 1 });
                 _floating?.FlashStatus("已收集客户图纸：" + Path.GetFileName(sourcePath));
             }
             else
             {
-                PushHostEvent(new { @event = "shotReady", fileName = Path.GetFileName(sourcePath), src = url });
-                _floating?.FlashStatus("已收集软件截图：" + Path.GetFileName(sourcePath));
+                PushHostEvent(new { @event = "shotReady", fileName = Path.GetFileName(sourcePath), src = url, width = imgW, height = imgH });
+                _floating?.FlashStatus(imgW > 0 ? $"已收集原图 {Path.GetFileName(sourcePath)}（{imgW}×{imgH}）" : ("已收集软件截图：" + Path.GetFileName(sourcePath)));
             }
         }
         catch (Exception ex)
@@ -337,6 +360,22 @@ public partial class MainWindow : Window
             text = sr.Text
         });
         _floating?.FlashStatus($"已收集数据表格：{sr.FileName}");
+    }
+
+    private void ImportJxFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return;
+            string text = File.ReadAllText(path, Encoding.UTF8);
+            string fileName = Path.GetFileName(path);
+            PushHostEvent(new { @event = "jxImported", fileName, text });
+            _floating?.FlashStatus($"已收集 .jx 程序：{fileName}");
+        }
+        catch (Exception ex)
+        {
+            _floating?.FlashStatus("读取 .jx 失败：" + ex.Message);
+        }
     }
 
     /* ============ WebView2 消息桥 ============ */
@@ -431,7 +470,10 @@ public partial class MainWindow : Window
                         ItemCount: Num(root, "itemCount"),
                         MaxTrials: Num(root, "maxTrials"),
                         TotalItemsAllViews: Num(root, "totalItemsAllViews"),
-                        AnyViewReady: Flag(root, "anyViewReady"));
+                        AnyViewReady: Flag(root, "anyViewReady"),
+                        JxReady: Flag(root, "jxReady"),
+                        JxCount: Num(root, "jxCount"),
+                        JxInfo: Str(root, "jxInfo"));
                     _floating?.UpdateProgress(_lastProgress);
                     reply = Serialize(new { ok = true });
                     break;

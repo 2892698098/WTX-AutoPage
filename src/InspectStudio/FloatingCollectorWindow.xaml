@@ -165,6 +165,18 @@
                 </StackPanel>
             </Button>
 
+            <!-- 4.5 当前面闪测程序 .jx 矢量层（可选） -->
+            <Button x:Name="ChipJx" Style="{StaticResource SlimChipBtn}" Margin="5,0,0,0"
+                    ToolTip="可选：左键选择闪测仪保存的 .jx 程序文件（自动叠加可选中矢量层并关联表格），右键清空；也可直接拖 .jx 进来"
+                    Click="ChipJx_Click"
+                    MouseRightButtonUp="ChipJx_RightClick"
+                    PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="DotJx" Width="6" Height="6" Fill="#9A948A" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                    <TextBlock x:Name="TxtJx" Text="+.jx(可空)" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
             <!-- 5. 快捷新增并切换下一面（如测完正面一键切去测侧面） -->
             <Button x:Name="BtnNextFace" Style="{StaticResource SlimChipBtn}" Margin="5,0,0,0"
                     Visibility="Collapsed"

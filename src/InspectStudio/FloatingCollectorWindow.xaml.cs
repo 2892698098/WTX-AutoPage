@@ -30,18 +30,22 @@ public sealed record CollectorProgressSnapshot(
     int ItemCount,
     int MaxTrials,
     int TotalItemsAllViews,
-    bool AnyViewReady);
+    bool AnyViewReady,
+    bool JxReady = false,
+    int JxCount = 0,
+    string JxInfo = "");
 
 /// <summary>
 /// 风格 B 超薄单行悬浮进度条（48px 高）：
 /// - 支持 正面 / 侧面 / 反面 多测量面实时切换与「+ 下一面」快捷新增
-/// - 截图存当前面素材库、图纸全项目共享（可为空）、CSV/XLSX 支持拖拽或点击一键粘贴剪贴板
+/// - 截图存当前面素材库、图纸全项目共享（可为空）、CSV/XLSX 支持拖拽或点击一键粘贴剪贴板、支持 .jx 闪测程序矢量层
 /// </summary>
 public partial class FloatingCollectorWindow : Window
 {
     private static readonly string[] ImageExts = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tif", ".tiff" };
     private static readonly string[] PdfExts = { ".pdf" };
     private static readonly string[] TableExts = { ".csv", ".tsv", ".txt", ".xlsx" };
+    private static readonly string[] JxExts = { ".jx" };
 
     private Point _startScreen;
     private double _startLeft, _startTop;
@@ -56,6 +60,8 @@ public partial class FloatingCollectorWindow : Window
     public event Action? BlueprintClearRequested;
     public event Action<string>? TableFileSelected;
     public event Action<string>? TableTextPasted;
+    public event Action<string>? JxFileSelected;
+    public event Action? JxClearRequested;
     public event Action<string>? SwitchViewRequested;
     public event Action? AddNextViewRequested;
     public event Action? OpenMainRequested;
@@ -153,6 +159,14 @@ public partial class FloatingCollectorWindow : Window
             ? $"【{vName}】已导入：{_snap.TableInfo} · 左键粘贴替换，右键重选文件"
             : $"为【{vName}】导入实测表：左键一键粘贴剪贴板数据（无数据时弹选文件），或直接拖 CSV/XLSX 到悬浮条";
         StyleChip(ChipTable, DotTable, ready: tblOk, optional: false);
+
+        // 3.5 当前面闪测程序 .jx 矢量层（可选）
+        bool jxOk = _snap.JxReady || _snap.JxCount > 0;
+        TxtJx.Text = jxOk ? $".jx {_snap.JxCount} ✓" : "+.jx";
+        ChipJx.ToolTip = jxOk
+            ? $"【{vName}】已载入 .jx 矢量程序：{_snap.JxInfo}（{_snap.JxCount} 个元素）· 左键更换，右键清空"
+            : $"可选：为【{vName}】导入闪测仪保存的 .jx 程序文件，自动叠加可点选矢量层并关联表格";
+        StyleChip(ChipJx, DotJx, ready: jxOk, optional: true);
 
         // 4. 当前面一旦收集了截图或表格，亮出「+ 下一面」方便立刻去测侧面！
         BtnNextFace.Visibility = (shotOk || tblOk) ? Visibility.Visible : Visibility.Collapsed;
@@ -331,6 +345,24 @@ public partial class FloatingCollectorWindow : Window
         if (dlg.ShowDialog() == true) TableFileSelected?.Invoke(dlg.FileName);
     }
 
+    private void ChipJx_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = $"为【{_snap.ActiveViewName}】选择闪测仪程序文件 (.jx)",
+            Filter = "闪测仪程序文件 (*.jx)|*.jx|XML / 所有文件 (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() == true) JxFileSelected?.Invoke(dlg.FileName);
+    }
+
+    private void ChipJx_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (!_snap.JxReady && _snap.JxCount <= 0) return;
+        JxClearRequested?.Invoke();
+        FlashStatus("已清空当前面 .jx 程序");
+        e.Handled = true;
+    }
+
     /* ---- 拖拽自动归类到当前测量面 ---- */
     private void Shell_DragEnter(object sender, DragEventArgs e)
     {
@@ -362,19 +394,21 @@ public partial class FloatingCollectorWindow : Window
         if (e.Data.GetDataPresent(DataFormats.FileDrop) &&
             e.Data.GetData(DataFormats.FileDrop) is string[] files)
         {
-            int imgCnt = 0, tblCnt = 0, pdfCnt = 0;
+            int imgCnt = 0, tblCnt = 0, pdfCnt = 0, jxCnt = 0;
             foreach (string f in files)
             {
                 string ext = Path.GetExtension(f).ToLowerInvariant();
-                if (TableExts.Contains(ext)) { TableFileSelected?.Invoke(f); tblCnt++; }
+                if (JxExts.Contains(ext)) { JxFileSelected?.Invoke(f); jxCnt++; }
+                else if (TableExts.Contains(ext)) { TableFileSelected?.Invoke(f); tblCnt++; }
                 else if (PdfExts.Contains(ext)) { BlueprintFileSelected?.Invoke(f); pdfCnt++; }
                 else if (ImageExts.Contains(ext)) { ShotFileSelected?.Invoke(f); imgCnt++; }
             }
             var parts = new List<string>();
             if (imgCnt > 0) parts.Add($"{imgCnt}张图入库");
+            if (jxCnt > 0) parts.Add($"{jxCnt}份.jx");
             if (tblCnt > 0) parts.Add($"{tblCnt}份表");
             if (pdfCnt > 0) parts.Add($"{pdfCnt}份图纸");
-            FlashStatus(parts.Count > 0 ? $"【{_snap.ActiveViewName}】已收下 " + string.Join("+", parts) : "支持图片、PDF图纸、CSV/XLSX");
+            FlashStatus(parts.Count > 0 ? $"【{_snap.ActiveViewName}】已收下 " + string.Join("+", parts) : "支持图片/BMP、.jx程序、PDF图纸、CSV/XLSX");
         }
         e.Handled = true;
     }

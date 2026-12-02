@@ -79,7 +79,8 @@
       rawTableText: "",
       maxTrials: 0,
       items: [],            // 本面检测项清单
-      smartZeroIds: []
+      smartZeroIds: [],
+      jx: null              // 本面闪测仪 .jx 矢量程序 { name, refW, refH, mmPerPx, showLayer, showLabels, elements: [...] }
     };
   }
 
@@ -108,6 +109,8 @@
     onionOpacity: 0,
     activeItemId: null,
     hoverItemId: null,
+    selectedJxId: null,
+    hoverJxId: null,
     // 原地标点待绑定状态（单图直接落右图；双屏选一：先落 leftPin，再落 rightPin 后弹绑定框）
     pendingPin: null,         // { leftPin, rightPin, shotId, anchorX, anchorY, rebindItemId }
     ghostPin: null,           // { u, v } 双屏点完左图后的右图预测点
@@ -196,25 +199,31 @@
     const shotOk = !!(v.right.src && v.right.w);
     const bpOk = hasBlueprint();
     const tblOk = v.items.length > 0;
+    const jxOk = !!(v.jx && v.jx.elements && v.jx.elements.length > 0);
+    const jxCnt = jxOk ? v.jx.elements.length : 0;
     const sc = Math.max(v.shots.length, shotOk ? 1 : 0);
 
-    // 顶部 3 胶囊实时状态
-    const cpShot = $("cpShot"), cpBp = $("cpBp"), cpTable = $("cpTable");
+    // 顶部 4 胶囊实时状态
+    const cpShot = $("cpShot"), cpBp = $("cpBp"), cpTable = $("cpTable"), cpJx = $("cpJx");
     cpShot.classList.toggle("done", shotOk);
     cpShot.querySelector("span").textContent = shotOk ? `① 截图 ×${sc} ✓` : "① 截图 0";
     cpBp.classList.toggle("done", bpOk);
-    cpBp.querySelector("span").textContent = bpOk ? "② 图纸 ✓" : "② 图纸(可空)";
+    cpBp.querySelector("span").textContent = bpOk ? "② 图纸 ✓" : "② 图纸";
     cpTable.classList.toggle("done", tblOk);
     cpTable.querySelector("span").textContent = tblOk
       ? (v.maxTrials >= 2 ? `③ ${v.items.length}项×${v.maxTrials}次 ✓` : `③ ${v.items.length}项 ✓`)
       : "③ 数据表";
+    if (cpJx) {
+      cpJx.classList.toggle("done", jxOk);
+      cpJx.querySelector("span").textContent = jxOk ? `④ .jx ${jxCnt} ✓` : "④ .jx";
+    }
 
     // 全局统计与绑定进度
     const all = allItemsWithView();
     const boundCnt = all.filter(({ item }) => item.rightPin || item.leftPin).length;
     $("bindProgressTxt").textContent = `${boundCnt}/${all.length}`;
 
-    const anyViewReady = cs.views.some(x => (x.right.src && x.right.w) && x.items.length > 0);
+    const anyViewReady = cs.views.some(x => (x.right.src && x.right.w) && (x.items.length > 0 || (x.jx && x.jx.elements?.length > 0)));
     $("btnExportH5").classList.toggle("ready", anyViewReady);
 
     // 同步桌面超薄悬浮进度条
@@ -229,7 +238,7 @@
           shotCount: Math.max(x.shots.length, x.right.src ? 1 : 0),
           itemCount: x.items.length,
           maxTrials: x.maxTrials,
-          ready: !!(x.right.src && x.items.length > 0)
+          ready: !!(x.right.src && (x.items.length > 0 || (x.jx && x.jx.elements?.length > 0)))
         })),
         shotReady: shotOk,
         shotCount: sc,
@@ -241,7 +250,10 @@
         itemCount: v.items.length,
         maxTrials: v.maxTrials,
         totalItemsAllViews: all.length,
-        anyViewReady
+        anyViewReady,
+        jxReady: jxOk,
+        jxCount: jxCnt,
+        jxInfo: jxOk ? (v.jx.name || "program.jx") : ""
       }, 5000);
     }
   }
@@ -410,6 +422,10 @@
         clearBlueprint();
       } else if (m.event === "tableImported" && m.text) {
         applyImportedTableText(m.text, m.fileName || "悬浮条表格");
+      } else if (m.event === "jxImported" && m.text) {
+        applyImportedJxText(m.text, m.fileName || "program.jx");
+      } else if (m.event === "clearJx") {
+        clearActiveViewJx();
       } else if (m.event === "switchView" && m.viewId) {
         switchActiveView(m.viewId);
       } else if (m.event === "addNextView") {
@@ -434,6 +450,8 @@
     closeAllPopovers();
     cs.pendingPin = null;
     cs.ghostPin = null;
+    cs.selectedJxId = null;
+    cs.hoverJxId = null;
     cs.activeViewId = next.id;
     cs.activeItemId = next.items[0]?.id || null;
     if (hasBlueprint() && next.leftCam) {
@@ -849,7 +867,373 @@
      5. 素材载入（截图入本面素材库 / 图纸共享 / 表格入本面）+ 离线 OCR
      ======================================================================== */
   function readFileAsDataUrl(file) {
+    // 浏览器端直接拖入 20MB 原始 BMP 时，保持原像素尺寸无损坐标转为 WebP（~500KB），避免卡顿与报告臃肿
+    if (file && (/\.bmp$/i.test(file.name || "") || file.type === "image/bmp")) {
+      return new Promise((res, rej) => {
+        const objUrl = URL.createObjectURL(file);
+        const im = new Image();
+        im.onload = () => {
+          try {
+            const cv = document.createElement("canvas");
+            cv.width = im.naturalWidth || im.width;
+            cv.height = im.naturalHeight || im.height;
+            cv.getContext("2d").drawImage(im, 0, 0);
+            URL.revokeObjectURL(objUrl);
+            res(cv.toDataURL("image/webp", 0.90));
+          } catch {
+            URL.revokeObjectURL(objUrl);
+            const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error("读取失败")); fr.readAsDataURL(file);
+          }
+        };
+        im.onerror = () => {
+          URL.revokeObjectURL(objUrl);
+          const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error("读取失败")); fr.readAsDataURL(file);
+        };
+        im.src = objUrl;
+      });
+    }
     return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error("读取失败")); fr.readAsDataURL(file); });
+  }
+
+  function readFileAsText(file) {
+    return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || "")); fr.onerror = () => rej(new Error("读取失败")); fr.readAsText(file, "utf-8"); });
+  }
+
+  /* ========================================================================
+     5.5 闪测仪 .jx 程序文件纯本地 XML 解析、自动关联表格与一键生成检测项
+     ======================================================================== */
+  const JX_COLORS = {
+    Line: "#33d17a", Distance: "#ffa500", Angle: "#00e5ff", Point: "#ff5252",
+    Circle: "#33d17a", Arc: "#33d17a", Ellipse: "#33d17a", Rectangle: "#33d17a", Ring: "#33d17a"
+  };
+
+  function jxDirectChild(el, tag) {
+    for (const c of el.children || []) { if (c.tagName === tag) return c; }
+    return null;
+  }
+  function jxTextOf(el, tag, def = "") {
+    const c = jxDirectChild(el, tag);
+    return (c && c.textContent != null) ? c.textContent.trim() : def;
+  }
+  // 兼容 <radius>1.2</radius> 与 <radius><double>1.2</double></radius>（避开手册第 1 个坑）
+  function jxScalarOf(el, tag) {
+    const node = jxDirectChild(el, tag);
+    if (!node) return null;
+    if (node.children.length === 0) {
+      const t = (node.textContent || "").trim();
+      return t ? Number(t) : null;
+    }
+    for (const sub of node.querySelectorAll("*")) {
+      const t = (sub.textContent || "").trim();
+      if (t && !isNaN(Number(t))) return Number(t);
+    }
+    return null;
+  }
+
+  function parseJxXmlText(xmlText, fileName, refWHint = 0, refHHint = 0) {
+    const clean = String(xmlText || "").replace(/^\uFEFF/, "").trim();
+    const doc = new DOMParser().parseFromString(clean, "application/xml");
+    if (doc.querySelector("parsererror")) throw new Error("XML 格式无效，请确认是闪测仪保存的 .jx 程序文件");
+
+    // 1) 解析 ProcessListModelInfo 里的真实毫米实测值、标准值与上下公差（按 Id 与 Name 双索引）
+    const procById = new Map(), procByName = new Map();
+    const procNodes = doc.querySelectorAll("ProcessListModelInfo > ProcessListModel");
+    procNodes.forEach(pm => {
+      const pid = parseInt(jxTextOf(pm, "Id", "0"), 10);
+      const pname = jxTextOf(pm, "Name", "");
+      const ptype = jxTextOf(pm, "Type", "");
+      const metrics = [];
+      pm.querySelectorAll("DataList > MeasurementDataModel").forEach(md => {
+        const key = jxTextOf(md, "Key");
+        const sizeName = jxTextOf(md, "SizeName") || key;
+        const mv = Number(jxTextOf(md, "MeasureValue", "NaN"));
+        const sv = Number(jxTextOf(md, "StandardValue", "NaN"));
+        const up = Number(jxTextOf(md, "UpTolerance", "0.01"));
+        const dn = Number(jxTextOf(md, "DownTolerance", "0.01"));
+        const isSel = jxTextOf(md, "IsSelected").toLowerCase() === "true";
+        const isDisp = jxTextOf(md, "Isdisply").toLowerCase() === "true";
+        if (key && Number.isFinite(mv)) {
+          metrics.push({ key, sizeName, value: mv, std: Number.isFinite(sv) ? sv : mv, up: Number.isFinite(up) ? Math.abs(up) : 0.01, down: Number.isFinite(dn) ? Math.abs(dn) : 0.01, selected: isSel || isDisp });
+        }
+      });
+      const rec = { id: pid, name: pname, type: ptype, metrics };
+      if (pid > 0) procById.set(pid, rec);
+      if (pname) procByName.set(pname, rec);
+    });
+
+    // 2) 解析 drawListInfo > DrawElementModel（核心几何与原图像素坐标）
+    let drawNodes = [...doc.querySelectorAll("drawListInfo > DrawElementModel")];
+    if (!drawNodes.length) drawNodes = [...doc.getElementsByTagName("DrawElementModel")];
+
+    const elements = [];
+    const scaleSamples = [];
+    let maxX = 0, maxY = 0;
+
+    drawNodes.forEach((el, idx) => {
+      const id = parseInt(jxTextOf(el, "id", String(idx + 1)), 10) || (idx + 1);
+      const type = jxTextOf(el, "graphicType", "Unknown");
+      const name = jxTextOf(el, "name", `元素${id}`);
+      const points = [];
+      const lp = jxDirectChild(el, "listPoint");
+      if (lp) {
+        lp.querySelectorAll("Point").forEach(pt => {
+          const x = Number(jxTextOf(pt, "X", "0")) || 0;
+          const y = Number(jxTextOf(pt, "Y", "0")) || 0;
+          points.push({ x: +x.toFixed(3), y: +y.toFixed(3) });
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        });
+      }
+      const labels = [];
+      const dnNode = jxDirectChild(el, "distanceName");
+      if (dnNode) {
+        dnNode.querySelectorAll("string").forEach(s => {
+          const t = (s.textContent || "").trim();
+          if (t) labels.push(t);
+        });
+      }
+      const parents = [];
+      const pNode = jxDirectChild(el, "ParentsIDs");
+      if (pNode) {
+        pNode.querySelectorAll("int").forEach(n => {
+          const v = parseInt((n.textContent || "").trim(), 10);
+          if (Number.isFinite(v)) parents.push(v);
+        });
+      }
+
+      const radius = jxScalarOf(el, "radius");
+      const radius1 = jxScalarOf(el, "radius1");
+      const radius2 = jxScalarOf(el, "radius2");
+      const startRadian = jxScalarOf(el, "startRadian");
+      const endRadian = jxScalarOf(el, "endRadian");
+      const angleDeg = Number(jxTextOf(el, "AxisAngleDegrees", "0")) || 0;
+
+      if (type === "Circle" && points.length >= 1 && radius) {
+        maxX = Math.max(maxX, points[0].x + radius);
+        maxY = Math.max(maxY, points[0].y + radius);
+      }
+
+      // 几何锚点与像素测值
+      let cx = 0, cy = 0, pxVal = null;
+      if (type === "Circle" && points.length >= 1) {
+        cx = points[0].x; cy = points[0].y;
+        if (radius != null && radius > 0) pxVal = +(radius * 2).toFixed(3);
+      } else if (points.length >= 2) {
+        cx = points.reduce((s, p) => s + p.x, 0) / points.length;
+        cy = points.reduce((s, p) => s + p.y, 0) / points.length;
+        if (type === "Line" && points.length === 2) {
+          pxVal = +Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y).toFixed(3);
+        } else if (type === "Distance" && points.length >= 4) {
+          const l1 = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
+          const l2 = Math.hypot(points[3].x - points[2].x, points[3].y - points[2].y);
+          pxVal = +((l1 + l2) / 2).toFixed(3);
+        }
+      } else if (points.length === 1) {
+        cx = points[0].x; cy = points[0].y;
+      }
+
+      // 关联 ProcessListModelInfo 真实毫米值 & 标定反推
+      const proc = procByName.get(name) || procById.get(id) || null;
+      let primary = null;
+      if (proc && proc.metrics.length) {
+        primary = proc.metrics.find(m => m.selected && !["X", "Y", "Z", "Points"].includes(m.key));
+        if (!primary) {
+          const prefKeys = type === "Circle" ? ["D", "R", "Roundness"]
+            : (type === "Angle" ? ["Angle", "A"] : ["Distance", "Length", "L", "D", "W", "H"]);
+          for (const k of prefKeys) {
+            const hit = proc.metrics.find(m => m.key.toLowerCase() === k.toLowerCase() && Math.abs(m.value) > 1e-6);
+            if (hit) { primary = hit; break; }
+          }
+        }
+        if (primary && pxVal && pxVal > 10 && ["D", "Length", "L", "Distance"].includes(primary.key) && primary.value > 0) {
+          scaleSamples.push(primary.value / pxVal);
+        }
+      }
+      // distanceName 文本中提取数值（如 "距离1  79.1165"）
+      let labelVal = null;
+      if (labels[0]) {
+        const lm = labels[0].match(/([+-]?\d+(?:\.\d+)?)\s*(?:mm|°)?\s*$/i);
+        if (lm) labelVal = Number(lm[1]);
+      }
+
+      elements.push({
+        id, name, type,
+        color: JX_COLORS[type] || "#33d17a",
+        points,
+        radius: radius != null ? +radius.toFixed(4) : null,
+        radius1: radius1 != null ? +radius1.toFixed(4) : null,
+        radius2: radius2 != null ? +radius2.toFixed(4) : null,
+        startRadian: startRadian != null ? +startRadian.toFixed(6) : null,
+        endRadian: endRadian != null ? +endRadian.toFixed(6) : null,
+        angleDeg: +angleDeg.toFixed(4),
+        label: labels[0] || "",
+        labels, parents,
+        cx: +cx.toFixed(2), cy: +cy.toFixed(2),
+        pxVal,
+        mmVal: primary ? +primary.value.toFixed(4) : (labelVal != null ? +labelVal.toFixed(4) : null),
+        mmKey: primary ? primary.sizeName : (type === "Angle" ? "角度" : (type === "Circle" ? "直径" : "尺寸")),
+        mmStd: primary ? +primary.std.toFixed(4) : (labelVal != null ? +labelVal.toFixed(4) : null),
+        mmUp: primary ? primary.up : 0.01,
+        mmDown: primary ? primary.down : 0.01,
+        unit: type === "Angle" ? "°" : "mm"
+      });
+    });
+
+    // 标定比例 mm/px（优先采用 ProcessList 真实直径/长度反推中位数）
+    let mmPerPx = 0;
+    if (scaleSamples.length) {
+      scaleSamples.sort((a, b) => a - b);
+      mmPerPx = +scaleSamples[Math.floor(scaleSamples.length / 2)].toFixed(7);
+    }
+    // 推断原始坐标系尺寸
+    let refW = 5472, refH = 3648;
+    if (refWHint > 0 && refHHint > 0 && maxX <= refWHint * 1.05 && maxY <= refHHint * 1.05) {
+      refW = refWHint; refH = refHHint;
+    } else if (maxX > 5472 || maxY > 3648) {
+      refW = Math.ceil(maxX * 1.05); refH = Math.ceil(maxY * 1.05);
+    }
+
+    return { name: fileName || "program.jx", refW, refH, mmPerPx, showLayer: true, showLabels: true, elements };
+  }
+
+  function jxFormatVal(elem, jx) {
+    if (elem.mmVal != null) return `${elem.type === "Circle" ? "Φ" : ""}${Number(elem.mmVal).toFixed(4)} ${elem.unit || "mm"}`;
+    const s = Number(jx?.mmPerPx) || 0;
+    if (elem.pxVal != null) {
+      const pfx = elem.type === "Circle" ? "Φ" : "";
+      return s > 0 ? `${pfx}${(elem.pxVal * s).toFixed(4)} mm` : `${pfx}${elem.pxVal.toFixed(1)} px`;
+    }
+    return elem.label || "—";
+  }
+
+  function jxElemToRightPin(elem, jx, imgW, imgH) {
+    const rw = Math.max(1, (jx && jx.refW) || imgW || 5472);
+    const rh = Math.max(1, (jx && jx.refH) || imgH || 3648);
+    if ((elem.type === "Line" || elem.type === "Distance") && elem.points && elem.points.length >= 2) {
+      const p1 = elem.points[0], p2 = elem.points[1];
+      return {
+        type: "line",
+        u1: clamp(p1.x / rw, 0.005, 0.995), v1: clamp(p1.y / rh, 0.005, 0.995),
+        u2: clamp(p2.x / rw, 0.005, 0.995), v2: clamp(p2.y / rh, 0.005, 0.995),
+        jxId: elem.id, jxName: elem.name
+      };
+    }
+    return {
+      type: "point",
+      u: clamp((elem.cx || 0) / rw, 0.005, 0.995),
+      v: clamp((elem.cy || 0) / rh, 0.005, 0.995),
+      jxId: elem.id, jxName: elem.name
+    };
+  }
+
+  function normMatchKey(s) {
+    return String(s || "").trim().toLowerCase().replace(/^尺寸\s*/, "").replace(/[\s_\-()（）ΦφR]/g, "");
+  }
+
+  function autoMatchJxToItems(view, showToast = false) {
+    if (!view || !view.jx || !view.jx.elements?.length || !view.items?.length) return 0;
+    const elems = view.jx.elements;
+    let matched = 0;
+    for (const it of view.items) {
+      if (it.jxId && it.rightPin) continue;
+      const kItem = normMatchKey(it.name);
+      let hit = elems.find(e => e.name === it.name)
+        || elems.find(e => kItem && normMatchKey(e.name) === kItem)
+        || elems.find(e => kItem && e.label && normMatchKey(e.label).includes(kItem));
+      if (!hit && /^\d+$/.test(kItem)) {
+        const num = parseInt(kItem, 10);
+        hit = elems.find(e => e.id === num || normMatchKey(e.name).endsWith(String(num)));
+      }
+      if (hit) {
+        it.rightPin = jxElemToRightPin(hit, view.jx, view.right.w, view.right.h);
+        it.shotId = view.activeShotId || "";
+        it.jxId = hit.id;
+        it.jxName = hit.name;
+        matched++;
+      }
+    }
+    if (showToast) {
+      toast(matched > 0
+        ? `⚡ 已按名称自动将 ${matched} 项 .jx 矢量坐标绑定到【${view.name}】数据表`
+        : `未找到与 .jx 同名的表格项，可直接点击图上绿色矢量手动绑定`);
+    }
+    return matched;
+  }
+
+  function generateItemsFromJx(view) {
+    if (!view || !view.jx || !view.jx.elements?.length) return;
+    const jx = view.jx;
+    const s = Number(jx.mmPerPx) || 0;
+    const created = jx.elements.map((e, i) => {
+      const val = e.mmVal != null ? e.mmVal : (e.pxVal != null && s > 0 ? +(e.pxVal * s).toFixed(4) : (e.pxVal != null ? +e.pxVal.toFixed(2) : null));
+      const nom = e.mmStd != null ? e.mmStd : (val != null ? val : 0);
+      const up = e.mmUp || 0.01;
+      const low = -(e.mmDown || 0.01);
+      const it = buildMeasuredItem({
+        index: i + 1,
+        name: e.name || `元素${e.id}`,
+        nom, up, low, actual: val, trials: [],
+        note: `来源 ${jx.name} · ${e.type}${e.mmKey ? ` (${e.mmKey})` : ""}`
+      });
+      it.unit = (e.mmVal == null && !(e.pxVal != null && s > 0)) ? "px" : (e.unit || "mm");
+      it.rightPin = jxElemToRightPin(e, jx, view.right.w, view.right.h);
+      it.shotId = view.activeShotId || "";
+      it.jxId = e.id;
+      it.jxName = e.name;
+      return it;
+    });
+    view.items = created;
+    view.tableName = jx.name;
+    view.maxTrials = 0;
+    cs.activeItemId = created[0]?.id || null;
+    closeAllPopovers(false);
+    renderAll();
+    scheduleAutoSave();
+    toast(`已从 ${jx.name} 一键生成并绑定 ${created.length} 个检测项`);
+  }
+
+  function applyImportedJxText(xmlText, fileName) {
+    const v = activeView();
+    try {
+      const parsed = parseJxXmlText(xmlText, fileName, v.right.w, v.right.h);
+      if (!parsed.elements.length) {
+        toast(`${fileName} 中未检测到 DrawElementModel 矢量元素`);
+        return;
+      }
+      v.jx = parsed;
+      cs.selectedJxId = null;
+      const autoCnt = autoMatchJxToItems(v, false);
+      renderAll();
+      scheduleAutoSave();
+      const calHint = parsed.mmPerPx > 0 ? ` · 自动标定 ${parsed.mmPerPx.toFixed(5)} mm/px` : "";
+      if (autoCnt > 0) {
+        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${calHint}），并自动关联 ${autoCnt} 项表格尺寸！`);
+      } else if (v.items.length === 0) {
+        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${calHint}）· 点图上绿色矢量可查看，或点「④ .jx」一键生成检测项`);
+      } else {
+        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${calHint}）· 点击图上绿色矢量即可原地绑定表格尺寸`);
+      }
+    } catch (err) {
+      toast("解析 .jx 失败：" + err.message);
+    }
+  }
+
+  function clearActiveViewJx() {
+    const v = activeView();
+    v.jx = null;
+    cs.selectedJxId = null;
+    cs.hoverJxId = null;
+    v.items.forEach(it => { delete it.jxId; delete it.jxName; });
+    closeAllPopovers(false);
+    renderAll();
+    scheduleAutoSave();
+    toast(`已清空【${v.name}】的 .jx 矢量层`);
+  }
+
+  async function handleJxFile(file) {
+    if (!file) return;
+    const text = await readFileAsText(file);
+    applyImportedJxText(text, file.name || "program.jx");
   }
 
   function addShotToActiveView(src, name, onDone) {
@@ -874,6 +1258,13 @@
     img.onload = () => {
       entry.w = v.right.w = img.naturalWidth || 1000;
       entry.h = v.right.h = img.naturalHeight || 750;
+      if (v.jx && v.jx.elements?.length) {
+        const mx = Math.max(0, ...v.jx.elements.map(e => e.cx || 0));
+        const my = Math.max(0, ...v.jx.elements.map(e => e.cy || 0));
+        if (mx <= v.right.w * 1.05 && my <= v.right.h * 1.05) {
+          v.jx.refW = v.right.w; v.jx.refH = v.right.h;
+        }
+      }
       v.align = null;
       cs.ghostPin = null;
       renderAll();
@@ -983,9 +1374,10 @@
     const r = parseTableIntoView(v, text, true);
     if (!r.ok) { toast(r.message); return; }
     v.tableName = sourceLabel || `${v.name}数据表`;
+    const jxMatched = v.jx ? autoMatchJxToItems(v, false) : 0;
     renderAll();
     scheduleAutoSave();
-    toast(`【${v.name}】已导入 ${r.count} 项${r.maxTrials >= 2 ? ` × ${r.maxTrials} 次` : ""} · 直接在图上点击即可弹窗绑定尺寸`);
+    toast(`【${v.name}】已导入 ${r.count} 项${r.maxTrials >= 2 ? ` × ${r.maxTrials} 次` : ""}${jxMatched > 0 ? ` · 已自动关联 ${jxMatched} 项 .jx 矢量！` : " · 直接在图上点击即可弹窗绑定尺寸"}`);
   }
 
   function setOcrBusy(busy, label) {
@@ -1014,7 +1406,7 @@
   }
 
   function closeAllPopovers(clearPending = false) {
-    ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop", "posturePop"].forEach(id => $(id)?.classList.remove("on"));
+    ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop"].forEach(id => $(id)?.classList.remove("on"));
     if (clearPending) {
       cs.pendingPin = null;
       cs.ghostPin = null;
@@ -1024,11 +1416,21 @@
   }
 
   function openBindPopover(clientX, clientY) {
-    ["pinEditPopover", "shotMenuPop", "bpMenuPop", "posturePop"].forEach(id => $(id)?.classList.remove("on"));
+    ["pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop"].forEach(id => $(id)?.classList.remove("on"));
     const v = activeView();
-    $("bpPopTitle").textContent = cs.pendingPin?.rebindItemId ? "换绑表格尺寸" : `绑定尺寸 · ${v.name}`;
+    const jxEl = cs.pendingPin?.jxElem || null;
+    $("bpPopTitle").textContent = cs.pendingPin?.rebindItemId
+      ? "换绑表格尺寸"
+      : (jxEl ? `绑定 .jx「${jxEl.name}」→ 表格尺寸` : `绑定尺寸 · ${v.name}`);
     $("bpSearch").value = "";
-    $("bpCustomRow").style.display = "none";
+    if (jxEl) {
+      $("bpCustomName").value = jxEl.name || "";
+      const calVal = jxEl.mmVal != null ? jxEl.mmVal : (jxEl.pxVal != null && v.jx?.mmPerPx > 0 ? +(jxEl.pxVal * v.jx.mmPerPx).toFixed(4) : "");
+      $("bpCustomNom").value = calVal !== "" ? String(calVal) : "";
+      $("bpCustomRow").style.display = v.items.length === 0 ? "flex" : "none";
+    } else {
+      $("bpCustomRow").style.display = "none";
+    }
     cs.bindStatusOverride = "AUTO";
     cs.bindKbdIdx = -1; // -1 表示自动定位到下一个未标项（#1 标完后自动高亮 #2，但不打乱列表顺序）
     document.querySelectorAll("#bpStatusBar .st-chip").forEach(b => b.classList.toggle("on", b.dataset.st === "AUTO"));
@@ -1122,6 +1524,7 @@
     if (pp.rightPin) {
       item.rightPin = pp.rightPin;
       item.shotId = pp.shotId || curV.activeShotId || "";
+      if (pp.rightPin.jxId) { item.jxId = pp.rightPin.jxId; item.jxName = pp.rightPin.jxName || ""; }
     }
     if (cs.bindStatusOverride !== "AUTO") item.status = cs.bindStatusOverride;
 
@@ -1141,7 +1544,7 @@
   }
 
   function openPinEditPopover(itemId, clientX, clientY) {
-    ["bindPopover", "shotMenuPop", "bpMenuPop"].forEach(id => $(id)?.classList.remove("on"));
+    ["bindPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop"].forEach(id => $(id)?.classList.remove("on"));
     const found = findItemById(itemId);
     if (!found) return;
     const { view, item } = found;
@@ -1192,8 +1595,77 @@
       if (zp) zp.textContent = Math.round((p.scale || 1) * 100) + "%";
     });
     updateOnion();
+    renderRightJxLayer();
     renderPanePins("left");
     renderPanePins("right");
+  }
+
+  /* ---- 渲染右图 .jx 矢量测量层（与原始 BMP 像素 1:1 精确同坐标系 + 可点选高亮） ---- */
+  function renderRightJxLayer() {
+    const svg = $("rightJxSvg");
+    if (!svg) return;
+    const v = activeView(), p = v.right, jx = v.jx;
+    if (!jx || !jx.elements?.length || jx.showLayer === false || !p.w || !p.h) {
+      svg.innerHTML = "";
+      return;
+    }
+    svg.setAttribute("viewBox", `0 0 ${p.w} ${p.h}`);
+    const sx = p.w / Math.max(1, jx.refW || p.w);
+    const sy = p.h / Math.max(1, jx.refH || p.h);
+    const invS = 1 / Math.max(0.08, p.scale || 1);
+    const flip = p.flipX ? -1 : 1, rot = p.rot || 0;
+    const actItem = v.items.find(it => it.id === cs.activeItemId);
+    const actJxId = cs.selectedJxId || (actItem ? actItem.jxId : null);
+    const fs = (13.5 * invS).toFixed(2);
+    const hitW = (44 * invS).toFixed(2);
+    const crossR = (10 * invS).toFixed(2);
+
+    let html = "";
+    for (const e of jx.elements) {
+      const boundIt = v.items.find(it => it.jxId === e.id);
+      const isSel = e.id === actJxId;
+      const isHov = e.id === cs.hoverJxId;
+      const col = e.color || "#33d17a";
+      const pts = (e.points || []).map(pt => ({ x: pt.x * sx, y: pt.y * sy }));
+      let shapes = "", halo = "", lx = e.cx * sx, ly = e.cy * sy;
+
+      if (e.type === "Circle" && pts.length >= 1) {
+        const cx = pts[0].x, cy = pts[0].y, r = (e.radius || 0) * ((sx + sy) / 2);
+        shapes = `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="none" stroke="${col}" stroke-width="2.8" vector-effect="non-scaling-stroke"/>
+          <line x1="${(cx - Number(crossR)).toFixed(2)}" y1="${cy.toFixed(2)}" x2="${(cx + Number(crossR)).toFixed(2)}" y2="${cy.toFixed(2)}" stroke="${col}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
+          <line x1="${cx.toFixed(2)}" y1="${(cy - Number(crossR)).toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + Number(crossR)).toFixed(2)}" stroke="${col}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
+          <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${Math.max(r, 26 * invS).toFixed(2)}" fill="rgba(0,0,0,0)" stroke="rgba(0,0,0,0)" stroke-width="${hitW}"/>`;
+        halo = `<circle class="jx-halo" cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="none" stroke="#42a5f5" stroke-width="4.0" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/>`;
+        lx = cx + r * 1.05 + 8 * invS; ly = cy - r * 0.55;
+      } else if (e.type === "Distance" && pts.length >= 4) {
+        const dStr = pts.slice(0, 4).map(q => `${q.x.toFixed(2)},${q.y.toFixed(2)}`).join(" ");
+        shapes = `<line x1="${pts[0].x.toFixed(2)}" y1="${pts[0].y.toFixed(2)}" x2="${pts[1].x.toFixed(2)}" y2="${pts[1].y.toFixed(2)}" stroke="${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+          <line x1="${pts[2].x.toFixed(2)}" y1="${pts[2].y.toFixed(2)}" x2="${pts[3].x.toFixed(2)}" y2="${pts[3].y.toFixed(2)}" stroke="${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+          <polyline points="${dStr}" fill="none" stroke="rgba(0,0,0,0)" stroke-width="${hitW}"/>`;
+        halo = `<polyline class="jx-halo" points="${dStr}" fill="none" stroke="#42a5f5" stroke-width="3.6" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/>`;
+      } else if (pts.length >= 2) {
+        const tag = (e.type === "Rectangle" || e.type === "Ring") && pts.length > 2 ? "polygon" : "polyline";
+        const dStr = pts.map(q => `${q.x.toFixed(2)},${q.y.toFixed(2)}`).join(" ");
+        shapes = `<${tag} points="${dStr}" fill="none" stroke="${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+          <${tag} points="${dStr}" fill="none" stroke="rgba(0,0,0,0)" stroke-width="${hitW}"/>`;
+        halo = `<${tag} class="jx-halo" points="${dStr}" fill="none" stroke="#42a5f5" stroke-width="3.6" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/>`;
+      } else if (pts.length === 1) {
+        const cx = pts[0].x, cy = pts[0].y;
+        shapes = `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(6 * invS).toFixed(2)}" fill="${col}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+          <circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(28 * invS).toFixed(2)}" fill="rgba(0,0,0,0)"/>`;
+        halo = `<circle class="jx-halo" cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${(14 * invS).toFixed(2)}" fill="none" stroke="#42a5f5" stroke-width="3" vector-effect="non-scaling-stroke"/>`;
+      }
+
+      let lblSvg = "";
+      if (jx.showLabels !== false) {
+        const valTxt = boundIt ? `#${boundIt.globalIndex} ${boundIt.name} ${fmtNum(boundIt.actual, 4)}` : `${e.name} ${jxFormatVal(e, jx)}`;
+        lblSvg = `<g transform="translate(${lx.toFixed(2)},${ly.toFixed(2)}) scale(${flip},1) rotate(${-rot})">
+          <text x="0" y="0" fill="${boundIt ? "#93c5fd" : col}" font-size="${fs}" font-weight="700" font-family="Microsoft YaHei,Consolas,sans-serif" paint-order="stroke" stroke="#0b0e12" stroke-width="${(3.8 * invS).toFixed(2)}" stroke-linejoin="round">${esc(valTxt)}</text>
+        </g>`;
+      }
+      html += `<g class="jx-elem${isSel ? " is-sel" : ""}${isHov ? " is-hov" : ""}" data-jxid="${e.id}"><title>${esc(e.name)} (${esc(e.type)}) · ${esc(jxFormatVal(e, jx))}</title>${shapes}${halo}${lblSvg}</g>`;
+    }
+    svg.innerHTML = html;
   }
 
   function renderPanePins(side) {
@@ -1393,6 +1865,30 @@
         return;
       }
 
+      // 2.5) 点击 .jx 矢量元素：已绑项弹编辑泡，未绑项自动用矢量几何坐标弹绑定框！
+      const jxEl = side === "right" ? e.target.closest(".jx-elem") : null;
+      if (jxEl && e.button === 0 && !spacePan && cs.interactMode === "pin") {
+        e.stopPropagation();
+        const v = activeView(), jxId = Number(jxEl.dataset.jxid);
+        const elem = v.jx?.elements?.find(x => x.id === jxId);
+        if (elem) {
+          cs.selectedJxId = jxId;
+          const boundIt = v.items.find(it => it.jxId === jxId);
+          if (boundIt) {
+            openPinEditPopover(boundIt.id, e.clientX, e.clientY);
+          } else {
+            const pinObj = jxElemToRightPin(elem, v.jx, v.right.w, v.right.h);
+            handlePinPlacement("right", pinObj, e.clientX, e.clientY);
+            if (cs.pendingPin) {
+              cs.pendingPin.jxElem = elem;
+              openBindPopover(e.clientX, e.clientY);
+            }
+          }
+          renderRightJxLayer();
+        }
+        return;
+      }
+
       closeAllPopovers(false);
       const p = getPaneObj(side);
       // 3) 拖动平移（中键 / 按住空格临时拖动 / 拖动画布模式 / 尚无图）
@@ -1415,6 +1911,14 @@
     vp.addEventListener("pointermove", e => {
       const pinEl = e.target.closest(".pin-node"), nh = pinEl ? pinEl.dataset.id : null;
       if (!dragState && nh !== cs.hoverItemId) { cs.hoverItemId = nh; renderPanePins("left"); renderPanePins("right"); }
+      if (!dragState && side === "right") {
+        const jxEl = e.target.closest(".jx-elem");
+        const nj = jxEl ? Number(jxEl.dataset.jxid) : null;
+        if (nj !== cs.hoverJxId) {
+          cs.hoverJxId = nj;
+          $("rightJxSvg")?.querySelectorAll(".jx-elem").forEach(g => g.classList.toggle("is-hov", Number(g.dataset.jxid) === nj));
+        }
+      }
       if (!dragState || dragState.side !== side) return;
       const r = vp.getBoundingClientRect(), vx = e.clientX - r.left, vy = e.clientY - r.top;
 
@@ -1461,10 +1965,13 @@
     vp.addEventListener("dragleave", () => { vp.style.outline = ""; });
     vp.addEventListener("drop", async e => {
       e.preventDefault(); e.stopPropagation(); vp.style.outline = "";
-      const f = e.dataTransfer?.files?.[0]; if (!f) return;
-      if (/\.(csv|tsv|txt|xlsx)$/i.test(f.name)) await handleTableFile(f);
-      else if (/\.pdf$/i.test(f.name) || side === "left") await handleBlueprintFile(f);
-      else addShotToActiveView(await readFileAsDataUrl(f), f.name);
+      const files = [...(e.dataTransfer?.files || [])]; if (!files.length) return;
+      for (const f of files) {
+        if (/\.jx$/i.test(f.name)) await handleJxFile(f);
+        else if (/\.(csv|tsv|txt|xlsx)$/i.test(f.name)) await handleTableFile(f);
+        else if (/\.pdf$/i.test(f.name) || (side === "left" && ((f.type && f.type.startsWith("image/")) || /\.(bmp|png|jpe?g|webp|tif|tiff)$/i.test(f.name)))) await handleBlueprintFile(f);
+        else if ((f.type && f.type.startsWith("image/")) || /\.(bmp|png|jpe?g|webp|tif|tiff)$/i.test(f.name)) addShotToActiveView(await readFileAsDataUrl(f), f.name);
+      }
     });
   }
 
@@ -1800,7 +2307,7 @@
     cs.left = { src: "", name: "", diskPath: "", w: 0, h: 0, pdfPages: 1, pdfPage: 0, _pdfB64: "", tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
     const v1 = createView("正面", "v1");
     cs.views = [v1]; cs.activeViewId = v1.id;
-    cs.activeItemId = null; cs.pendingPin = null; cs.ghostPin = null; cs.onionOpacity = 0;
+    cs.activeItemId = null; cs.pendingPin = null; cs.ghostPin = null; cs.selectedJxId = null; cs.hoverJxId = null; cs.onionOpacity = 0;
     $("tablePaste").value = "";
     closeAllPopovers(false);
     setSaveStatus("idle", "就绪");
@@ -1830,7 +2337,16 @@
         id: v.id, name: v.name, rot: v.right.rot || 0, flipX: !!v.right.flipX,
         activeShotId: v.activeShotId || (inlinedShots[0]?.id || ""),
         shots: inlinedShots,
-        itemCount: v.items.length
+        itemCount: v.items.length,
+        jx: (v.jx && v.jx.elements?.length) ? {
+          name: v.jx.name || "program.jx",
+          refW: v.jx.refW || v.right.w || 5472,
+          refH: v.jx.refH || v.right.h || 3648,
+          mmPerPx: v.jx.mmPerPx || 0,
+          showLayer: v.jx.showLayer !== false,
+          showLabels: v.jx.showLabels !== false,
+          elements: v.jx.elements
+        } : null
       });
       for (const it of v.items) {
         gIdx++;
@@ -1842,7 +2358,8 @@
           min: it.min, max: it.max, range: it.range, sigma6: it.sigma6,
           tolUsagePct: it.tolUsagePct, outOfTolCount: it.outOfTolCount || 0,
           trials: it.trials || [], status: it.status || "PENDING", note: it.note || "",
-          leftPin: it.leftPin || null, rightPin: it.rightPin || null
+          leftPin: it.leftPin || null, rightPin: it.rightPin || null,
+          jxId: it.jxId || null
         });
       }
     }
@@ -1938,6 +2455,7 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .rp-pane-tools{display:inline-flex;align-items:center;gap:5px;flex-shrink:0}
 .rp-zbtn{min-width:28px;height:28px;padding:0 8px;border:1px solid rgba(255,255,255,.22);background:rgba(15,23,42,.72);color:#f1f5f9;font-size:13px;font-weight:700;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .rp-zbtn:hover{background:rgba(37,99,235,.85);border-color:#60a5fa;color:#fff}
+.rp-zbtn.on{background:#2563eb;border-color:#60a5fa;color:#fff}
 .rp-zval{min-width:50px;font-family:Consolas,"Cascadia Mono",monospace;font-size:12.5px}
 .rp-sync-btn{border:1px solid var(--bds);background:#fff;color:var(--text2);padding:6px 12px;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
 .rp-sync-btn.active{background:var(--blue-s);border-color:var(--blue-b);color:var(--blue)}
@@ -1950,7 +2468,11 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .rp-rot-box img{display:block;width:100%;height:100%;max-width:none;max-height:none;pointer-events:none;-webkit-user-drag:none;image-rendering:-webkit-optimize-contrast}
 .rp-wheel-tip{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:22;background:rgba(15,23,42,.92);color:#f8fafc;font-size:13px;font-weight:600;padding:8px 16px;border-radius:99px;pointer-events:none;opacity:0;transition:opacity .18s;white-space:nowrap;box-shadow:0 8px 22px rgba(2,6,23,.38);border:1px solid rgba(148,163,184,.3)}
 .rp-wheel-tip.on{opacity:1}
-.rp-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.rp-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:3}
+.rp-jx-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:2}
+.rp-jx-elem{pointer-events:all;cursor:pointer}
+.rp-jx-elem .rp-jx-halo{opacity:0;transition:opacity .14s ease}
+.rp-jx-elem:hover .rp-jx-halo,.rp-jx-elem.is-act .rp-jx-halo{opacity:1;filter:drop-shadow(0 0 6px #42a5f5)}
 .rp-pin-dot{position:absolute;transform-origin:center center;width:24px;height:24px;border-radius:50%;border:2px solid #fff;color:#fff;font-size:12px;font-weight:800;font-family:Consolas,"Cascadia Mono",monospace;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;z-index:4;box-shadow:0 2px 6px rgba(15,23,42,.38);transition:width .12s,height .12s,box-shadow .12s,opacity .12s}
 .rp-pin-dot:hover{z-index:7;opacity:1!important;box-shadow:0 0 0 5px rgba(37,99,235,.28),0 3px 10px rgba(15,23,42,.45)}
 .rp-pin-dot.is-act{width:30px;height:30px;font-size:13.5px;z-index:9;opacity:1!important;box-shadow:0 0 0 6px rgba(37,99,235,.34),0 4px 14px rgba(15,23,42,.5)}
@@ -2164,6 +2686,7 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
         <div class="rp-pane-head">
           <span id="rp-right-head">📷 测量实景</span>
           <div class="rp-pane-tools">
+            <button type="button" class="rp-zbtn on" id="rp-jx-toggle" style="display:none;" title="显示或隐藏 .jx 矢量测量层">📐 矢量</button>
             <button type="button" class="rp-zbtn" data-zact="out" data-side="right" title="缩小">−</button>
             <button type="button" class="rp-zbtn rp-zval" id="rp-zval-right" data-zact="reset" data-side="right" title="点击复位 100%">100%</button>
             <button type="button" class="rp-zbtn" data-zact="in" data-side="right" title="放大">+</button>
@@ -2227,7 +2750,7 @@ table.dtbl td.oot{color:var(--ng);font-weight:700;background:var(--ng-s)}
 <script>
 const D = ${safeJson(payload)};
 const ST = { OK:{l:"OK",c:"#059669",cls:"badge-ok"}, NG:{l:"NG",c:"#dc2626",cls:"badge-ng"}, RISK:{l:"风险/偶超",c:"#b45309",cls:"badge-warn"}, UNMEAS:{l:"2D不可测",c:"#475569",cls:"badge-blue"}, PENDING:{l:"待实测",c:"#2563eb",cls:"badge-blue"} };
-let activeIdx = 0, activeViewId = (D.items[0]?.viewId) || (D.views[0]?.id) || "", activeShotId = (D.items[0]?.shotId) || "", filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), pinCardOpen = false, pinCardSide = "right", syncZoom = true, wheelZoomLock = false, suppressStageClick = false, wheelTipTimer = null, lastWheelTipAt = 0;
+let activeIdx = 0, activeViewId = (D.items[0]?.viewId) || (D.views[0]?.id) || "", activeShotId = (D.items[0]?.shotId) || "", filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), pinCardOpen = false, pinCardSide = "right", syncZoom = true, wheelZoomLock = false, suppressStageClick = false, wheelTipTimer = null, lastWheelTipAt = 0, showJxLayer = true, activeJxId = (D.items[0]?.jxId) || null;
 const cam = { left: { tx: 0, ty: 0, scale: 1, baseW: 0, baseH: 0, rot: 0, flip: false }, right: { tx: 0, ty: 0, scale: 1, baseW: 0, baseH: 0, rot: 0, flip: false } };
 const lbCam = { tx: 0, ty: 0, scale: 1, baseW: 0, baseH: 0, rot: 0, flip: false };
 const $ = s => document.querySelector(s);
@@ -2237,6 +2760,13 @@ const fmt = v => (v == null || isNaN(v)) ? "—" : Number(v).toFixed(4);
 const curView = () => D.views.find(v => v.id === activeViewId) || D.views[0];
 const curShot = v => (v?.shots || []).find(s => s.id === activeShotId) || (v?.shots || [])[0] || null;
 const dispName = it => String(it.name || "").trim() === String(it.index) ? \`尺寸 \${it.name}\` : it.name;
+const jxFmt = (e, jx) => {
+  const pre = e.type === "Circle" ? "Φ" : (e.type === "Angle" ? "∠" : "");
+  if (e.mmVal != null && isFinite(e.mmVal)) return pre + Number(e.mmVal).toFixed(4) + (e.unit || " mm");
+  if (e.pxVal != null && jx?.mmPerPx > 0) return pre + (e.pxVal * jx.mmPerPx).toFixed(4) + " mm";
+  if (e.pxVal != null) return pre + Number(e.pxVal).toFixed(1) + " px";
+  return e.type || "";
+};
 const isDualVisible = () => {
   const w = $("#rp-dual");
   return !!(w && !w.classList.contains("single") && !w.classList.contains("view-left") && !w.classList.contains("view-right") && D.blueprint.src && curShot(curView()));
@@ -2263,6 +2793,20 @@ function measureStageBase(side) {
   applyCamTransforms();
 }
 
+function updateJxTextScale() {
+  const jxSvg = $("#rp-jx-svg"), v = curView(), jx = v?.jx;
+  if (!jxSvg || !jx) return;
+  const c = cam.right;
+  const dispW = Math.max(120, c.baseW * c.scale || 600);
+  const uPerPx = (jx.refW || 5472) / dispW;
+  const fs = (13 * uPerPx).toFixed(2);
+  const sw = (3.6 * uPerPx).toFixed(2);
+  jxSvg.querySelectorAll("text").forEach(t => {
+    t.setAttribute("font-size", fs);
+    t.setAttribute("stroke-width", sw);
+  });
+}
+
 function applyCamTransforms() {
   ["left", "right"].forEach(side => {
     const c = cam[side];
@@ -2281,6 +2825,7 @@ function applyCamTransforms() {
       stageEl.classList.toggle("wheel-armed", wheelZoomLock);
     }
   });
+  updateJxTextScale();
   if (pinCardOpen) renderPinCard();
 }
 
@@ -2385,6 +2930,7 @@ function renderFaceSeg() {
     const v = curView(); activeShotId = v?.activeShotId || v?.shots?.[0]?.id || "";
     const first = D.items.findIndex(x => x.viewId === activeViewId);
     if (first >= 0) activeIdx = first;
+    activeJxId = first >= 0 ? (D.items[first]?.jxId || null) : null;
     resetCam("both");
     renderAllRp();
   }));
@@ -2392,6 +2938,12 @@ function renderFaceSeg() {
 
 function renderStages() {
   const v = curView(), sh = curShot(v);
+  const jxBtn = $("#rp-jx-toggle");
+  if (jxBtn) {
+    const hasJx = !!(v?.jx?.elements?.length);
+    jxBtn.style.display = hasJx ? "inline-flex" : "none";
+    jxBtn.classList.toggle("on", showJxLayer);
+  }
   if (D.blueprint.src) renderOneStage("left", D.blueprint.src, D.blueprint.name, 0, false, "#rp-stage-left");
   if (sh) {
     $("#rp-right-head").textContent = \`📷 \${v.name} · \${sh.name}\${v.rot ? \`（已旋 \${v.rot}°）\` : ""}\${v.flipX ? "（镜像）" : ""}\`;
@@ -2406,7 +2958,7 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
   const v = curView(), sh = curShot(v);
   cam[side].rot = rot || 0;
   cam[side].flip = !!flip;
-  let lineSvgs = "", dotsHtml = "";
+  let lineSvgs = "", dotsHtml = "", jxSvgHtml = "";
   D.items.forEach((it, idx) => {
     const p = side === "left" ? it.leftPin : it.rightPin;
     if (!p) return;
@@ -2423,11 +2975,61 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
     const baseTf = \`translate(-50%,-50%) scaleX(\${flip?-1:1}) rotate(\${-rot}deg)\`;
     dotsHtml += \`<button type="button" class="rp-pin-dot\${isAct?" is-act":""}" data-side="\${side}" data-idx="\${idx}" title="#\${it.index} \${esc(dispName(it))} · 实测 \${fmt(it.actual)} \${it.unit||"mm"}" style="left:\${(u*100).toFixed(3)}%;top:\${(vv*100).toFixed(3)}%;background:\${color};opacity:\${baseOp};transform:\${baseTf};">\${it.index}</button>\`;
   });
+
+  if (side === "right" && showJxLayer && v?.jx?.elements?.length) {
+    const jx = v.jx, rw = jx.refW || 5472, rh = jx.refH || 3648;
+    const actItem = D.items[activeIdx];
+    const curActJx = activeJxId || (actItem && actItem.viewId === v.id ? actItem.jxId : null);
+    const crossR = Math.max(12, rw * 0.0055);
+    const hitW = Math.max(40, rw * 0.028);
+    let jxBody = "";
+    jx.elements.forEach(e => {
+      const boundIdx = D.items.findIndex(it => it.viewId === v.id && it.jxId === e.id);
+      const boundIt = boundIdx >= 0 ? D.items[boundIdx] : null;
+      const isAct = e.id === curActJx;
+      const col = e.color || "#33d17a";
+      const pts = e.points || [];
+      let shSvg = "", halo = "", lx = e.cx || 0, ly = e.cy || 0;
+      if (e.type === "Circle" && pts.length >= 1) {
+        const cx = pts[0].x, cy = pts[0].y, r = e.radius || 0;
+        shSvg = \`<circle cx="\${cx.toFixed(1)}" cy="\${cy.toFixed(1)}" r="\${r.toFixed(1)}" fill="none" stroke="\${col}" stroke-width="2.6" vector-effect="non-scaling-stroke"/>
+          <line x1="\${(cx-crossR).toFixed(1)}" y1="\${cy.toFixed(1)}" x2="\${(cx+crossR).toFixed(1)}" y2="\${cy.toFixed(1)}" stroke="\${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+          <line x1="\${cx.toFixed(1)}" y1="\${(cy-crossR).toFixed(1)}" x2="\${cx.toFixed(1)}" y2="\${(cy+crossR).toFixed(1)}" stroke="\${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+          <circle cx="\${cx.toFixed(1)}" cy="\${cy.toFixed(1)}" r="\${Math.max(r, crossR * 2.5).toFixed(1)}" fill="rgba(0,0,0,0)" stroke="rgba(0,0,0,0)" stroke-width="\${hitW.toFixed(1)}"/>\`;
+        halo = \`<circle class="rp-jx-halo" cx="\${cx.toFixed(1)}" cy="\${cy.toFixed(1)}" r="\${r.toFixed(1)}" fill="none" stroke="#42a5f5" stroke-width="4.0" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/>\`;
+        lx = cx + r * 1.06 + crossR * 0.6; ly = cy - r * 0.45;
+      } else if (e.type === "Distance" && pts.length >= 4) {
+        const dStr = pts.slice(0, 4).map(q => \`\${q.x.toFixed(1)},\${q.y.toFixed(1)}\`).join(" ");
+        shSvg = \`<line x1="\${pts[0].x.toFixed(1)}" y1="\${pts[0].y.toFixed(1)}" x2="\${pts[1].x.toFixed(1)}" y2="\${pts[1].y.toFixed(1)}" stroke="\${col}" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+          <line x1="\${pts[2].x.toFixed(1)}" y1="\${pts[2].y.toFixed(1)}" x2="\${pts[3].x.toFixed(1)}" y2="\${pts[3].y.toFixed(1)}" stroke="\${col}" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+          <polyline points="\${dStr}" fill="none" stroke="rgba(0,0,0,0)" stroke-width="\${hitW.toFixed(1)}"/>\`;
+        halo = \`<polyline class="rp-jx-halo" points="\${dStr}" fill="none" stroke="#42a5f5" stroke-width="3.4" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/>\`;
+      } else if (pts.length >= 2) {
+        const tag = (e.type === "Rectangle" || e.type === "Ring") && pts.length > 2 ? "polygon" : "polyline";
+        const dStr = pts.map(q => \`\${q.x.toFixed(1)},\${q.y.toFixed(1)}\`).join(" ");
+        shSvg = \`<\${tag} points="\${dStr}" fill="none" stroke="\${col}" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+          <\${tag} points="\${dStr}" fill="none" stroke="rgba(0,0,0,0)" stroke-width="\${hitW.toFixed(1)}"/>\`;
+        halo = \`<\${tag} class="rp-jx-halo" points="\${dStr}" fill="none" stroke="#42a5f5" stroke-width="3.4" stroke-dasharray="10 7" vector-effect="non-scaling-stroke"/>\`;
+      } else if (pts.length === 1) {
+        shSvg = \`<circle cx="\${pts[0].x.toFixed(1)}" cy="\${pts[0].y.toFixed(1)}" r="\${(crossR*0.6).toFixed(1)}" fill="\${col}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+          <circle cx="\${pts[0].x.toFixed(1)}" cy="\${pts[0].y.toFixed(1)}" r="\${(crossR*2.5).toFixed(1)}" fill="rgba(0,0,0,0)"/>\`;
+        halo = \`<circle class="rp-jx-halo" cx="\${pts[0].x.toFixed(1)}" cy="\${pts[0].y.toFixed(1)}" r="\${(crossR*1.5).toFixed(1)}" fill="none" stroke="#42a5f5" stroke-width="3" vector-effect="non-scaling-stroke"/>\`;
+      }
+      let lbl = "";
+      if (jx.showLabels !== false) {
+        const txt = boundIt ? \`#\${boundIt.index} \${dispName(boundIt)} \${fmt(boundIt.actual)}\` : \`\${e.name} \${jxFmt(e, jx)}\`;
+        lbl = \`<g transform="translate(\${lx.toFixed(1)},\${ly.toFixed(1)}) scale(\${flip?-1:1},1) rotate(\${-rot})"><text x="0" y="0" fill="\${boundIt?"#93c5fd":col}" font-size="80" font-weight="700" font-family="Microsoft YaHei,Consolas,sans-serif" paint-order="stroke" stroke="#0b0e12" stroke-width="22" stroke-linejoin="round">\${esc(txt)}</text></g>\`;
+      }
+      jxBody += \`<g class="rp-jx-elem\${isAct?" is-act":""}" data-jxid="\${e.id}"><title>\${esc(e.name)} · \${esc(jxFmt(e, jx))}</title>\${shSvg}\${halo}\${lbl}</g>\`;
+    });
+    jxSvgHtml = \`<svg class="rp-jx-svg" id="rp-jx-svg" viewBox="0 0 \${rw} \${rh}" preserveAspectRatio="none">\${jxBody}</svg>\`;
+  }
+
   const tf = (rot || flip) ? \`transform:rotate(\${rot}deg) scaleX(\${flip?-1:1});\` : "";
   const c = cam[side];
   if (c._src !== src) { c._src = src; c.baseW = 0; c.baseH = 0; }
   const szStyle = (c.baseW > 0 && c.baseH > 0) ? \`width:\${(c.baseW*c.scale).toFixed(2)}px;height:\${(c.baseH*c.scale).toFixed(2)}px;\` : "";
-  host.innerHTML = \`<div class="rp-cam" id="rp-cam-\${side}" style="transform:translate3d(\${c.tx.toFixed(1)}px,\${c.ty.toFixed(1)}px,0)"><div class="rp-rot-box" id="rp-rot-\${side}" style="\${szStyle}\${tf}"><img id="rp-img-\${side}" src="\${src}" alt="\${esc(name)}" draggable="false"/><svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${lineSvgs}</svg>\${dotsHtml}</div></div>\`;
+  host.innerHTML = \`<div class="rp-cam" id="rp-cam-\${side}" style="transform:translate3d(\${c.tx.toFixed(1)}px,\${c.ty.toFixed(1)}px,0)"><div class="rp-rot-box" id="rp-rot-\${side}" style="\${szStyle}\${tf}"><img id="rp-img-\${side}" src="\${src}" alt="\${esc(name)}" draggable="false"/>\${jxSvgHtml}<svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${lineSvgs}</svg>\${dotsHtml}</div></div>\`;
   const imgEl = $("#rp-img-" + side);
   if (imgEl) {
     imgEl.addEventListener("load", () => measureStageBase(side));
@@ -2435,9 +3037,26 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
   }
   host.querySelectorAll(".rp-pin-dot").forEach(el => el.addEventListener("click", e => {
     e.stopPropagation();
+    const idx = Number(el.dataset.idx);
+    activeJxId = D.items[idx]?.jxId || null;
     pinCardSide = el.dataset.side || side;
     pinCardOpen = true;
-    selectItem(Number(el.dataset.idx), false);
+    selectItem(idx, false);
+  }));
+  host.querySelectorAll(".rp-jx-elem").forEach(el => el.addEventListener("click", e => {
+    if (suppressStageClick) return;
+    e.stopPropagation();
+    const jxId = Number(el.dataset.jxid);
+    activeJxId = jxId;
+    pinCardSide = "right";
+    pinCardOpen = true;
+    const boundIdx = D.items.findIndex(it => it.viewId === v.id && it.jxId === jxId);
+    if (boundIdx >= 0) {
+      selectItem(boundIdx, false);
+    } else {
+      host.querySelectorAll(".rp-jx-elem").forEach(g => g.classList.toggle("is-act", Number(g.dataset.jxid) === jxId));
+      renderPinCard();
+    }
   }));
 }
 
@@ -2460,14 +3079,14 @@ function bindStageInteractions(side) {
   }, { passive: false });
 
   stage.addEventListener("dblclick", e => {
-    if (e.target.closest(".rp-pin-dot")) return;
+    if (e.target.closest(".rp-pin-dot, .rp-jx-elem")) return;
     const r = stage.getBoundingClientRect();
     if (cam[side].scale > 1.15) resetCam(side);
     else zoomStage(side, 2.2 / cam[side].scale, e.clientX - r.left, e.clientY - r.top);
   });
 
   stage.addEventListener("pointerdown", e => {
-    if (e.target.closest(".rp-pin-dot")) return;
+    if (e.target.closest(".rp-pin-dot, .rp-jx-elem")) return;
     if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
     activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (activePtrs.size === 2) {
@@ -2519,9 +3138,43 @@ function bindStageInteractions(side) {
 function renderPinCard() {
   const card = $("#rp-pin-card"), wrap = $("#rp-dual");
   if (!card || !wrap) return;
-  const it = D.items[activeIdx];
-  if (!pinCardOpen || !it) { card.classList.remove("on"); return; }
+  const v = curView();
+  const boundIt = D.items[activeIdx];
+  const jxOnly = (activeJxId != null && v?.jx?.elements)
+    ? (!boundIt || boundIt.viewId !== v.id || boundIt.jxId !== activeJxId ? v.jx.elements.find(e => e.id === activeJxId) : null)
+    : null;
+  if (!pinCardOpen || (!boundIt && !jxOnly)) { card.classList.remove("on"); return; }
 
+  if (jxOnly) {
+    card.className = "rp-pin-card on";
+    const nomTxt = jxOnly.nom != null ? \`标 \${fmt(jxOnly.nom)}\` : (jxOnly.type || "矢量特征");
+    card.innerHTML = \`
+      <div class="rpc-top">
+        <div class="rpc-title"><span class="dim-num" style="background:\${jxOnly.color || "#33d17a"};color:#0f172a;">jx</span><span>\${esc(jxOnly.name)}</span></div>
+        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;"><span class="badge badge-blue">\${esc(jxOnly.type)}</span><button type="button" class="rpc-x" id="rpc-close" title="关闭">✕</button></div>
+      </div>
+      <div class="rpc-val-row">
+        <strong class="rpc-val mono" style="color:#0f172a">\${esc(jxFmt(jxOnly, v.jx))}</strong>
+        <span class="rpc-chip mono">\${esc(nomTxt)}</span>
+      </div>\`;
+    $("#rpc-close")?.addEventListener("click", e => { e.stopPropagation(); pinCardOpen = false; card.classList.remove("on"); });
+    if (wrap.clientWidth > 600) {
+      const wr = wrap.getBoundingClientRect();
+      const jxEl = document.querySelector(\`#rp-jx-svg .rp-jx-elem[data-jxid="\${jxOnly.id}"]\`);
+      const cw = card.offsetWidth || 280, ch = card.offsetHeight || 110;
+      let left = Math.max(8, (wr.width - cw) / 2), top = 12;
+      if (jxEl) {
+        const pr = jxEl.getBoundingClientRect();
+        const px = pr.left + pr.width / 2 - wr.left, py = pr.top + pr.height / 2 - wr.top;
+        left = (px + 20 + cw <= wr.width - 8) ? (px + 20) : Math.max(8, px - cw - 20);
+        top = Math.max(8, Math.min(wr.height - ch - 8, py - ch / 2));
+      }
+      card.style.left = left + "px"; card.style.top = top + "px";
+    }
+    return;
+  }
+
+  const it = boundIt;
   const st = ST[it.status] || ST.PENDING, u = it.unit || "mm";
   const trials = it.trials || [];
   const cls = it.status === "OK" ? "is-ok" : (it.status === "NG" ? "is-ng" : (it.status === "RISK" ? "is-warn" : ""));
@@ -2749,6 +3402,7 @@ function selectItem(idx, autoPan = true) {
   if (it) {
     activeViewId = it.viewId;
     activeShotId = it.shotId || "";
+    activeJxId = it.jxId || null;
     const ts = it.trials || [];
     if (ts.length >= 2) {
       const ootIdx = ts.findIndex(v => v > it.nom + it.up + 1e-9 || v < it.nom + it.low - 1e-9);
@@ -2775,6 +3429,7 @@ $("#rp-sync-btn")?.addEventListener("click", e => {
 });
 $("#rp-wheel-btn")?.addEventListener("click", () => setWheelZoomLock(!wheelZoomLock));
 $("#rp-reset-btn")?.addEventListener("click", () => resetCam("both"));
+$("#rp-jx-toggle")?.addEventListener("click", () => { showJxLayer = !showJxLayer; renderStages(); });
 document.querySelectorAll(".rp-zbtn[data-zact]").forEach(b => b.addEventListener("click", () => {
   const act = b.dataset.zact, side = b.dataset.side || "left";
   if (act === "in") zoomStage(side, 1.28);
@@ -2783,7 +3438,7 @@ document.querySelectorAll(".rp-zbtn[data-zact]").forEach(b => b.addEventListener
 }));
 $("#rp-dual")?.addEventListener("click", e => {
   if (suppressStageClick) return;
-  if (pinCardOpen && !e.target.closest(".rp-pin-dot, .rp-pin-card")) {
+  if (pinCardOpen && !e.target.closest(".rp-pin-dot, .rp-jx-elem, .rp-pin-card")) {
     pinCardOpen = false;
     $("#rp-pin-card")?.classList.remove("on");
   }
@@ -2899,8 +3554,8 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
   }
 
   async function exportHtmlReport(openAfter = false) {
-    const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length);
-    if (!anyData) { toast("请先收集软件截图或数据表格（或点「⚡ 双面样例」体验）"); return; }
+    const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length || v.jx?.elements?.length);
+    if (!anyData) { toast("请先收集软件截图、.jx 程序或数据表格（或点「⚡ 双面样例」体验）"); return; }
     const html = await buildStandaloneReportHtmlAsync();
     const fileName = `${cs.meta.customer || cs.title || "JONVIS"}-${cs.meta.sample || "交互式检测报告"}.html`;
     await saveProjectNow(true, bridge ? {} : { reportHtml: html });
@@ -2937,7 +3592,8 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
       views: cs.views.map(v => ({
         id: v.id, name: v.name, shots: v.shots, activeShotId: v.activeShotId,
         right: { src: v.right.src, name: v.right.name, w: v.right.w, h: v.right.h, rot: v.right.rot, flipX: v.right.flipX },
-        align: v.align, tableName: v.tableName, rawTableText: v.rawTableText, maxTrials: v.maxTrials, items: v.items
+        align: v.align, tableName: v.tableName, rawTableText: v.rawTableText, maxTrials: v.maxTrials, items: v.items,
+        jx: v.jx || null
       })),
       syncView: cs.syncView
     };
@@ -2967,7 +3623,7 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
       v1.align = d.align || null;
       cs.views = [v1]; cs.activeViewId = v1.id;
     }
-    cs.pendingPin = null; cs.ghostPin = null;
+    cs.pendingPin = null; cs.ghostPin = null; cs.selectedJxId = null; cs.hoverJxId = null;
     $("tablePaste").value = activeView().rawTableText || "";
     renderAll();
     requestAnimationFrame(() => { if (cs.left.w) fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
@@ -3265,6 +3921,84 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     positionPopoverNear($("bpMenuPop"), r.left, r.bottom - 6);
   }
 
+  function renderJxMenuBody() {
+    const v = activeView(), jx = v.jx, ok = !!(jx && jx.elements?.length);
+    $("jmTitle").textContent = ok ? `【${v.name}】.jx 矢量层 (${jx.elements.length})` : `【${v.name}】闪测程序 .jx（可选）`;
+    const boundCnt = ok ? jx.elements.filter(e => v.items.some(it => it.jxId === e.id)).length : 0;
+    $("jmInfo").textContent = ok
+      ? `文件：${jx.name} · 坐标系 ${jx.refW}×${jx.refH} · 已关联 ${boundCnt}/${jx.elements.length}`
+      : "未导入 .jx 程序 · 拖入闪测仪保存的 .jx 与原始 BMP 底图，自动叠加可点选的矢量测量层并关联表格";
+    $("jmOpts").style.display = ok ? "flex" : "none";
+    $("jmList").style.display = ok ? "flex" : "none";
+    $("jmAutoBind").style.display = (ok && v.items.length > 0) ? "inline-flex" : "none";
+    $("jmGenItems").style.display = ok ? "inline-flex" : "none";
+    $("jmExportJson").style.display = ok ? "inline-flex" : "none";
+    $("jmClear").style.display = ok ? "inline-flex" : "none";
+    if (!ok) return;
+
+    $("jmShowLayer").checked = jx.showLayer !== false;
+    $("jmShowLabels").checked = jx.showLabels !== false;
+    $("jmScaleInp").value = jx.mmPerPx > 0 ? String(jx.mmPerPx) : "";
+
+    const listEl = $("jmList");
+    listEl.innerHTML = "";
+    jx.elements.forEach(e => {
+      const boundIt = v.items.find(it => it.jxId === e.id);
+      const row = document.createElement("div");
+      row.className = "jm-row" + (e.id === cs.selectedJxId ? " on" : "");
+      row.innerHTML = `<div class="jm-row-l"><span class="jm-dot" style="background:${e.color || "#33d17a"}"></span><span class="jm-name">${esc(e.name)}</span><span class="jm-type">${esc(e.type)}</span></div>
+        <div class="jm-row-r"><span>${esc(jxFormatVal(e, jx))}</span>${boundIt ? `<span class="jm-bound">#${boundIt.globalIndex}</span>` : `<span class="jm-unbound">未绑</span>`}</div>`;
+      row.addEventListener("click", () => {
+        cs.selectedJxId = e.id;
+        if (boundIt) cs.activeItemId = boundIt.id;
+        if (v.right.w) {
+          const vp = $("rightViewport");
+          const sx = v.right.w / Math.max(1, jx.refW || v.right.w), sy = v.right.h / Math.max(1, jx.refH || v.right.h);
+          const u = clamp((e.cx * sx) / v.right.w, 0, 1), vv = clamp((e.cy * sy) / v.right.h, 0, 1);
+          const pt = imgToViewport("right", u, vv);
+          if (pt && vp) { v.right.tx += vp.clientWidth / 2 - pt.x; v.right.ty += vp.clientHeight / 2 - pt.y; }
+        }
+        renderJxMenuBody();
+        updateTransforms();
+      });
+      listEl.appendChild(row);
+    });
+  }
+
+  function openJxMenu(anchorEl) {
+    closeAllPopovers(false);
+    renderJxMenuBody();
+    const r = anchorEl.getBoundingClientRect();
+    positionPopoverNear($("jxMenuPop"), r.left, r.bottom - 6);
+  }
+
+  function exportJxJson(view) {
+    const jx = view?.jx;
+    if (!jx) return;
+    const out = {
+      source: jx.name,
+      image_width: jx.refW,
+      image_height: jx.refH,
+      mm_per_px: jx.mmPerPx || null,
+      elements: jx.elements.map(e => {
+        const bound = view.items.find(it => it.jxId === e.id);
+        return {
+          id: e.id, name: e.name, type: e.type, label: e.label,
+          points: e.points, radius: e.radius, cx: e.cx, cy: e.cy,
+          px_val: e.pxVal, mm_val: e.mmVal,
+          bound_item: bound ? { index: bound.globalIndex, name: bound.name, actual: bound.actual, nom: bound.nom, status: bound.status } : null
+        };
+      })
+    };
+    const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(jx.name || "program").replace(/\.[^.]+$/, "")}_selected_dims.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    toast("已导出 .jx 结构化尺寸 JSON");
+  }
+
   function setRightRot(deg) {
     const v = activeView();
     let d = Number(deg) || 0;
@@ -3278,6 +4012,17 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     $("cpShot").addEventListener("click", e => { e.stopPropagation(); openShotMenu($("cpShot")); });
     $("cpBp").addEventListener("click", e => { e.stopPropagation(); openBpMenu($("cpBp")); });
     $("cpTable").addEventListener("click", () => { cs.drawerOpen = true; renderControls(); $("tablePaste").focus(); });
+    $("cpJx")?.addEventListener("click", e => { e.stopPropagation(); openJxMenu($("cpJx")); });
+    $("jmClose")?.addEventListener("click", () => closeAllPopovers(false));
+    ["jmPick", "btnEmptyPickJx"].forEach(id => $(id)?.addEventListener("click", () => { closeAllPopovers(false); $("inJx")?.click(); }));
+    $("inJx")?.addEventListener("change", async e => { const f = e.target.files?.[0]; if (f) await handleJxFile(f); e.target.value = ""; });
+    $("jmAutoBind")?.addEventListener("click", () => { autoMatchJxToItems(activeView(), true); renderJxMenuBody(); renderAll(); scheduleAutoSave(); });
+    $("jmGenItems")?.addEventListener("click", () => generateItemsFromJx(activeView()));
+    $("jmExportJson")?.addEventListener("click", () => exportJxJson(activeView()));
+    $("jmClear")?.addEventListener("click", clearActiveViewJx);
+    $("jmShowLayer")?.addEventListener("change", e => { const v = activeView(); if (v.jx) { v.jx.showLayer = e.target.checked; updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave(); } });
+    $("jmShowLabels")?.addEventListener("change", e => { const v = activeView(); if (v.jx) { v.jx.showLabels = e.target.checked; updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave(); } });
+    $("jmScaleInp")?.addEventListener("input", e => { const v = activeView(); if (v.jx) { v.jx.mmPerPx = Number(e.target.value) || 0; renderJxMenuBody(); updateTransforms(); schedulePreviewRefresh(); scheduleAutoSave(); } });
 
     $("btnDrawer").addEventListener("click", () => { cs.drawerOpen = !cs.drawerOpen; renderControls(); });
     $("btnDrawerClose").addEventListener("click", () => { cs.drawerOpen = false; renderControls(); });
@@ -3404,9 +4149,13 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     });
     $("bpCustomOk").addEventListener("click", () => {
       const v = activeView();
-      const name = ($("bpCustomName").value || "").trim() || `特征 ${v.items.length + 1}`;
-      const nom = toNum($("bpCustomNom").value) ?? 0;
-      const it = buildMeasuredItem({ index: v.items.length + 1, name, nom, up: 0.05, low: -0.05, actual: null, trials: [] });
+      const jxEl = cs.pendingPin?.jxElem || null;
+      const name = ($("bpCustomName").value || "").trim() || (jxEl?.name) || `特征 ${v.items.length + 1}`;
+      const nom = toNum($("bpCustomNom").value) ?? (jxEl?.nom ?? jxEl?.mmVal ?? 0);
+      const actual = jxEl?.mmVal != null ? jxEl.mmVal : (jxEl?.pxVal != null && v.jx?.mmPerPx > 0 ? round(jxEl.pxVal * v.jx.mmPerPx, 4) : null);
+      const up = (jxEl?.upTol != null && jxEl.upTol > 0) ? jxEl.upTol : 0.05;
+      const low = (jxEl?.downTol != null && jxEl.downTol > 0) ? -Math.abs(jxEl.downTol) : -0.05;
+      const it = buildMeasuredItem({ index: v.items.length + 1, name, nom, up, low, actual, trials: actual != null ? [actual] : [] });
       v.items.push(it);
       $("bpCustomName").value = ""; $("bpCustomNom").value = "";
       commitBindToItem(it.id);
@@ -3442,7 +4191,7 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     });
     $("epDelete").addEventListener("click", () => {
       const f = findItemById(cs.editPinItemId); if (!f) return;
-      f.item.leftPin = null; f.item.rightPin = null; f.item.shotId = "";
+      f.item.leftPin = null; f.item.rightPin = null; f.item.shotId = ""; delete f.item.jxId; delete f.item.jxName;
       closeAllPopovers(false); renderAll(); scheduleAutoSave();
       toast(`已移除 #${f.item.globalIndex} 的画布标点（表格数据仍保留）`);
     });
@@ -3499,14 +4248,18 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     $("rdCancel").addEventListener("click", () => $("reviewModal").classList.remove("on"));
     $("rdApply").addEventListener("click", applyReviewModal);
 
-    // 全局拖放（CSV/XLSX → 当前面表格，PDF → 共享图纸，图片 → 当前面截图素材库）
+    // 全局拖放（支持一次拖入多个文件：.jx → 矢量程序层，CSV/XLSX → 表格，PDF → 共享图纸，图片/BMP → 截图素材库）
     document.addEventListener("dragover", e => e.preventDefault());
     document.addEventListener("drop", async e => {
       e.preventDefault();
-      const f = e.dataTransfer?.files?.[0]; if (!f) return;
-      if (/\.(csv|tsv|txt|xlsx)$/i.test(f.name)) await handleTableFile(f);
-      else if (/\.pdf$/i.test(f.name)) await handleBlueprintFile(f);
-      else if (f.type && f.type.startsWith("image/")) addShotToActiveView(await readFileAsDataUrl(f), f.name);
+      const files = [...(e.dataTransfer?.files || [])];
+      if (!files.length) return;
+      for (const f of files) {
+        if (/\.jx$/i.test(f.name)) await handleJxFile(f);
+        else if (/\.(csv|tsv|txt|xlsx)$/i.test(f.name)) await handleTableFile(f);
+        else if (/\.pdf$/i.test(f.name)) await handleBlueprintFile(f);
+        else if ((f.type && f.type.startsWith("image/")) || /\.(bmp|png|jpe?g|webp|tif|tiff)$/i.test(f.name)) addShotToActiveView(await readFileAsDataUrl(f), f.name);
+      }
     });
 
     // 全局 Ctrl+V 粘贴截图（入当前面素材库）或粘贴表格（入当前面数据表）
@@ -3532,8 +4285,8 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
 
     // 点击空白关闭轻菜单泡；Esc 取消待绑定锚点与浮窗；按住空格临时拖拽画布
     document.addEventListener("pointerdown", e => {
-      if (!e.target.closest(".popover, #cpShot, #cpBp, #btnPosturePop, .pin-node, #ghostPin")) {
-        if ($("shotMenuPop").classList.contains("on") || $("bpMenuPop").classList.contains("on") || $("pinEditPopover").classList.contains("on") || $("posturePop")?.classList.contains("on")) {
+      if (!e.target.closest(".popover, #cpShot, #cpBp, #cpJx, #btnPosturePop, .pin-node, .jx-elem, #ghostPin")) {
+        if ($("shotMenuPop").classList.contains("on") || $("bpMenuPop").classList.contains("on") || $("jxMenuPop")?.classList.contains("on") || $("pinEditPopover").classList.contains("on") || $("posturePop")?.classList.contains("on")) {
           closeAllPopovers(false);
         }
       }
@@ -3583,7 +4336,7 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     }
     setOcrBusy(false);
     refreshRecentProjects();
-    window.InspectStudio = { cs, loadTwoFaceDemo, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, exportHtmlReport, saveProjectNow, openHistoryModal, refreshRecentProjects };
+    window.InspectStudio = { cs, loadTwoFaceDemo, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, exportHtmlReport, saveProjectNow, openHistoryModal, refreshRecentProjects };
   }
 
   boot();

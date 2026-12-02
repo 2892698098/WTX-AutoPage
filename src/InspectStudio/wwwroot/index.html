@@ -25,11 +25,12 @@
     </div>
 
     <div class="bar-r">
-      <!-- 3 枚实时素材交互胶囊（点击管理当前面素材，与桌面悬浮条实时同步） -->
+      <!-- 4 枚实时素材交互胶囊（点击管理当前面素材，与桌面悬浮条实时同步） -->
       <div class="collect-strip" id="collectStrip">
-        <button type="button" class="cpill" id="cpShot" title="管理当前测量面的软件截图（截屏 / 选图 / 多图切换）"><i class="cdot"></i><span>① 截图 0</span></button>
-        <button type="button" class="cpill optional" id="cpBp" title="管理共享客户图纸（选填可为空 · 选图 / 离线OCR / 清空）"><i class="cdot"></i><span>② 图纸(可空)</span></button>
+        <button type="button" class="cpill" id="cpShot" title="管理当前测量面的软件截图或原图 BMP（截屏 / 选图 / 多图切换）"><i class="cdot"></i><span>① 截图 0</span></button>
+        <button type="button" class="cpill optional" id="cpBp" title="管理共享客户图纸（选填可为空 · 选图 / 离线OCR / 清空）"><i class="cdot"></i><span>② 图纸</span></button>
         <button type="button" class="cpill" id="cpTable" title="为当前测量面导入或粘贴 CSV / XLSX 数据表格"><i class="cdot"></i><span>③ 数据表</span></button>
+        <button type="button" class="cpill optional" id="cpJx" title="可选：为当前测量面导入闪测仪保存的 .jx 程序文件（自动解析矢量测量层，免手动标点）"><i class="cdot"></i><span>④ .jx</span></button>
       </div>
 
       <span class="ocr-pill" id="ocrPill">检测离线 OCR…</span>
@@ -113,9 +114,10 @@
                  无客户图纸时直接进入 <b>全屏单图标注模式</b>，每标一个点自动弹出表格尺寸绑定框！</p>
               <div class="empty-acts">
                 <button type="button" class="btn btn-primary btn-sm" id="btnEmptyCap">📷 立即截屏</button>
-                <button type="button" class="btn btn-outline btn-sm" id="btnEmptyPickShot">📁 选软件截图</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btnEmptyPickShot">📁 选截图/原图BMP</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btnEmptyPickJx">📐 导入 .jx程序</button>
                 <button type="button" class="btn btn-outline btn-sm" id="btnEmptyPickTbl">📊 导入 CSV / XLSX</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btnEmptyDemo">⚡ 载入正面+侧面样例</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnEmptyDemo">⚡ 载入样例</button>
               </div>
             </div>
             <!-- 借鉴 PPT 向导的「最近编辑」卡片面板：打开即见历史项目，一键继续编辑 / 打开报告 -->
@@ -132,6 +134,7 @@
           </div>
           <div class="transform-layer" id="rightLayer" style="display:none;">
             <img class="stage-img" id="rightImg" alt="测量软件截图"/>
+            <svg class="jx-svg" id="rightJxSvg"></svg>
             <svg class="pins-svg" id="rightPins"></svg>
           </div>
           <!-- 多截图浮动缩略图条（当前面截了 ≥2 张时自动浮现在左下角） -->
@@ -295,6 +298,31 @@
   </div>
 </div>
 
+<!-- 顶栏「④ .jx」弹出管理浮窗：闪测仪 .jx 矢量测量层（按当前面独立保存） -->
+<div class="popover menu-pop jx-pop" id="jxMenuPop">
+  <div class="pop-head">
+    <strong id="jmTitle">闪测程序 .jx 矢量层（可选）</strong>
+    <button type="button" class="ib" id="jmClose" style="width:22px;height:22px;font-size:12px;">✕</button>
+  </div>
+  <div id="jmInfo" class="jm-info">未导入 .jx 程序 · 拖入闪测仪保存的 .jx 与原始 BMP 底图，自动叠加可点选的矢量测量层并关联表格</div>
+  <div class="jm-opts" id="jmOpts" style="display:none;">
+    <label class="jm-chk"><input type="checkbox" id="jmShowLayer" checked/><span>显示矢量层</span></label>
+    <label class="jm-chk"><input type="checkbox" id="jmShowLabels" checked/><span>显示矢量标签</span></label>
+    <label class="jm-scale" title="像素换算毫米系数（可自动从 .jx 读取，也可手动微调）">
+      <span>mm/px</span>
+      <input type="number" id="jmScaleInp" step="0.00001" min="0" placeholder="自动"/>
+    </label>
+  </div>
+  <div class="jm-list" id="jmList" style="display:none;"></div>
+  <div class="pop-foot" style="flex-wrap:wrap;">
+    <button type="button" class="mini-btn accent" id="jmPick">📁 选择 .jx</button>
+    <button type="button" class="mini-btn ok" id="jmAutoBind" style="display:none;" title="按名称自动把 .jx 矢量坐标绑定到当前面数据表格">⚡ 自动关联表格</button>
+    <button type="button" class="mini-btn" id="jmGenItems" style="display:none;" title="直接从 .jx 提取的元素与实测值生成检测项列表">＋ 按 .jx 生成项</button>
+    <button type="button" class="mini-btn" id="jmExportJson" style="display:none;" title="导出 .jx 矢量结构化 JSON">导出 JSON</button>
+    <button type="button" class="mini-btn" id="jmClear" style="display:none;color:#dc2626;">清空</button>
+  </div>
+</div>
+
 <!-- 右图标题栏「↻ 姿态」弹出浮层：旋转、镜像与叠图透视按需展开 -->
 <div class="popover posture-pop" id="posturePop">
   <div class="pop-head">
@@ -406,9 +434,10 @@
   </div>
 </div>
 
-<input type="file" id="inShot" accept="image/*" multiple hidden/>
+<input type="file" id="inShot" accept="image/*,.bmp,.tif,.tiff" multiple hidden/>
 <input type="file" id="inBp" accept=".pdf,image/*" hidden/>
 <input type="file" id="inTable" accept=".xlsx,.csv,.tsv,.txt" hidden/>
+<input type="file" id="inJx" accept=".jx,.xml" hidden/>
 <div class="toast" id="toast"></div>
 <script src="studio.js"></script>
 </body>
