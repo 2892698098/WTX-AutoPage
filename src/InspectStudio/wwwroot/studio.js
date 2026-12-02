@@ -432,6 +432,8 @@
         addAndSwitchNextView();
       } else if (m.event === "triggerExportH5") {
         openExportMetaModal();
+      } else if (m.event === "floatingState") {
+        $("btnFloating")?.classList.toggle("btn-primary", !!m.visible);
       }
     });
   }
@@ -4947,7 +4949,7 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     // 截屏 / 选图 / 选图纸 / 选表
     const triggerShotCap = () => { closeAllPopovers(false); if (bridge) bridgeRequest({ type: "startShot", slot: "shot" }); else toast("截屏需在桌面端运行，当前可直接 Ctrl+V 粘贴截图"); };
     const triggerBpCap = () => { closeAllPopovers(false); if (bridge) bridgeRequest({ type: "startShot", slot: "blueprint" }); else toast("截屏需在桌面端运行"); };
-    ["btnRightCap", "btnEmptyCap", "smCap"].forEach(id => $(id).addEventListener("click", triggerShotCap));
+    ["btnEmptyCap", "smCap"].forEach(id => $(id)?.addEventListener("click", triggerShotCap));
     ["btnRightPick", "btnEmptyPickShot", "smPick"].forEach(id => $(id).addEventListener("click", () => { closeAllPopovers(false); $("inShot").click(); }));
     $("smClear").addEventListener("click", () => {
       const v = activeView(); v.shots = []; v.activeShotId = "";

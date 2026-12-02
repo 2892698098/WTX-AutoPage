@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private readonly HashSet<string> _allowedPaths = new(StringComparer.OrdinalIgnoreCase);
     private bool _webReady;
     private bool _isDark;
+    private bool _initialFloatShown;
     private CollectorProgressSnapshot _lastProgress = new(
         "v1", "正面", new List<ViewBrief>(), false, 0, "", false, "", false, "", 0, 0, 0, false);
 
@@ -151,10 +152,12 @@ public partial class MainWindow : Window
             {
                 _webReady = true;
                 LoadingText.Visibility = Visibility.Collapsed;
-                if (cli.Any(a => a.Equals("--floating", StringComparison.OrdinalIgnoreCase)))
+                bool startMinimized = cli.Any(a => a.Equals("--floating", StringComparison.OrdinalIgnoreCase));
+                if (startMinimized) WindowState = WindowState.Minimized;
+                if (!_initialFloatShown)
                 {
-                    WindowState = WindowState.Minimized;
-                    ShowFloatingCollector();
+                    _initialFloatShown = true;
+                    ShowFloatingCollector(activate: startMinimized);
                 }
             };
             wv.Navigate("https://inspectstudio.app/index.html");
@@ -169,11 +172,15 @@ public partial class MainWindow : Window
     /* ============ 实时素材收集进度悬浮窗 ============ */
     private void ToggleFloatingCollector()
     {
-        if (_floating != null && _floating.IsVisible) _floating.Hide();
+        if (_floating != null && _floating.IsVisible)
+        {
+            _floating.Hide();
+            PushHostEvent(new { @event = "floatingState", visible = false });
+        }
         else ShowFloatingCollector();
     }
 
-    private void ShowFloatingCollector()
+    private void ShowFloatingCollector(bool activate = true)
     {
         if (_floating == null)
         {
@@ -193,6 +200,7 @@ public partial class MainWindow : Window
             _floating.SwitchViewRequested += vid => PushHostEvent(new { @event = "switchView", viewId = vid });
             _floating.AddNextViewRequested += () => PushHostEvent(new { @event = "addNextView" });
             _floating.OpenMainRequested += ShowMainWindow;
+            _floating.UserClosed += () => PushHostEvent(new { @event = "floatingState", visible = false });
             _floating.ExportH5Requested += () =>
             {
                 ShowMainWindow();
@@ -202,7 +210,8 @@ public partial class MainWindow : Window
         _floating.ApplyTheme(_isDark);
         _floating.UpdateProgress(_lastProgress);
         _floating.Show();
-        _floating.Activate();
+        if (activate) _floating.Activate();
+        PushHostEvent(new { @event = "floatingState", visible = true });
     }
 
     private void ShowMainWindow()

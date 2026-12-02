@@ -1,7 +1,7 @@
 <Window x:Class="InspectStudio.FloatingCollectorWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        SizeToContent="Width" Height="74" MinWidth="560"
+        SizeToContent="Width" Height="74" MinWidth="460"
         WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" Topmost="True" ShowInTaskbar="False"
         ResizeMode="NoResize" ShowActivated="False" Title="素材收集悬浮条"
@@ -117,23 +117,11 @@
                 </StackPanel>
             </Button>
 
-            <!-- 1. 主截屏按钮：存入当前测量面的素材库 -->
-            <Button x:Name="BtnCapture" Style="{StaticResource SlimPrimaryPill}" Margin="6,0,0,0"
-                    ToolTip="框选截屏并存入当前测量面素材库（可连截多张）"
-                    Click="BtnCapture_Click"
-                    PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Path Data="M3,7 L7,7 L9,4 L13,4 L15,7 L19,7 L19,17 L3,17 Z M11,8.5 A3,3 0 1 0 11,14.5 A3,3 0 1 0 11,8.5"
-                          Stroke="#FFFFFF" StrokeThickness="1.3" Fill="Transparent"
-                          Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center"/>
-                    <TextBlock Text="截图" Margin="5,0,0,0" VerticalAlignment="Center" Foreground="#FFFFFF"/>
-                </StackPanel>
-            </Button>
-
-            <!-- 2. 当前面截图进度胶囊 -->
+            <!-- 1. 当前面实测图/截图进度胶囊（左键选本地图片/BMP，右键框选截屏，也可直接拖图进来） -->
             <Button x:Name="ChipShot" Style="{StaticResource SlimChipBtn}" Margin="6,0,0,0"
-                    ToolTip="点击继续截屏存入当前测量面素材库；也可拖图进来"
-                    Click="BtnCapture_Click"
+                    ToolTip="左键从文件夹选测量图片/原图 BMP，右键框选截屏；也可直接拖图进来"
+                    Click="ChipShot_Click"
+                    MouseRightButtonUp="ChipShot_RightClick"
                     PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse x:Name="DotShot" Width="6" Height="6" Fill="#2563EB" VerticalAlignment="Center" Margin="0,0,5,0"/>

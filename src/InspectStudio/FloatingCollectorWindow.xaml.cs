@@ -81,7 +81,7 @@ public partial class FloatingCollectorWindow : Window
     private void PositionAtCorner()
     {
         var wa = SystemParameters.WorkArea;
-        double w = ActualWidth > 100 ? ActualWidth : 600;
+        double w = ActualWidth > 100 ? ActualWidth : 520;
         Left = Math.Max(wa.Left + 16, wa.Right - w - 24);
         Top = wa.Bottom - Height - 36;
     }
@@ -129,12 +129,12 @@ public partial class FloatingCollectorWindow : Window
         ChipView.BorderBrush = BrushOf(_dark ? "#334155" : "#C4D8F2");
         ChipView.Foreground = BrushOf(_dark ? "#F1F5F9" : "#0F172A");
 
-        // 1. 当前面截图胶囊
+        // 1. 当前面截图/原图胶囊
         int sc = Math.Max(_snap.ShotCount, shotOk ? 1 : 0);
-        TxtShot.Text = shotOk ? $"截图 ×{sc}" : "截图 0";
+        TxtShot.Text = shotOk ? $"图片 ×{sc}" : "选图 0";
         ChipShot.ToolTip = shotOk
-            ? $"【{vName}】素材库已有 {sc} 张截图（最新：{_snap.ShotInfo}）· 点击继续截屏"
-            : $"点击为【{vName}】框选截屏存入素材库 · 也可直接拖图进来";
+            ? $"【{vName}】已有 {sc} 张实测图（最新：{_snap.ShotInfo}）· 左键选图/BMP，右键框选截屏"
+            : $"为【{vName}】收集实测图：左键选本地图片/原图 BMP，右键框选截屏；也可直接拖图进来";
         StyleChip(ChipShot, DotShot, ready: shotOk, optional: false);
 
         // 2. 共享客户图纸（可为空）
@@ -285,7 +285,24 @@ public partial class FloatingCollectorWindow : Window
     }
 
     private void BtnNextFace_Click(object sender, RoutedEventArgs e) => AddNextViewRequested?.Invoke();
-    private void BtnCapture_Click(object sender, RoutedEventArgs e) => CaptureShotRequested?.Invoke();
+    private void ChipShot_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = $"为【{_snap.ActiveViewName}】选择测量实景图片或原图 BMP",
+            Filter = "测量图片 (*.bmp;*.png;*.jpg;*.jpeg;*.webp;*.tif;*.tiff)|*.bmp;*.png;*.jpg;*.jpeg;*.webp;*.tif;*.tiff|所有文件 (*.*)|*.*",
+            Multiselect = true
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            foreach (var f in dlg.FileNames) ShotFileSelected?.Invoke(f);
+        }
+    }
+    private void ChipShot_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        CaptureShotRequested?.Invoke();
+        e.Handled = true;
+    }
     private void MainBtn_Click(object sender, RoutedEventArgs e) => OpenMainRequested?.Invoke();
     private void CloseBtn_Click(object sender, RoutedEventArgs e) { Hide(); UserClosed?.Invoke(); }
     private void BtnExportH5_Click(object sender, RoutedEventArgs e) => ExportH5Requested?.Invoke();
