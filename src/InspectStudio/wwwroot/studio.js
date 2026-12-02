@@ -431,7 +431,7 @@
       } else if (m.event === "addNextView") {
         addAndSwitchNextView();
       } else if (m.event === "triggerExportH5") {
-        exportHtmlReport(!!m.openAfter);
+        openExportMetaModal();
       }
     });
   }
@@ -1406,7 +1406,9 @@
   }
 
   function closeAllPopovers(clearPending = false) {
-    ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop"].forEach(id => $(id)?.classList.remove("on"));
+    ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop"].forEach(id => $(id)?.classList.remove("on"));
+    $("projSwitcher")?.classList.remove("open");
+    $("btnProjDrop")?.setAttribute("aria-expanded", "false");
     if (clearPending) {
       cs.pendingPin = null;
       cs.ghostPin = null;
@@ -1417,7 +1419,9 @@
   }
 
   function openBindPopover(clientX, clientY) {
-    ["pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop"].forEach(id => $(id)?.classList.remove("on"));
+    ["pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop"].forEach(id => $(id)?.classList.remove("on"));
+    $("projSwitcher")?.classList.remove("open");
+    $("btnProjDrop")?.setAttribute("aria-expanded", "false");
     const v = activeView();
     const jxEl = cs.pendingPin?.jxElem || null;
     $("bpPopTitle").textContent = cs.pendingPin?.rebindItemId
@@ -1546,7 +1550,9 @@
   }
 
   function openPinEditPopover(itemId, clientX, clientY) {
-    ["bindPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop"].forEach(id => $(id)?.classList.remove("on"));
+    ["bindPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop"].forEach(id => $(id)?.classList.remove("on"));
+    $("projSwitcher")?.classList.remove("open");
+    $("btnProjDrop")?.setAttribute("aria-expanded", "false");
     const found = findItemById(itemId);
     if (!found) return;
     const { view, item } = found;
@@ -3723,9 +3729,27 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
 </html>`;
   }
 
+  function openExportMetaModal() {
+    const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length || v.jx?.elements?.length);
+    if (!anyData) { toast("请先收集软件截图、.jx 程序或数据表格（或点标题栏下拉「⚡ 双面样例」体验）"); return; }
+    closeAllPopovers(false);
+    renderMeta();
+    const all = allItemsWithView();
+    const maxT = all.reduce((m, { item }) => Math.max(m, (item.trials || []).length), 0);
+    const sub = $("metaExportSummary");
+    if (sub) {
+      sub.textContent = `即将导出：${cs.views.length} 个测量面 · ${all.length} 项检测${maxT >= 2 ? `（${maxT} 次重复性）` : ""} · 离线单文件 H5`;
+    }
+    $("metaModal").classList.add("on");
+    setTimeout(() => {
+      if (!cs.meta.customer) $("mCustomer")?.focus();
+      else $("metaExportConfirm")?.focus();
+    }, 20);
+  }
+
   async function exportHtmlReport(openAfter = false) {
     const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length || v.jx?.elements?.length);
-    if (!anyData) { toast("请先收集软件截图、.jx 程序或数据表格（或点「⚡ 双面样例」体验）"); return; }
+    if (!anyData) { toast("请先收集软件截图、.jx 程序或数据表格（或点标题栏下拉「⚡ 双面样例」体验）"); return; }
     const html = await buildStandaloneReportHtmlAsync();
     const fileName = `${cs.meta.customer || cs.title || "JONVIS"}-${cs.meta.sample || "交互式检测报告"}.html`;
     await saveProjectNow(true, bridge ? {} : { reportHtml: html });
@@ -3866,7 +3890,7 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
 
   async function refreshHistoryCountOnly() {
     await fetchHistoryItems();
-    if ($("historyModal")?.classList.contains("on")) renderHistoryModalList();
+    if ($("projMenuPop")?.classList.contains("on")) renderHistoryModalList();
     if ($("rightEmpty") && $("rightEmpty").style.display !== "none") renderRecentPanel(cachedHistoryItems);
   }
 
@@ -3887,7 +3911,7 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
       if (!payloadStr) { toast("找不到该历史项目数据"); return; }
     }
     restoreState(JSON.parse(payloadStr), id);
-    $("historyModal")?.classList.remove("on");
+    closeAllPopovers(false);
     setSaveStatus("saved", "已打开历史项目");
     toast("已载入：" + (nameHint || cs.title));
   }
@@ -4040,9 +4064,19 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     filtered.forEach(p => listEl.appendChild(buildProjectCardEl(p, false)));
   }
 
-  async function openHistoryModal() {
-    const listEl = $("histList");
-    $("historyModal").classList.add("on");
+  async function openHistoryModal(forceOpen = false) {
+    const pop = $("projMenuPop"), sw = $("projSwitcher"), listEl = $("histList");
+    if (!pop || !listEl) return;
+    const wasOn = pop.classList.contains("on");
+    closeAllPopovers(false);
+    if (wasOn && !forceOpen) return;
+    const r = (sw || $("docTitleInput")).getBoundingClientRect();
+    pop.classList.add("on");
+    sw?.classList.add("open");
+    $("btnProjDrop")?.setAttribute("aria-expanded", "true");
+    const pw = pop.offsetWidth || 540;
+    pop.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - pw - 8, r.left))) + "px";
+    pop.style.top = Math.round(r.bottom + 6) + "px";
     listEl.innerHTML = `<div class="recent-empty">正在读取历史项目…</div>`;
     await fetchHistoryItems();
     renderHistoryModalList();
@@ -4198,18 +4232,32 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     $("btnDrawerClose").addEventListener("click", () => { cs.drawerOpen = false; renderControls(); });
     $("drawerScopeSeg").addEventListener("click", e => { const b = e.target.closest("button[data-sc]"); if (!b) return; cs.drawerScope = b.dataset.sc; renderControls(); renderDrawer(); });
 
-    $("btnMeta").addEventListener("click", () => $("metaModal").classList.add("on"));
     $("metaClose").addEventListener("click", () => $("metaModal").classList.remove("on"));
-    $("metaSave").addEventListener("click", () => { $("metaModal").classList.remove("on"); schedulePreviewRefresh(); scheduleAutoSave(); });
-    $("btnNewBlank").addEventListener("click", () => { $("metaModal").classList.remove("on"); resetBlankProject(); });
-    $("btnMetaDemo").addEventListener("click", () => { $("metaModal").classList.remove("on"); loadTwoFaceDemo(); });
+    $("metaCancelBtn")?.addEventListener("click", () => $("metaModal").classList.remove("on"));
+    $("metaExportConfirm")?.addEventListener("click", async () => {
+      $("metaModal").classList.remove("on");
+      schedulePreviewRefresh();
+      await exportHtmlReport(false);
+    });
+    $("metaExportOpen")?.addEventListener("click", async () => {
+      $("metaModal").classList.remove("on");
+      schedulePreviewRefresh();
+      await exportHtmlReport(true);
+    });
+    $("metaModal")?.addEventListener("keydown", e => {
+      if (e.key === "Enter" && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) {
+        e.preventDefault();
+        $("metaExportConfirm")?.click();
+      }
+    });
+    $("projLoadDemo")?.addEventListener("click", () => { closeAllPopovers(false); loadTwoFaceDemo(); });
     $("btnDemoDual")?.addEventListener("click", loadTwoFaceDemo);
     $("btnEmptyDemo").addEventListener("click", loadTwoFaceDemo);
 
-    $("btnHistory").addEventListener("click", openHistoryModal);
-    $("histClose").addEventListener("click", () => $("historyModal").classList.remove("on"));
+    $("btnProjDrop")?.addEventListener("click", e => { e.stopPropagation(); openHistoryModal(false); });
+    $("histClose").addEventListener("click", () => closeAllPopovers(false));
     $("histRefresh").addEventListener("click", async () => { await fetchHistoryItems(); renderHistoryModalList(); toast("已刷新历史项目"); });
-    $("histNewBlank").addEventListener("click", async () => { $("historyModal").classList.remove("on"); await resetBlankProject(true); });
+    $("histNewBlank").addEventListener("click", async () => { closeAllPopovers(false); await resetBlankProject(true); });
     $("histSearch").addEventListener("input", renderHistoryModalList);
     $("histFilterSeg").addEventListener("click", e => {
       const b = e.target.closest("button[data-hf]"); if (!b) return;
@@ -4218,14 +4266,14 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
       renderHistoryModalList();
     });
     $("btnRecentRefresh").addEventListener("click", async () => { await refreshRecentProjects(); toast("已刷新最近编辑"); });
-    $("btnRecentAll").addEventListener("click", openHistoryModal);
+    $("btnRecentAll").addEventListener("click", e => { e.stopPropagation(); openHistoryModal(true); });
     $("savePill").addEventListener("click", async () => {
       const r = await saveProjectNow(true);
       if (r) toast("已手动保存：" + r.name);
       else toast("当前尚未添加截图、图纸或表格，暂无需保存");
     });
-    ["historyModal", "metaModal", "reviewModal"].forEach(mid => {
-      $(mid).addEventListener("click", e => { if (e.target.id === mid) $(mid).classList.remove("on"); });
+    ["metaModal", "reviewModal"].forEach(mid => {
+      $(mid)?.addEventListener("click", e => { if (e.target.id === mid) $(mid).classList.remove("on"); });
     });
     $("btnFloating").addEventListener("click", async () => {
       if (!bridge) { toast("48px 超薄桌面悬浮条需在桌面应用中运行"); return; }
@@ -4237,9 +4285,8 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
       document.documentElement.setAttribute("data-mode", next);
       if (bridge) bridgeRequest({ type: "theme", mode: next });
     });
-    $("btnExportH5").addEventListener("click", () => exportHtmlReport(false));
-    $("btnPreviewExport").addEventListener("click", () => exportHtmlReport(false));
-    $("btnExportOpen").addEventListener("click", () => exportHtmlReport(true));
+    $("btnExportH5").addEventListener("click", () => openExportMetaModal());
+    $("btnPreviewExport").addEventListener("click", () => openExportMetaModal());
 
     // 截屏 / 选图 / 选图纸 / 选表
     const triggerShotCap = () => { closeAllPopovers(false); if (bridge) bridgeRequest({ type: "startShot", slot: "shot" }); else toast("截屏需在桌面端运行，当前可直接 Ctrl+V 粘贴截图"); };
@@ -4455,8 +4502,8 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
 
     // 点击空白关闭轻菜单泡；Esc 取消待绑定锚点与浮窗；按住空格临时拖拽画布
     document.addEventListener("pointerdown", e => {
-      if (!e.target.closest(".popover, #cpShot, #cpBp, #cpJx, #btnPosturePop, .pin-node, .jx-elem, #ghostPin")) {
-        if ($("shotMenuPop").classList.contains("on") || $("bpMenuPop").classList.contains("on") || $("jxMenuPop")?.classList.contains("on") || $("pinEditPopover").classList.contains("on") || $("posturePop")?.classList.contains("on")) {
+      if (!e.target.closest(".popover, #projSwitcher, #cpShot, #cpBp, #cpJx, #btnPosturePop, .pin-node, .jx-elem, #ghostPin")) {
+        if ($("shotMenuPop").classList.contains("on") || $("bpMenuPop").classList.contains("on") || $("jxMenuPop")?.classList.contains("on") || $("pinEditPopover").classList.contains("on") || $("posturePop")?.classList.contains("on") || $("projMenuPop")?.classList.contains("on")) {
           closeAllPopovers(false);
         }
       }
@@ -4464,11 +4511,11 @@ renderAllRp(); renderRawTable(); renderModel(D.model);
     document.addEventListener("keydown", e => {
       if (e.key === "Escape") {
         closeAllPopovers(true);
-        ["historyModal", "metaModal", "reviewModal"].forEach(mid => $(mid)?.classList.remove("on"));
+        ["metaModal", "reviewModal"].forEach(mid => $(mid)?.classList.remove("on"));
       }
       if (e.code === "Space" && !e.repeat) {
         const tag = (e.target?.tagName || "").toLowerCase();
-        const modalOn = ["historyModal", "metaModal", "reviewModal"].some(mid => $(mid)?.classList.contains("on"));
+        const modalOn = ["metaModal", "reviewModal"].some(mid => $(mid)?.classList.contains("on")) || $("projMenuPop")?.classList.contains("on");
         if (tag !== "input" && tag !== "textarea" && tag !== "select" && !modalOn && cs.subTab === "stage") {
           e.preventDefault();
           spacePan = true;
