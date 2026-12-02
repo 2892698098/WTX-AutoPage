@@ -216,6 +216,7 @@ public partial class FloatingCollectorWindow : Window
         CloseBtn.Foreground = BrushOf(dark ? "#94A3B8" : "#64748B");
         ToastPill.Background = BrushOf(dark ? "#1E3A8A" : "#EFF6FF");
         ToastText.Foreground = BrushOf(dark ? "#93C5FD" : "#1D4ED8");
+        if (ViewMenuPopup != null) ViewMenuPopup.IsOpen = false;
         ApplySnapshot();
     }
 
@@ -229,6 +230,7 @@ public partial class FloatingCollectorWindow : Window
     private void Shell_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject d && FindAncestor<Button>(d) != null) return;
+        ViewMenuPopup.IsOpen = false;
         _pressed = true;
         _moving = false;
         _startScreen = PointToScreen(e.GetPosition(this));
@@ -255,33 +257,148 @@ public partial class FloatingCollectorWindow : Window
         Shell.ReleaseMouseCapture();
     }
 
-    /* ---- 测量面切换菜单 & 动作 ---- */
+    /* ---- 液态玻璃测量面切换浮层 & 动作 ---- */
     private void ChipView_Click(object sender, RoutedEventArgs e)
     {
-        var menu = new ContextMenu();
+        if (ViewMenuPopup.IsOpen)
+        {
+            ViewMenuPopup.IsOpen = false;
+            return;
+        }
+
+        ViewMenuShell.Background = BrushOf(_dark ? "#EB132036" : "#F5F9FF");
+        ViewMenuShell.BorderBrush = BrushOf(_dark ? "#334155" : "#C6DAF4");
+        ViewMenuStack.Children.Clear();
+
+        var itemStyle = (Style)FindResource("GlassMenuItemBtn");
         var list = _snap.Views.Count > 0
             ? _snap.Views
             : new List<ViewBrief> { new(_snap.ActiveViewId, _snap.ActiveViewName, _snap.ShotCount, _snap.ItemCount, _snap.MaxTrials, _snap.ShotReady && _snap.TableReady) };
 
         foreach (var v in list)
         {
-            string mark = v.Ready ? "✓ " : "● ";
-            string cur = v.Id == _snap.ActiveViewId ? "（当前）" : "";
+            bool isCur = v.Id == _snap.ActiveViewId;
             string detail = $"{v.ShotCount}图 · {v.ItemCount}项" + (v.MaxTrials >= 2 ? $"×{v.MaxTrials}次" : "");
-            var mi = new MenuItem { Header = $"{mark}{v.Name}{cur}  [{detail}]" };
+
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var dot = new System.Windows.Shapes.Ellipse
+            {
+                Width = 7,
+                Height = 7,
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Fill = BrushOf(v.Ready ? "#10B981" : (isCur ? "#0284C7" : (_dark ? "#64748B" : "#94A3B8")))
+            };
+            Grid.SetColumn(dot, 0);
+            row.Children.Add(dot);
+
+            var leftStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            leftStack.Children.Add(new TextBlock
+            {
+                Text = v.Name,
+                FontSize = 12,
+                FontWeight = isCur ? FontWeights.Bold : FontWeights.SemiBold,
+                Foreground = BrushOf(_dark ? "#F1F5F9" : "#0F172A"),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            if (isCur)
+            {
+                leftStack.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(7),
+                    Padding = new Thickness(6, 1, 6, 1),
+                    Margin = new Thickness(6, 0, 0, 0),
+                    Background = BrushOf(_dark ? "#2E38BDF8" : "#1F0284C7"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock
+                    {
+                        Text = "当前",
+                        FontSize = 10,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = BrushOf(_dark ? "#7DD3FC" : "#0369A1")
+                    }
+                });
+            }
+            Grid.SetColumn(leftStack, 1);
+            row.Children.Add(leftStack);
+
+            var meta = new Border
+            {
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(7, 2, 7, 2),
+                Margin = new Thickness(12, 0, 0, 0),
+                Background = BrushOf(_dark ? "#1E293B" : "#E8F0FC"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = detail,
+                    FontSize = 10.5,
+                    Foreground = BrushOf(_dark ? "#94A3B8" : "#475569")
+                }
+            };
+            Grid.SetColumn(meta, 2);
+            row.Children.Add(meta);
+
+            var btn = new Button
+            {
+                Style = itemStyle,
+                Content = row,
+                Margin = new Thickness(0, 1, 0, 1),
+                Background = isCur ? BrushOf(_dark ? "#2438BDF8" : "#180284C7") : Brushes.Transparent
+            };
             string vid = v.Id;
-            mi.Click += (_, _) => SwitchViewRequested?.Invoke(vid);
-            menu.Items.Add(mi);
+            btn.Click += (_, _) =>
+            {
+                ViewMenuPopup.IsOpen = false;
+                SwitchViewRequested?.Invoke(vid);
+            };
+            ViewMenuStack.Children.Add(btn);
         }
 
-        menu.Items.Add(new Separator());
-        var addMi = new MenuItem { Header = "＋ 新增测量面（侧面 / 反面…）" };
-        addMi.Click += (_, _) => AddNextViewRequested?.Invoke();
-        menu.Items.Add(addMi);
+        ViewMenuStack.Children.Add(new Border
+        {
+            Height = 1,
+            Margin = new Thickness(6, 5, 6, 5),
+            Background = BrushOf(_dark ? "#263348" : "#DCE7F7")
+        });
 
-        menu.PlacementTarget = ChipView;
-        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
-        menu.IsOpen = true;
+        var addRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        addRow.Children.Add(new TextBlock
+        {
+            Text = "＋",
+            FontSize = 13,
+            FontWeight = FontWeights.Bold,
+            Foreground = BrushOf(_dark ? "#38BDF8" : "#0284C7"),
+            Margin = new Thickness(0, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        addRow.Children.Add(new TextBlock
+        {
+            Text = "新增测量面（侧面 / 反面…）",
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = BrushOf(_dark ? "#7DD3FC" : "#0369A1"),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+
+        var addBtn = new Button
+        {
+            Style = itemStyle,
+            Content = addRow,
+            Margin = new Thickness(0, 1, 0, 0)
+        };
+        addBtn.Click += (_, _) =>
+        {
+            ViewMenuPopup.IsOpen = false;
+            AddNextViewRequested?.Invoke();
+        };
+        ViewMenuStack.Children.Add(addBtn);
+
+        ViewMenuPopup.IsOpen = true;
     }
 
     private void BtnNextFace_Click(object sender, RoutedEventArgs e) => AddNextViewRequested?.Invoke();

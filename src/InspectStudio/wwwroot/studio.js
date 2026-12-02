@@ -1907,7 +1907,7 @@
     }, { passive: false });
 
     vp.addEventListener("pointerdown", e => {
-      if (e.target.closest(".empty-acts, .recent-wrap, .shot-float-strip")) return;
+      if (e.target.closest(".empty-acts, .recent-wrap")) return;
       if (e.button === 2) return;
       const r = vp.getBoundingClientRect(), vx = e.clientX - r.left, vy = e.clientY - r.top;
 
@@ -2073,21 +2073,6 @@
     $("rightTitle").textContent = v.right.name || `待收集【${v.name}】软件截图`;
     $("pdfPager").style.display = cs.left.pdfPages > 1 ? "inline-flex" : "none";
     $("pdfPageTxt").textContent = `${(cs.left.pdfPage || 0) + 1}/${cs.left.pdfPages}`;
-
-    // 多截图浮动缩略图条（≥2 张时浮在右下画布左下角）
-    const sf = $("shotFloatStrip");
-    sf.classList.toggle("on", v.shots.length >= 2);
-    if (v.shots.length >= 2) {
-      sf.innerHTML = "";
-      v.shots.forEach((s, idx) => {
-        const d = document.createElement("div");
-        d.className = "sf-thumb" + (s.id === v.activeShotId ? " active" : "");
-        d.title = s.name;
-        d.innerHTML = `<img src="${esc(s.src)}" alt=""/><span>#${idx + 1}</span>`;
-        d.addEventListener("click", () => selectShotInActiveView(s.id));
-        sf.appendChild(d);
-      });
-    }
   }
 
   function renderControls() {
@@ -5323,14 +5308,21 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
         }
       }
     });
+    document.addEventListener("contextmenu", e => {
+      e.preventDefault();
+    });
     document.addEventListener("keydown", e => {
+      if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r")) {
+        e.preventDefault();
+        return;
+      }
       if (e.key === "Escape") {
         closeAllPopovers(true);
-        ["metaModal", "reviewModal"].forEach(mid => $(mid)?.classList.remove("on"));
+        ["metaModal", "reviewModal", "updateModal"].forEach(mid => $(mid)?.classList.remove("on"));
       }
       if (e.code === "Space" && !e.repeat) {
         const tag = (e.target?.tagName || "").toLowerCase();
-        const modalOn = ["metaModal", "reviewModal"].some(mid => $(mid)?.classList.contains("on")) || $("projMenuPop")?.classList.contains("on");
+        const modalOn = ["metaModal", "reviewModal", "updateModal"].some(mid => $(mid)?.classList.contains("on")) || $("projMenuPop")?.classList.contains("on");
         if (tag !== "input" && tag !== "textarea" && tag !== "select" && !modalOn && cs.subTab === "stage") {
           e.preventDefault();
           spacePan = true;

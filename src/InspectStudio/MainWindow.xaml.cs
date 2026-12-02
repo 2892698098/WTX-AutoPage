@@ -214,8 +214,11 @@ public partial class MainWindow : Window
             var env = await CoreWebView2Environment.CreateAsync(null, userData);
             await WebView.EnsureCoreWebView2Async(env);
             var wv = WebView.CoreWebView2;
-            wv.Settings.AreDefaultContextMenusEnabled = true;
+            wv.Settings.AreDefaultContextMenusEnabled = false;
+            wv.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            wv.Settings.AreDevToolsEnabled = false;
             wv.Settings.IsStatusBarEnabled = false;
+            wv.Settings.IsZoomControlEnabled = false;
 
             string wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
             wv.SetVirtualHostNameToFolderMapping("inspectstudio.app", wwwroot, CoreWebView2HostResourceAccessKind.Allow);

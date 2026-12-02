@@ -90,9 +90,37 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="GlassMenuItemBtn" TargetType="Button">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#0F172A"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" CornerRadius="9" Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#1A0284C7"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#2A0284C7"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <!-- 48px 高超薄单行液态玻璃悬浮进度条：支持 正面/侧面 多测量面切换 + 一键 +下一面 -->
+    <Grid>
     <Border x:Name="Shell" Margin="13" Height="48" CornerRadius="24"
             Background="#F2F7FE" BorderBrush="#CBDDF5" BorderThickness="1" AllowDrop="True"
             MouseLeftButtonDown="Shell_MouseLeftButtonDown"
@@ -204,4 +232,18 @@
                     PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown"/>
         </StackPanel>
     </Border>
+
+    <!-- 液态玻璃测量面切换浮层（替代原生灰框右键菜单） -->
+    <Popup x:Name="ViewMenuPopup" PlacementTarget="{Binding ElementName=ChipView}"
+           Placement="Top" VerticalOffset="-4" HorizontalOffset="-8"
+           StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+        <Border x:Name="ViewMenuShell" Margin="12,12,12,8" Padding="6" MinWidth="264"
+                CornerRadius="14" Background="#F5F9FF" BorderBrush="#C6DAF4" BorderThickness="1">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="22" ShadowDepth="6" Direction="270" Opacity="0.22" Color="#0F172A"/>
+            </Border.Effect>
+            <StackPanel x:Name="ViewMenuStack" Orientation="Vertical"/>
+        </Border>
+    </Popup>
+    </Grid>
 </Window>
