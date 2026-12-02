@@ -37,7 +37,7 @@
         <Style x:Key="SlimPrimaryPill" TargetType="Button">
             <Setter Property="Height" Value="30"/>
             <Setter Property="Padding" Value="11,0"/>
-            <Setter Property="Background" Value="#CC5A35"/>
+            <Setter Property="Background" Value="#2563EB"/>
             <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="FontSize" Value="11.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -66,8 +66,8 @@
             <Setter Property="Height" Value="28"/>
             <Setter Property="Padding" Value="9,0"/>
             <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="Foreground" Value="#5D5850"/>
-            <Setter Property="BorderBrush" Value="#E2DDD5"/>
+            <Setter Property="Foreground" Value="#334155"/>
+            <Setter Property="BorderBrush" Value="#CBDDF5"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -83,7 +83,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bd" Property="BorderBrush" Value="#CC5A35"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#2563EB"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -92,22 +92,22 @@
         </Style>
     </Window.Resources>
 
-    <!-- 48px 高超薄单行悬浮进度条：支持 正面/侧面 多测量面切换 + 一键 +下一面 -->
+    <!-- 48px 高超薄单行液态玻璃悬浮进度条：支持 正面/侧面 多测量面切换 + 一键 +下一面 -->
     <Border x:Name="Shell" Margin="13" Height="48" CornerRadius="24"
-            Background="#FBFAF7" BorderBrush="#E2DDD5" BorderThickness="1" AllowDrop="True"
+            Background="#F2F7FE" BorderBrush="#CBDDF5" BorderThickness="1" AllowDrop="True"
             MouseLeftButtonDown="Shell_MouseLeftButtonDown"
             MouseMove="Shell_MouseMove"
             MouseLeftButtonUp="Shell_MouseLeftButtonUp"
             DragEnter="Shell_DragEnter" DragOver="Shell_DragOver" DragLeave="Shell_DragLeave"
             Drop="Shell_Drop">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="20" ShadowDepth="4" Direction="270" Opacity="0.22" Color="#2C2218"/>
+            <DropShadowEffect BlurRadius="22" ShadowDepth="5" Direction="270" Opacity="0.22" Color="#0F172A"/>
         </Border.Effect>
 
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,8,0">
             <!-- 0. 当前测量面切换胶囊（正面 / 侧面 / 反面 / +新增面） -->
             <Button x:Name="ChipView" Style="{StaticResource SlimChipBtn}"
-                    Background="#F3F0EA" BorderBrush="#D6CFC4" Foreground="#1D1B18"
+                    Background="#E6EFFB" BorderBrush="#C4D8F2" Foreground="#0F172A"
                     ToolTip="点击切换测量面（如正面 / 侧面）或新增测量面"
                     Click="ChipView_Click"
                     PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown">
@@ -136,7 +136,7 @@
                     Click="BtnCapture_Click"
                     PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse x:Name="DotShot" Width="6" Height="6" Fill="#CC5A35" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                    <Ellipse x:Name="DotShot" Width="6" Height="6" Fill="#2563EB" VerticalAlignment="Center" Margin="0,0,5,0"/>
                     <TextBlock x:Name="TxtShot" Text="截图 0" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
@@ -160,7 +160,7 @@
                     MouseRightButtonUp="ChipTable_RightClick"
                     PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse x:Name="DotTable" Width="6" Height="6" Fill="#CC5A35" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                    <Ellipse x:Name="DotTable" Width="6" Height="6" Fill="#2563EB" VerticalAlignment="Center" Margin="0,0,5,0"/>
                     <TextBlock x:Name="TxtTable" Text="粘贴/拖表" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
@@ -188,14 +188,14 @@
 
             <!-- 6. 临时状态气泡 -->
             <Border x:Name="ToastPill" Visibility="Collapsed" Margin="6,0,0,0" CornerRadius="12"
-                    Background="#FBECE5" Padding="9,4" VerticalAlignment="Center">
-                <TextBlock x:Name="ToastText" FontSize="11" FontWeight="SemiBold" Foreground="#A8431F"
+                    Background="#EFF6FF" Padding="9,4" VerticalAlignment="Center">
+                <TextBlock x:Name="ToastText" FontSize="11" FontWeight="SemiBold" Foreground="#1D4ED8"
                            MaxWidth="180" TextTrimming="CharacterEllipsis"/>
             </Border>
 
             <!-- 7. 核心素材齐全后亮出快捷出报告按钮 -->
             <Button x:Name="BtnExportH5" Style="{StaticResource SlimPrimaryPill}" Margin="6,0,0,0"
-                    Height="28" Padding="10,0" Background="#4F7A5C" Visibility="Collapsed"
+                    Height="28" Padding="10,0" Background="#059669" Visibility="Collapsed"
                     ToolTip="核心素材已齐，点此一键导出合并全部测量面的离线 H5 报告"
                     Click="BtnExportH5_Click"
                     PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown">
@@ -203,7 +203,7 @@
             </Button>
 
             <!-- 分隔线 + 回主界面 + 隐藏 -->
-            <Border x:Name="DividerBar" Width="1" Height="16" Background="#E2DDD5" Margin="7,0,3,0" VerticalAlignment="Center"/>
+            <Border x:Name="DividerBar" Width="1" Height="16" Background="#CBDDF5" Margin="7,0,3,0" VerticalAlignment="Center"/>
             <Button x:Name="MainBtn" Style="{StaticResource SlimIconBtn}" ToolTip="打开全屏对照标点工作台"
                     Click="MainBtn_Click" PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown">
                 <Path Data="M3,10 L10,3 L17,10 M5,9.5 L5,17 L15,17 L15,9.5"

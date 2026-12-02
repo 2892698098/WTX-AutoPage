@@ -1750,7 +1750,7 @@
       const isSameFace = view.id === v.id;
       const isAct = item.id === cs.activeItemId, isHov = item.id === cs.hoverItemId;
       const st = STATUS_META[item.status] || STATUS_META.PENDING;
-      const col = isAct ? "#cc5a35" : (isHov ? "#2563eb" : st.color);
+      const col = isAct ? "#2563eb" : (isHov ? "#0ea5e9" : st.color);
       const op = isSameFace ? 1 : 0.42;
 
       let px, py, lineHtml = "";
@@ -1793,17 +1793,17 @@
       const gx = cs.ghostPin.u * p.w, gy = cs.ghostPin.v * p.h;
       html += `<g class="ghost-pin" id="ghostPin">
         <g transform="translate(${gx.toFixed(2)},${gy.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
-          <circle class="ghost-ring" r="22" fill="rgba(204,90,53,.18)" stroke="#cc5a35" stroke-width="2" stroke-dasharray="5 3"/>
-          <line x1="-14" y1="0" x2="14" y2="0" stroke="#cc5a35" stroke-width="1.6"/>
-          <line x1="0" y1="-14" x2="0" y2="14" stroke="#cc5a35" stroke-width="1.6"/>
-          <rect x="-54" y="-36" width="108" height="19" rx="6" fill="#1d1b18" opacity=".92"/>
+          <circle class="ghost-ring" r="22" fill="rgba(37,99,235,.20)" stroke="#2563eb" stroke-width="2" stroke-dasharray="5 3"/>
+          <line x1="-14" y1="0" x2="14" y2="0" stroke="#2563eb" stroke-width="1.6"/>
+          <line x1="0" y1="-14" x2="0" y2="14" stroke="#2563eb" stroke-width="1.6"/>
+          <rect x="-54" y="-36" width="108" height="19" rx="7" fill="#0f172a" opacity=".90"/>
           <text y="-23" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">点此落点并绑定</text>
         </g></g>`;
     }
 
     // 实时画线预览
     if (dragState && dragState.kind === "drawLine" && dragState.side === side) {
-      html += `<line x1="${dragState.u1 * p.w}" y1="${dragState.v1 * p.h}" x2="${dragState.u2 * p.w}" y2="${dragState.v2 * p.h}" stroke="#cc5a35" stroke-width="${2.8 * invS}" stroke-dasharray="${6 * invS} ${4 * invS}"/>`;
+      html += `<line x1="${dragState.u1 * p.w}" y1="${dragState.v1 * p.h}" x2="${dragState.u2 * p.w}" y2="${dragState.v2 * p.h}" stroke="#2563eb" stroke-width="${2.8 * invS}" stroke-dasharray="${6 * invS} ${4 * invS}"/>`;
     }
     svg.innerHTML = html;
   }

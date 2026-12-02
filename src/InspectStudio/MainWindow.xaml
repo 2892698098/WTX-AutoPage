@@ -7,13 +7,13 @@
         Icon="pack://application:,,,/assets/app.ico"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None" ResizeMode="CanResize"
-        Background="#FBFAF7">
+        Background="#EAF2FC">
     <Window.Resources>
         <Style x:Key="TitleButton" TargetType="Button">
             <Setter Property="Width" Value="44"/>
             <Setter Property="Height" Value="32"/>
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#5D5850"/>
+            <Setter Property="Foreground" Value="#334155"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Focusable" Value="False"/>
@@ -62,17 +62,17 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Border x:Name="TitleBar" Grid.Row="0" Background="#FBFAF7"
-                BorderBrush="#EAE5DD" BorderThickness="0,0,0,1"
+        <Border x:Name="TitleBar" Grid.Row="0" Background="#EAF2FC"
+                BorderBrush="#D5E3F5" BorderThickness="0,0,0,1"
                 MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                     <Image Source="pack://application:,,,/assets/app.ico" Width="18" Height="18"
                            RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
                     <TextBlock x:Name="TitleAppText" Text="检测对照与交互报告" Margin="8,0,0,0" FontSize="12"
-                               FontWeight="SemiBold" Foreground="#1D1B18" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="TitleVerText" Text="· InspectStudio v1.5" Margin="6,0,0,0" FontSize="11"
-                               Foreground="#9A948A" VerticalAlignment="Center"/>
+                               FontWeight="SemiBold" Foreground="#0F172A" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TitleVerText" Text="· InspectStudio v1.6" Margin="6,0,0,0" FontSize="11"
+                               Foreground="#64748B" VerticalAlignment="Center"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button x:Name="BtnMin" Style="{StaticResource TitleButton}" Content="—"

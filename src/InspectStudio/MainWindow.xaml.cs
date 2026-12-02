@@ -101,11 +101,11 @@ public partial class MainWindow : Window
     private void ApplyWindowTheme(bool dark)
     {
         _isDark = dark;
-        var bg = new SolidColorBrush(dark ? Color.FromRgb(0x1B, 0x1A, 0x17) : Color.FromRgb(0xFB, 0xFA, 0xF7));
-        var bd = new SolidColorBrush(dark ? Color.FromRgb(0x2B, 0x28, 0x23) : Color.FromRgb(0xEA, 0xE5, 0xDD));
-        var fg = new SolidColorBrush(dark ? Color.FromRgb(0xF2, 0xEE, 0xE7) : Color.FromRgb(0x1D, 0x1B, 0x18));
-        var muted = new SolidColorBrush(dark ? Color.FromRgb(0x84, 0x7C, 0x71) : Color.FromRgb(0x9A, 0x94, 0x8A));
-        var btnFg = new SolidColorBrush(dark ? Color.FromRgb(0xBD, 0xB5, 0xA9) : Color.FromRgb(0x5D, 0x58, 0x50));
+        var bg = new SolidColorBrush(dark ? Color.FromRgb(0x0F, 0x17, 0x2A) : Color.FromRgb(0xEA, 0xF2, 0xFC));
+        var bd = new SolidColorBrush(dark ? Color.FromRgb(0x1E, 0x29, 0x3B) : Color.FromRgb(0xD5, 0xE3, 0xF5));
+        var fg = new SolidColorBrush(dark ? Color.FromRgb(0xF1, 0xF5, 0xF9) : Color.FromRgb(0x0F, 0x17, 0x2A));
+        var muted = new SolidColorBrush(dark ? Color.FromRgb(0x94, 0xA3, 0xB8) : Color.FromRgb(0x64, 0x74, 0x8B));
+        var btnFg = new SolidColorBrush(dark ? Color.FromRgb(0xCB, 0xD5, 0xE1) : Color.FromRgb(0x33, 0x41, 0x55));
         Background = bg;
         TitleBar.Background = bg;
         TitleBar.BorderBrush = bd;
