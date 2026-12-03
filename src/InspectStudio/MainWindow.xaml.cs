@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 using InspectStudio.Services;
@@ -16,8 +17,11 @@ namespace InspectStudio;
 
 public partial class MainWindow : Window
 {
+    private const int WM_ACTIVATE = 0x0006;
     private const int WM_GETMINMAXINFO = 0x0024;
+    private const int WM_ACTIVATEAPP = 0x001C;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const uint GA_ROOT = 2;
 
     [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X; public int Y; }
     [StructLayout(LayoutKind.Sequential)]
@@ -31,6 +35,9 @@ public partial class MainWindow : Window
 
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Auto)] private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
 
     private static readonly JsonSerializerOptions WebJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -40,8 +47,11 @@ public partial class MainWindow : Window
     private readonly HashSet<string> _allowedPaths = new(StringComparer.OrdinalIgnoreCase);
     private bool _webReady;
     private bool _isDark;
-    private bool _initialFloatShown;
+    private bool _floatingEnabled = true;
+    private bool _isCapturing;
+    private bool _isClosing;
     private bool _autoUpdateTriggered;
+    private DispatcherTimer? _floatSyncTimer;
     private CollectorProgressSnapshot _lastProgress = new(
         "v1", "正面", new List<ViewBrief>(), false, 0, "", false, "", false, "", 0, 0, 0, false);
 
@@ -51,13 +61,18 @@ public partial class MainWindow : Window
         TitleVerText.Text = $"· InspectStudio v{UpdateService.CurrentVersion}";
         _updater.StateChanged += OnUpdaterStateChanged;
         _updater.InstallLaunched += OnUpdaterInstallLaunched;
+        Activated += (_, _) => ScheduleSyncFloating(25);
+        Deactivated += (_, _) => ScheduleSyncFloating(95);
         StateChanged += (_, _) =>
         {
             if (BtnMax != null) BtnMax.Content = WindowState == WindowState.Maximized ? "❐" : "□";
+            ScheduleSyncFloating(50);
         };
         Loaded += async (_, _) => await InitAsync();
         Closing += (_, _) =>
         {
+            _isClosing = true;
+            try { _floatSyncTimer?.Stop(); } catch { }
             try { _floating?.Close(); } catch { }
             try { _updater.Dispose(); } catch { }
         };
@@ -72,6 +87,12 @@ public partial class MainWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (msg == WM_ACTIVATEAPP || msg == WM_ACTIVATE)
+        {
+            bool activating = msg == WM_ACTIVATEAPP ? wParam != IntPtr.Zero : ((wParam.ToInt64() & 0xFFFF) != 0);
+            ScheduleSyncFloating(activating ? 25 : 90);
+            return IntPtr.Zero;
+        }
         if (msg != WM_GETMINMAXINFO) return IntPtr.Zero;
         try
         {
@@ -232,11 +253,8 @@ public partial class MainWindow : Window
                 LoadingText.Visibility = Visibility.Collapsed;
                 bool startMinimized = cli.Any(a => a.Equals("--floating", StringComparison.OrdinalIgnoreCase));
                 if (startMinimized) WindowState = WindowState.Minimized;
-                if (!_initialFloatShown)
-                {
-                    _initialFloatShown = true;
-                    ShowFloatingCollector(activate: startMinimized);
-                }
+                PushHostEvent(new { @event = "floatingState", enabled = _floatingEnabled, visible = _floating?.IsVisible ?? false });
+                SyncFloatingVisibility();
                 if (!_autoUpdateTriggered)
                 {
                     _autoUpdateTriggered = true;
@@ -256,15 +274,84 @@ public partial class MainWindow : Window
         }
     }
 
-    /* ============ 实时素材收集进度悬浮窗 ============ */
-    private void ToggleFloatingCollector()
+    /* ============ 实时素材收集进度悬浮窗（前台自动隐藏，后台/最小化自动浮出） ============ */
+    private void ScheduleSyncFloating(int delayMs = 60)
+    {
+        if (_isClosing) return;
+        if (!Dispatcher.CheckAccess()) { _ = Dispatcher.BeginInvoke(new Action(() => ScheduleSyncFloating(delayMs))); return; }
+        _floatSyncTimer ??= new DispatcherTimer();
+        _floatSyncTimer.Stop();
+        _floatSyncTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(15, delayMs));
+        _floatSyncTimer.Tick -= FloatSyncTimer_Tick;
+        _floatSyncTimer.Tick += FloatSyncTimer_Tick;
+        _floatSyncTimer.Start();
+    }
+
+    private void FloatSyncTimer_Tick(object? sender, EventArgs e)
+    {
+        _floatSyncTimer?.Stop();
+        SyncFloatingVisibility();
+    }
+
+    private bool IsMainWindowForeground()
+    {
+        if (_isClosing || !IsVisible || WindowState == WindowState.Minimized) return false;
+        IntPtr fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero) return false;
+        var myHwnd = new WindowInteropHelper(this).Handle;
+        if (myHwnd == IntPtr.Zero) return false;
+
+        IntPtr root = GetAncestor(fg, GA_ROOT);
+        if (root == IntPtr.Zero) root = fg;
+        if (root == myHwnd) return true;
+
+        // 本进程弹出的原生文件/保存对话框：若悬浮窗当前未显示，说明源自前台主窗口，不误弹悬浮窗
+        GetWindowThreadProcessId(fg, out uint fgPid);
+        if (fgPid == (uint)Environment.ProcessId)
+        {
+            IntPtr floatHwnd = _floating != null ? new WindowInteropHelper(_floating).Handle : IntPtr.Zero;
+            if (floatHwnd != IntPtr.Zero && root == floatHwnd) return false;
+            return _floating == null || !_floating.IsVisible;
+        }
+        return false;
+    }
+
+    private void SyncFloatingVisibility()
+    {
+        if (_isClosing || _isCapturing) return;
+        bool shouldShow = _floatingEnabled && !IsMainWindowForeground();
+        if (shouldShow)
+        {
+            if (_floating == null || !_floating.IsVisible)
+                ShowFloatingCollector(activate: false);
+        }
+        else
+        {
+            HideFloatingCollector();
+        }
+    }
+
+    private void HideFloatingCollector()
     {
         if (_floating != null && _floating.IsVisible)
         {
             _floating.Hide();
-            PushHostEvent(new { @event = "floatingState", visible = false });
+            PushHostEvent(new { @event = "floatingState", enabled = _floatingEnabled, visible = false });
         }
-        else ShowFloatingCollector();
+    }
+
+    private void ToggleFloatingCollector()
+    {
+        _floatingEnabled = !_floatingEnabled;
+        if (!_floatingEnabled)
+        {
+            HideFloatingCollector();
+        }
+        else
+        {
+            SyncFloatingVisibility();
+        }
+        PushHostEvent(new { @event = "floatingState", enabled = _floatingEnabled, visible = _floating?.IsVisible ?? false });
     }
 
     private void ShowFloatingCollector(bool activate = true)
@@ -287,7 +374,11 @@ public partial class MainWindow : Window
             _floating.SwitchViewRequested += vid => PushHostEvent(new { @event = "switchView", viewId = vid });
             _floating.AddNextViewRequested += () => PushHostEvent(new { @event = "addNextView" });
             _floating.OpenMainRequested += ShowMainWindow;
-            _floating.UserClosed += () => PushHostEvent(new { @event = "floatingState", visible = false });
+            _floating.UserClosed += () =>
+            {
+                _floatingEnabled = false;
+                PushHostEvent(new { @event = "floatingState", enabled = false, visible = false });
+            };
             _floating.ExportH5Requested += () =>
             {
                 ShowMainWindow();
@@ -298,11 +389,12 @@ public partial class MainWindow : Window
         _floating.UpdateProgress(_lastProgress);
         _floating.Show();
         if (activate) _floating.Activate();
-        PushHostEvent(new { @event = "floatingState", visible = true });
+        PushHostEvent(new { @event = "floatingState", enabled = _floatingEnabled, visible = true });
     }
 
     private void ShowMainWindow()
     {
+        HideFloatingCollector();
         if (!IsVisible) Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
@@ -313,7 +405,7 @@ public partial class MainWindow : Window
 
     private void StartCaptureForSlot(string slot)
     {
-        bool restoreFloat = _floating != null && _floating.IsVisible;
+        _isCapturing = true;
         _floating?.Hide();
 
         string prefix = slot == "blueprint" ? "图纸截图" : "软件截图";
@@ -338,7 +430,11 @@ public partial class MainWindow : Window
                 _floating?.FlashStatus($"已收集软件截图（{w}×{h}）");
             }
         };
-        overlay.Closed += (_, _) => { if (restoreFloat) ShowFloatingCollector(); };
+        overlay.Closed += (_, _) =>
+        {
+            _isCapturing = false;
+            ScheduleSyncFloating(80);
+        };
         overlay.Show();
         overlay.Activate();
     }
@@ -526,11 +622,12 @@ public partial class MainWindow : Window
                 }
                 case "toggleFloating":
                     ToggleFloatingCollector();
-                    reply = Serialize(new { ok = true, visible = _floating?.IsVisible ?? false });
+                    reply = Serialize(new { ok = true, enabled = _floatingEnabled, visible = _floating?.IsVisible ?? false });
                     break;
                 case "showFloating":
-                    ShowFloatingCollector();
-                    reply = Serialize(new { ok = true, visible = true });
+                    _floatingEnabled = true;
+                    SyncFloatingVisibility();
+                    reply = Serialize(new { ok = true, enabled = _floatingEnabled, visible = _floating?.IsVisible ?? false });
                     break;
                 case "theme":
                     ApplyWindowTheme(Str(root, "mode") == "dark");

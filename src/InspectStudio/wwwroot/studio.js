@@ -687,7 +687,8 @@
       } else if (m.event === "triggerExportH5") {
         openExportMetaModal();
       } else if (m.event === "floatingState") {
-        $("btnFloating")?.classList.toggle("btn-primary", !!m.visible);
+        const on = m.enabled !== undefined ? !!m.enabled : !!m.visible;
+        $("btnFloating")?.classList.toggle("btn-primary", on);
       } else if (m.event === "updateState" && m.state) {
         renderUpdateState(m.state);
       } else if (m.event === "openUpdateModal") {
@@ -1679,7 +1680,7 @@
   }
 
   function closeAllPopovers(clearPending = false) {
-    ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop", "editHistPop"].forEach(id => $(id)?.classList.remove("on"));
+    ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop", "editHistPop", "canvasCtxMenu"].forEach(id => $(id)?.classList.remove("on"));
     $("btnEditHist")?.classList.remove("on");
     $("projSwitcher")?.classList.remove("open");
     $("btnProjDrop")?.setAttribute("aria-expanded", "false");
@@ -1693,7 +1694,8 @@
   }
 
   function openBindPopover(clientX, clientY) {
-    ["pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop"].forEach(id => $(id)?.classList.remove("on"));
+    ["pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop", "editHistPop", "canvasCtxMenu"].forEach(id => $(id)?.classList.remove("on"));
+    $("btnEditHist")?.classList.remove("on");
     $("projSwitcher")?.classList.remove("open");
     $("btnProjDrop")?.setAttribute("aria-expanded", "false");
     const v = activeView();
@@ -1819,14 +1821,14 @@
 
     const paired = view.items.filter(x => x.leftPin && x.rightPin).length;
     if (hasBlueprint() && paired === 2 && !view.align) {
-      toast(`已绑定 #${item.globalIndex}「${item.name}」· 已凑齐 2 组配对，点顶部「🧲 两点对齐」自动旋转对齐！`);
+      toast(`已绑定 #${item.globalIndex}「${item.name}」· 已凑齐 2 组配对，在画布右键选择「🧲 两点自动对齐」即可自动旋转对齐！`);
     } else {
       toast(`已绑定 #${item.globalIndex}「${item.name}」`);
     }
   }
 
   function openPinEditPopover(itemId, clientX, clientY) {
-    ["bindPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop", "editHistPop"].forEach(id => $(id)?.classList.remove("on"));
+    ["bindPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop", "editHistPop", "canvasCtxMenu"].forEach(id => $(id)?.classList.remove("on"));
     $("btnEditHist")?.classList.remove("on");
     $("projSwitcher")?.classList.remove("open");
     $("btnProjDrop")?.setAttribute("aria-expanded", "false");
@@ -1845,6 +1847,99 @@
     document.querySelectorAll("#epStatusBar .st-chip").forEach(b => b.classList.toggle("on", b.dataset.st === item.status));
     positionPopoverNear($("pinEditPopover"), clientX, clientY);
     renderAll();
+  }
+
+  function openCanvasContextMenu(clientX, clientY) {
+    const menu = $("canvasCtxMenu");
+    if (!menu) return;
+    closeAllPopovers(false);
+    const v = activeView(), bpOk = hasBlueprint();
+    const paired = v.items.filter(x => x.leftPin && x.rightPin).length;
+    const canUndo = undoIdx > 0;
+    const canRedo = undoIdx >= 0 && undoIdx < undoStack.length - 1;
+    const alignRight = v.align ? `${v.align.rotDeg}°` : `${paired}/2`;
+    const alignLabel = v.align ? "🧲 已自动对齐" : "🧲 两点自动对齐";
+
+    const dualOrSingleHtml = bpOk
+      ? `<button type="button" class="ctx-item${cs.syncView ? " on" : ""}" data-act="sync" role="menuitem">
+           <span class="ctx-item-l">🔗 同步缩放平移</span><span class="ctx-k">${cs.syncView ? "✓ 开启" : "关闭"}</span>
+         </button>
+         <button type="button" class="ctx-item${v.align ? " ok-on" : ""}" data-act="align" role="menuitem">
+           <span class="ctx-item-l">${alignLabel}</span><span class="ctx-k">${alignRight}</span>
+         </button>`
+      : `<button type="button" class="ctx-item" data-act="add-bp" role="menuitem">
+           <span class="ctx-item-l">＋ 补充客户图纸</span><span class="ctx-k">双屏对比</span>
+         </button>`;
+
+    menu.innerHTML =
+      `<div class="ctx-sec">操作模式</div>` +
+      `<button type="button" class="ctx-item${cs.interactMode === "pin" ? " on" : ""}" data-act="mode-pin" role="menuitem">` +
+        `<span class="ctx-item-l">🎯 标点模式</span><span class="ctx-k">${cs.interactMode === "pin" ? "✓" : ""}</span>` +
+      `</button>` +
+      `<button type="button" class="ctx-item${cs.interactMode === "pan" ? " on" : ""}" data-act="mode-pan" role="menuitem">` +
+        `<span class="ctx-item-l">✋ 拖动画布</span><span class="ctx-k">${cs.interactMode === "pan" ? "✓ · 空格" : "空格"}</span>` +
+      `</button>` +
+      `<div class="ctx-sep"></div>` +
+      `<div class="ctx-sec">标注形状</div>` +
+      `<button type="button" class="ctx-item${cs.pinTool === "point" ? " on" : ""}" data-act="tool-point" role="menuitem">` +
+        `<span class="ctx-item-l">⭕ 圆点标注</span><span class="ctx-k">${cs.pinTool === "point" ? "✓" : ""}</span>` +
+      `</button>` +
+      `<button type="button" class="ctx-item${cs.pinTool === "line" ? " on" : ""}" data-act="tool-line" role="menuitem">` +
+        `<span class="ctx-item-l">📏 线段标注</span><span class="ctx-k">${cs.pinTool === "line" ? "✓" : ""}</span>` +
+      `</button>` +
+      `<div class="ctx-sep"></div>` +
+      `<div class="ctx-sec">视图与对齐</div>` +
+      dualOrSingleHtml +
+      `<button type="button" class="ctx-item" data-act="fit" role="menuitem">` +
+        `<span class="ctx-item-l">↺ 复位画布视野</span><span class="ctx-k">100%</span>` +
+      `</button>` +
+      `<div class="ctx-sep"></div>` +
+      `<button type="button" class="ctx-item" data-act="undo" role="menuitem"${canUndo ? "" : " disabled"}>` +
+        `<span class="ctx-item-l">↶ 撤销上一步</span><span class="ctx-k">Ctrl+Z</span>` +
+      `</button>` +
+      `<button type="button" class="ctx-item" data-act="redo" role="menuitem"${canRedo ? "" : " disabled"}>` +
+        `<span class="ctx-item-l">↷ 重做下一步</span><span class="ctx-k">Ctrl+Y</span>` +
+      `</button>`;
+
+    menu.querySelectorAll(".ctx-item[data-act]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const act = btn.dataset.act;
+        closeAllPopovers(false);
+        if (act === "mode-pin") {
+          cs.interactMode = "pin"; renderControls(); toast("已切换至「🎯 标点模式」");
+        } else if (act === "mode-pan") {
+          cs.interactMode = "pan"; renderControls(); toast("已切换至「✋ 拖动画布」（也可随时按住空格临时拖动）");
+        } else if (act === "tool-point") {
+          cs.interactMode = "pin"; cs.pinTool = "point"; renderControls(); toast("已切换至「⭕ 圆点标注」");
+        } else if (act === "tool-line") {
+          cs.interactMode = "pin"; cs.pinTool = "line"; renderControls(); toast("已切换至「📏 线段标注」（在图上拖拽拉出线段）");
+        } else if (act === "sync") {
+          cs.syncView = !cs.syncView; renderControls(); toast(cs.syncView ? "已开启双屏同步缩放平移" : "已关闭双屏同步缩放平移");
+        } else if (act === "align") {
+          computeTwoPointAlignment(true);
+        } else if (act === "add-bp") {
+          $("inBp")?.click();
+        } else if (act === "fit") {
+          if (cs.left.w) fitPane("left");
+          if (activeView().right.w) fitPane("right");
+          updateTransforms();
+          toast("已复位画布视野");
+        } else if (act === "undo") {
+          undoAction(false);
+        } else if (act === "redo") {
+          redoAction(false);
+        }
+      });
+    });
+
+    menu.classList.add("on");
+    const mw = menu.offsetWidth || 224, mh = menu.offsetHeight || 340;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let x = clientX + 4, y = clientY + 4;
+    if (x + mw > vw - 10) x = Math.max(10, clientX - mw - 4);
+    if (y + mh > vh - 10) y = Math.max(54, vh - mh - 10);
+    menu.style.left = Math.round(x) + "px";
+    menu.style.top = Math.round(y) + "px";
   }
 
   /* ========================================================================
@@ -2177,9 +2272,20 @@
       zoomPaneAt(side, e.deltaY < 0 ? 1.14 : 1 / 1.14, e.clientX - r.left, e.clientY - r.top);
     }, { passive: false });
 
+    vp.addEventListener("contextmenu", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.target.closest(".empty-acts, .recent-wrap")) return;
+      openCanvasContextMenu(e.clientX, e.clientY);
+    });
+
     vp.addEventListener("pointerdown", e => {
       if (e.target.closest(".empty-acts, .recent-wrap")) return;
       if (e.button === 2) return;
+      if ($("canvasCtxMenu")?.classList.contains("on")) {
+        closeAllPopovers(false);
+        return;
+      }
       const r = vp.getBoundingClientRect(), vx = e.clientX - r.left, vy = e.clientY - r.top;
 
       // 1) 右图虚线预测准星一键落点并弹绑定框
@@ -2350,15 +2456,7 @@
 
   function renderControls() {
     const v = activeView(), bpOk = hasBlueprint();
-    const hasAnyImg = bpOk || !!(v.right && v.right.src);
-    $("canvasDock")?.classList.toggle("hidden", !hasAnyImg);
-    $("btnSync").classList.toggle("on", cs.syncView);
     $("btnFlipX").classList.toggle("on", v.right.flipX);
-
-    const paired = v.items.filter(x => x.leftPin && x.rightPin).length;
-    const alBtn = $("btnAutoAlign");
-    alBtn.classList.toggle("ok-on", !!v.align);
-    alBtn.textContent = v.align ? `🧲 已对齐 ${v.align.rotDeg}°` : `🧲 对齐 (${paired}/2)`;
 
     const rot = v.right.rot || 0, flip = !!v.right.flipX, onion = cs.onionOpacity || 0;
     $("rotSlider").value = String(rot);
@@ -2397,8 +2495,6 @@
     $("previewStage").classList.toggle("on", cs.subTab === "preview");
     $("drawer").classList.toggle("on", cs.drawerOpen);
     document.querySelectorAll("#subTabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === cs.subTab));
-    document.querySelectorAll("#interactSeg button").forEach(b => b.classList.toggle("on", b.dataset.mode === cs.interactMode));
-    document.querySelectorAll("#toolSeg button").forEach(b => b.classList.toggle("on", b.dataset.tool === cs.pinTool));
     document.querySelectorAll("#drawerScopeSeg button").forEach(b => b.classList.toggle("on", b.dataset.sc === cs.drawerScope));
     document.querySelectorAll("#previewDevices button").forEach(b => b.classList.toggle("on", b.dataset.dev === cs.previewDevice));
     const sh = $("previewShell");
@@ -5893,9 +5989,13 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
       if (r && r.state) renderUpdateState(r.state);
     });
     $("btnFloating").addEventListener("click", async () => {
-      if (!bridge) { toast("48px 超薄桌面悬浮条需在桌面应用中运行"); return; }
+      if (!bridge) { toast("后台桌面悬浮收集条需在桌面应用中运行"); return; }
       const r = await bridgeRequest({ type: "toggleFloating" });
-      if (r && r.ok) $("btnFloating").classList.toggle("btn-primary", !!r.visible);
+      if (r && r.ok) {
+        const on = r.enabled !== undefined ? !!r.enabled : !!r.visible;
+        $("btnFloating").classList.toggle("btn-primary", on);
+        toast(on ? "已开启后台自动悬浮（切到其它软件或最小化时自动浮出）" : "已关闭后台悬浮收集条");
+      }
     });
     $("btnTheme").addEventListener("click", () => {
       const next = document.documentElement.getAttribute("data-mode") === "dark" ? "light" : "dark";
@@ -5917,7 +6017,7 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     });
     $("smClose").addEventListener("click", () => closeAllPopovers(false));
     $("bmClose").addEventListener("click", () => closeAllPopovers(false));
-    ["btnAddBpQuick", "bmPick"].forEach(id => $(id).addEventListener("click", () => { closeAllPopovers(false); $("inBp").click(); }));
+    $("bmPick")?.addEventListener("click", () => { closeAllPopovers(false); $("inBp").click(); });
     $("bmCap").addEventListener("click", triggerBpCap);
     ["btnRunOcrTop", "bmOcr"].forEach(id => $(id).addEventListener("click", runLocalOcr));
     ["btnBpClearTop", "bmClear"].forEach(id => $(id).addEventListener("click", clearBlueprint));
@@ -6037,18 +6137,13 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
       toast(`已移除 #${f.item.globalIndex} 的画布标点（表格数据仍保留）`);
     });
 
-    // 画布工具栏
+    // 画布工具栏（标点/拖动/圆点/线段/同步/对齐/复位均已收进画布右键液态玻璃菜单）
     $("subTabs").addEventListener("click", e => {
       const b = e.target.closest("button[data-tab]"); if (!b) return;
       cs.subTab = b.dataset.tab; closeAllPopovers(false); renderControls();
       if (cs.subTab === "preview") schedulePreviewRefresh(); else requestAnimationFrame(updateTransforms);
     });
-    $("interactSeg").addEventListener("click", e => { const b = e.target.closest("button[data-mode]"); if (!b) return; cs.interactMode = b.dataset.mode; renderControls(); });
-    $("toolSeg").addEventListener("click", e => { const b = e.target.closest("button[data-tool]"); if (!b) return; cs.pinTool = b.dataset.tool; renderControls(); });
     $("previewDevices").addEventListener("click", e => { const b = e.target.closest("button[data-dev]"); if (!b) return; cs.previewDevice = b.dataset.dev; renderControls(); });
-    $("btnSync").addEventListener("click", () => { cs.syncView = !cs.syncView; renderControls(); });
-    $("btnAutoAlign").addEventListener("click", () => computeTwoPointAlignment(true));
-    $("btnFitView").addEventListener("click", () => { if (cs.left.w) fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
 
     // 右图「↻ 姿态」浮层开关
     $("btnPosturePop")?.addEventListener("click", e => {
@@ -6127,7 +6222,7 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
     // 点击空白关闭轻菜单泡；Esc 取消待绑定锚点与浮窗；按住空格临时拖拽画布
     document.addEventListener("pointerdown", e => {
       if (!e.target.closest(".popover, #projSwitcher, #undoGroup, #cpShot, #cpBp, #cpJx, #btnPosturePop, .pin-node, .jx-elem, #ghostPin")) {
-        if ($("shotMenuPop").classList.contains("on") || $("bpMenuPop").classList.contains("on") || $("jxMenuPop")?.classList.contains("on") || $("pinEditPopover").classList.contains("on") || $("posturePop")?.classList.contains("on") || $("projMenuPop")?.classList.contains("on") || $("editHistPop")?.classList.contains("on")) {
+        if ($("shotMenuPop").classList.contains("on") || $("bpMenuPop").classList.contains("on") || $("jxMenuPop")?.classList.contains("on") || $("pinEditPopover").classList.contains("on") || $("posturePop")?.classList.contains("on") || $("projMenuPop")?.classList.contains("on") || $("editHistPop")?.classList.contains("on") || $("canvasCtxMenu")?.classList.contains("on")) {
           closeAllPopovers(false);
         }
       }

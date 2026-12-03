@@ -50,7 +50,7 @@
       <span class="ocr-pill" id="ocrPill">检测离线 OCR…</span>
       <button type="button" class="save-pill" id="savePill" title="自动保存状态（点击立即手动保存当前项目）"><i class="save-dot" id="saveDot"></i><span id="saveState">就绪</span></button>
       <button type="button" class="btn btn-outline btn-sm" id="btnDrawer" title="展开/收起尺寸总清单与表格粘贴抽屉">📋 清单 <b id="bindProgressTxt">0/0</b></button>
-      <button type="button" class="btn btn-outline btn-sm" id="btnFloating" title="打开 / 隐藏 48px 超薄桌面悬浮进度条">📌 悬浮条</button>
+      <button type="button" class="btn btn-outline btn-sm" id="btnFloating" title="后台自动悬浮收集条：本软件在前台时自动隐藏，切出到其它软件或最小化时自动显示（点击开关）">📌 后台悬浮</button>
       <button type="button" class="ib upd-ib" id="btnUpdate" title="检查软件自动更新（GitHub Releases）"><span id="btnUpdateIco">↻</span><i class="upd-dot" id="btnUpdateDot"></i></button>
       <button type="button" class="ib" id="btnTheme" title="切换深色 / 浅色模式">◐</button>
       <span class="vsep"></span>
@@ -149,23 +149,6 @@
             <svg class="pins-svg" id="rightPins"></svg>
           </div>
         </div>
-      </div>
-
-      <!-- Figma 风格画布底部居中悬浮胶囊（仅保留高频标注核心控制，空屏自动隐藏） -->
-      <div class="canvas-dock hidden" id="canvasDock" role="toolbar" aria-label="画布快捷工具">
-        <div class="seg" id="interactSeg" title="切换左键行为：标点或拖动画布（任意模式下按住空格也可临时拖拽）">
-          <button type="button" class="on" data-mode="pin">🎯 标点</button>
-          <button type="button" data-mode="pan">✋ 拖动</button>
-        </div>
-        <div class="seg" id="toolSeg" title="标注形状：圆点或测量线段">
-          <button type="button" class="on" data-tool="point">⭕ 圆点</button>
-          <button type="button" data-tool="line">📏 线段</button>
-        </div>
-        <span class="dock-sep"></span>
-        <button type="button" class="tbtn on dual-only" id="btnSync" title="开关左右同步缩放与平移">🔗 同步</button>
-        <button type="button" class="tbtn dual-only" id="btnAutoAlign" title="本面绑定 ≥2 组点后自动旋转比例对齐并开启右图预测点">🧲 对齐 (0/2)</button>
-        <button type="button" class="tbtn single-only" id="btnAddBpQuick" title="补充上传客户图纸以切换至左右双屏对比">＋ 客户图纸</button>
-        <button type="button" class="tbtn" id="btnFitView" title="复位全部画布视野">↺ 复位</button>
       </div>
     </div>
 
@@ -488,6 +471,9 @@
     </div>
   </div>
 </div>
+
+<!-- 画布右键液态玻璃快捷工具菜单（替代原底部常驻悬浮控制栏） -->
+<div class="popover ctx-menu" id="canvasCtxMenu" role="menu" aria-label="画布右键快捷菜单"></div>
 
 <!-- 编辑操作历史记录时间线浮层（支持点击任意历史步骤一键回退/前进） -->
 <div class="popover edit-hist-pop" id="editHistPop" role="dialog" aria-label="编辑操作记录">
