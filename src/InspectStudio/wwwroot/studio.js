@@ -2901,17 +2901,31 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 
 /* 第 1 页：双图↔单图弹性伸缩动画 + 中央收起/展开液态玻璃手柄 + 高斯模糊画布 */
 .visual-workspace{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
-.dual-wrap{position:relative;flex:1;min-height:0;display:flex;gap:0;width:100%}
-.rp-pane{flex:1 1 50%;min-width:0;min-height:0;border:1px solid rgba(255,255,255,.82);border-radius:18px;overflow:hidden;background:linear-gradient(150deg,rgba(255,255,255,.54) 0%,rgba(232,242,255,.38) 100%);backdrop-filter:blur(28px) saturate(185%);-webkit-backdrop-filter:blur(28px) saturate(185%);display:flex;flex-direction:column;box-shadow:inset 0 1px 0 rgba(255,255,255,.94),0 12px 32px -12px rgba(15,23,42,.14);opacity:1;transform:scale(1);transform-origin:center center;transition:flex-grow .44s var(--ease),flex-basis .44s var(--ease),opacity .28s ease,transform .44s var(--ease),border-width .28s ease}
+.dual-wrap{--split-l:50;--split-r:50;position:relative;flex:1;min-height:0;display:flex;gap:0;width:100%}
+.rp-pane{flex:1 1 0%;min-width:0;min-height:0;border:1px solid rgba(255,255,255,.82);border-radius:18px;overflow:hidden;background:linear-gradient(150deg,rgba(255,255,255,.54) 0%,rgba(232,242,255,.38) 100%);backdrop-filter:blur(28px) saturate(185%);-webkit-backdrop-filter:blur(28px) saturate(185%);display:flex;flex-direction:column;box-shadow:inset 0 1px 0 rgba(255,255,255,.94),0 12px 32px -12px rgba(15,23,42,.14);opacity:1;transform:scale(1);transform-origin:center center;transition:flex-grow .44s var(--ease),flex-basis .44s var(--ease),opacity .28s ease,transform .44s var(--ease),border-width .28s ease}
+.rp-pane-left{flex:var(--split-l,50) 1 0%}
+.rp-pane-right{flex:var(--split-r,50) 1 0%}
 .dual-wrap.single .rp-pane{flex:1 1 100%}
-.dual-wrap.view-left .rp-pane-left{flex:1 1 100%}
+.dual-wrap.view-left .rp-pane-left{flex:100 1 0%}
 .dual-wrap.view-left .rp-pane-right{flex:0 0 0%;opacity:0;transform:scale(.90);pointer-events:none;border-width:0}
-.dual-wrap.view-right .rp-pane-right{flex:1 1 100%}
+.dual-wrap.view-right .rp-pane-right{flex:100 1 0%}
 .dual-wrap.view-right .rp-pane-left{flex:0 0 0%;opacity:0;transform:scale(.90);pointer-events:none;border-width:0}
-/* 中央分屏收起/展开液态玻璃手柄（紧贴双图中缝，收起单侧时随边缘滑动并变为展开标） */
-.rp-splitter{position:relative;flex:none;width:10px;z-index:28;display:flex;align-items:center;justify-content:center}
-.dual-wrap.view-left .rp-splitter,.dual-wrap.view-right .rp-splitter{width:0}
-.rp-split-pill{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 3px;border-radius:999px;background:rgba(255,255,255,.88);backdrop-filter:blur(22px) saturate(195%);-webkit-backdrop-filter:blur(22px) saturate(195%);border:1px solid rgba(255,255,255,.96);box-shadow:inset 0 1px 0 #fff,0 10px 26px -4px rgba(15,23,42,.24);transition:transform .24s var(--ease),background .16s}
+.dual-wrap.is-resizing .rp-pane,.dual-wrap.is-resizing .rp-splitter,.dual-wrap.is-resizing .rp-split-pill{transition:none!important}
+.dual-wrap.is-resizing .rp-stage{pointer-events:none}
+body.is-col-resizing,body.is-col-resizing *{cursor:col-resize!important;user-select:none!important}
+/* 中央可拖拽分屏分隔条 + 收起/展开液态玻璃手柄（拖动调比例 · 双击回 50:50 · 箭头一键全屏） */
+.rp-splitter{position:relative;flex:none;width:12px;z-index:28;display:flex;align-items:center;justify-content:center;cursor:col-resize;touch-action:none;user-select:none}
+.rp-splitter::before{content:"";position:absolute;top:16px;bottom:16px;left:50%;width:3px;transform:translateX(-50%);border-radius:999px;background:rgba(148,163,184,.30);transition:background .16s ease,width .16s ease,box-shadow .16s ease}
+.rp-splitter:hover::before,.dual-wrap.is-resizing .rp-splitter::before{width:4px;background:linear-gradient(180deg,rgba(37,99,235,.32),rgba(14,165,233,.92) 50%,rgba(37,99,235,.32));box-shadow:0 0 12px rgba(14,165,233,.44)}
+.dual-wrap.view-left .rp-splitter,.dual-wrap.view-right .rp-splitter{width:0;cursor:default}
+.dual-wrap.view-left .rp-splitter::before,.dual-wrap.view-right .rp-splitter::before{display:none}
+.rp-split-pill{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 3px;border-radius:999px;background:rgba(255,255,255,.88);backdrop-filter:blur(22px) saturate(195%);-webkit-backdrop-filter:blur(22px) saturate(195%);border:1px solid rgba(255,255,255,.96);box-shadow:inset 0 1px 0 #fff,0 10px 26px -4px rgba(15,23,42,.24);transition:transform .24s var(--ease),background .16s}
+.rp-split-grip{display:flex;flex-direction:column;align-items:center;gap:2.5px;padding:3px 0;width:18px;cursor:col-resize}
+.rp-split-grip i{display:block;width:3.5px;height:3.5px;border-radius:50%;background:rgba(100,116,139,.55);transition:background .15s}
+.rp-splitter:hover .rp-split-grip i,.dual-wrap.is-resizing .rp-split-grip i{background:#2563eb}
+.dual-wrap.view-left .rp-split-grip,.dual-wrap.view-right .rp-split-grip{display:none}
+.rp-split-tip{position:absolute;top:calc(40% + 56px);left:50%;transform:translateX(-50%);padding:3px 8px;border-radius:999px;background:rgba(15,23,42,.86);color:#f8fafc;font-family:Consolas,"Cascadia Mono",monospace;font-size:10.5px;font-weight:700;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s;box-shadow:0 6px 18px rgba(15,23,42,.28);border:1px solid rgba(255,255,255,.22)}
+.dual-wrap.is-resizing .rp-split-tip{opacity:1}
 .dual-wrap.view-left .rp-split-pill{left:auto;right:6px;transform:translateY(-50%);background:var(--lg-dark);border-color:rgba(147,197,253,.55);padding:6px 4px}
 .dual-wrap.view-right .rp-split-pill{left:6px;right:auto;transform:translateY(-50%);background:var(--lg-dark);border-color:rgba(147,197,253,.55);padding:6px 4px}
 .rp-split-btn{width:22px;height:26px;border:none;border-radius:999px;background:rgba(226,232,240,.58);color:var(--navy);font-size:11px;font-weight:800;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;padding:0;transition:background .15s,color .15s,transform .15s}
@@ -2923,7 +2937,8 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .dual-wrap.view-left .rp-split-btn[data-dir="left"] .sp-lbl,.dual-wrap.view-right .rp-split-btn[data-dir="right"] .sp-lbl{display:inline}
 .rp-pane-head{padding:5px 10px;background:rgba(255,255,255,.72);backdrop-filter:blur(20px) saturate(185%);-webkit-backdrop-filter:blur(20px) saturate(185%);border-bottom:1px solid rgba(148,163,184,.22);color:var(--navy);font-size:12.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:nowrap;flex:none;min-height:36px}
 .rp-pane-title{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--navy)}
-.rp-pane-tools{display:inline-flex;align-items:center;gap:4px;flex-shrink:0}
+.rp-pane-tools{display:inline-flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
+.rp-pane-tools::-webkit-scrollbar{display:none}
 .rp-global-tools{display:inline-flex;align-items:center;gap:4px;flex-shrink:0;padding-right:5px;margin-right:2px;border-right:1px solid rgba(148,163,184,.30)}
 .rp-global-tools .seg{padding:2px;gap:2px}
 .rp-global-tools .seg button{padding:2px 7px;font-size:11.5px}
@@ -3231,6 +3246,10 @@ html[data-ui="industrial"] .dim-dd-btn{border-radius:4px;background:#111827;bord
 html[data-ui="industrial"] .dim-dd-btn .dd-cnt{border-radius:3px;background:#0284c7}
 html[data-ui="industrial"] .rp-stage{background:#e5eaf0;background-image:none}
 html[data-ui="industrial"] .rp-rot-box img{border-radius:2px;box-shadow:0 2px 10px rgba(15,23,42,.12)}
+html[data-ui="industrial"] .rp-splitter::before{width:2px;border-radius:1px;background:#cbd5e1}
+html[data-ui="industrial"] .rp-splitter:hover::before,html[data-ui="industrial"] .dual-wrap.is-resizing .rp-splitter::before{width:3px;background:#0f4c81;box-shadow:none}
+html[data-ui="industrial"] .rp-splitter:hover .rp-split-grip i,html[data-ui="industrial"] .dual-wrap.is-resizing .rp-split-grip i{background:#0f4c81}
+html[data-ui="industrial"] .rp-split-tip{border-radius:4px;background:#111827;border-color:#334155}
 html[data-ui="industrial"] .rp-split-pill{border-radius:6px;background:#ffffff;border:1px solid #cbd5e1;box-shadow:0 4px 14px rgba(15,23,42,.14)}
 html[data-ui="industrial"] .dual-wrap.view-left .rp-split-pill,html[data-ui="industrial"] .dual-wrap.view-right .rp-split-pill{background:#111827;border-color:#334155}
 html[data-ui="industrial"] .rp-split-btn{border-radius:4px;background:#f1f5f9;color:#1e293b}
@@ -3622,11 +3641,13 @@ html[data-ui="industrial"] .emo-pfx{display:none}
               </div>
               <div class="rp-stage" id="rp-stage-left"></div>
             </div>
-            ${hasBoth ? `<div class="rp-splitter" id="rp-splitter">
+            ${hasBoth ? `<div class="rp-splitter" id="rp-splitter" title="左右拖动调整分屏宽度 · 双击恢复 50:50">
               <div class="rp-split-pill">
                 <button type="button" class="rp-split-btn" data-dir="left" title="收起左侧图纸 / 展开实测对照"><span>◀</span><span class="sp-lbl">实测</span></button>
+                <span class="rp-split-grip" aria-hidden="true"><i></i><i></i><i></i></span>
                 <button type="button" class="rp-split-btn" data-dir="right" title="收起右侧实测 / 展开图纸对照"><span>▶</span><span class="sp-lbl">图纸</span></button>
               </div>
+              <div class="rp-split-tip" id="rp-split-tip">50% : 50%</div>
             </div>` : ""}
             <div class="rp-pane rp-pane-right" id="rp-pane-right" style="${hasAnyShot ? "" : "display:none"}">
               <div class="rp-pane-head">
@@ -4891,7 +4912,82 @@ function setViewMode(mode) {
   requestAnimationFrame(() => { measureStageBase("left"); measureStageBase("right"); });
   splitAnimTimer = setTimeout(() => { measureStageBase("left"); measureStageBase("right"); updateJxTextScale(); }, 470);
 }
-$("#rp-splitter")?.addEventListener("click", e => {
+let splitPct = 50, splitDrag = null, splitRaf = 0, suppressSplitClick = false;
+function applySplitPct(pct) {
+  const w = $("#rp-dual");
+  if (!w) return;
+  splitPct = clamp(pct, 18, 82);
+  w.style.setProperty("--split-l", splitPct.toFixed(2));
+  w.style.setProperty("--split-r", (100 - splitPct).toFixed(2));
+  const tip = $("#rp-split-tip");
+  if (tip) tip.textContent = Math.round(splitPct) + "% : " + Math.round(100 - splitPct) + "%";
+}
+function scheduleSplitMeasure() {
+  if (splitRaf) return;
+  splitRaf = requestAnimationFrame(() => {
+    splitRaf = 0;
+    measureStageBase("left");
+    measureStageBase("right");
+  });
+}
+const splitterEl = $("#rp-splitter");
+splitterEl?.addEventListener("pointerdown", e => {
+  if (e.button !== 0 || viewMode !== "dual") return;
+  const w = $("#rp-dual");
+  if (!w) return;
+  const fromBtn = !!e.target.closest("button[data-dir]");
+  splitDrag = { id: e.pointerId, startX: e.clientX, active: !fromBtn };
+  if (!fromBtn) {
+    e.preventDefault();
+    w.classList.add("is-resizing");
+    document.body.classList.add("is-col-resizing");
+    try { splitterEl.setPointerCapture(e.pointerId); } catch {}
+  }
+});
+window.addEventListener("pointermove", e => {
+  if (!splitDrag || e.pointerId !== splitDrag.id) return;
+  const w = $("#rp-dual");
+  if (!w) return;
+  if (!splitDrag.active) {
+    if (Math.abs(e.clientX - splitDrag.startX) < 5) return;
+    splitDrag.active = true;
+    w.classList.add("is-resizing");
+    document.body.classList.add("is-col-resizing");
+    try { splitterEl?.setPointerCapture(e.pointerId); } catch {}
+  }
+  const rect = w.getBoundingClientRect();
+  if (rect.width > 40) {
+    applySplitPct(((e.clientX - rect.left) / rect.width) * 100);
+    scheduleSplitMeasure();
+  }
+});
+function endSplitDrag(e) {
+  if (!splitDrag || (e && e.pointerId !== splitDrag.id)) return;
+  const wasActive = splitDrag.active;
+  const pid = splitDrag.id;
+  splitDrag = null;
+  $("#rp-dual")?.classList.remove("is-resizing");
+  document.body.classList.remove("is-col-resizing");
+  try { splitterEl?.releasePointerCapture(pid); } catch {}
+  if (wasActive) {
+    suppressSplitClick = true;
+    setTimeout(() => { suppressSplitClick = false; }, 0);
+    measureStageBase("left");
+    measureStageBase("right");
+    updateJxTextScale();
+  }
+}
+window.addEventListener("pointerup", endSplitDrag);
+window.addEventListener("pointercancel", endSplitDrag);
+splitterEl?.addEventListener("dblclick", e => {
+  if (viewMode !== "dual" || e.target.closest("button[data-dir]")) return;
+  applySplitPct(50);
+  clearTimeout(splitAnimTimer);
+  requestAnimationFrame(() => { measureStageBase("left"); measureStageBase("right"); });
+  splitAnimTimer = setTimeout(() => { measureStageBase("left"); measureStageBase("right"); updateJxTextScale(); }, 470);
+});
+splitterEl?.addEventListener("click", e => {
+  if (suppressSplitClick) return;
   const b = e.target.closest("button[data-dir]"); if (!b) return;
   const dir = b.dataset.dir;
   if (viewMode !== "dual") setViewMode("dual");
@@ -6144,6 +6240,48 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
       if (cs.subTab === "preview") schedulePreviewRefresh(); else requestAnimationFrame(updateTransforms);
     });
     $("previewDevices").addEventListener("click", e => { const b = e.target.closest("button[data-dev]"); if (!b) return; cs.previewDevice = b.dataset.dev; renderControls(); });
+
+    // 编辑工作台双屏中央可拖拽分隔条（左右拖动调比例 · 双击恢复 50:50）
+    (() => {
+      const sp = $("stageSplitter"), stg = $("compareStage");
+      if (!sp || !stg) return;
+      let drag = null, raf = 0;
+      const setSplit = pct => {
+        const p = clamp(pct, 20, 80);
+        stg.style.setProperty("--split-l", p.toFixed(2) + "fr");
+        stg.style.setProperty("--split-r", (100 - p).toFixed(2) + "fr");
+      };
+      sp.addEventListener("pointerdown", e => {
+        if (e.button !== 0 || stg.classList.contains("no-blueprint")) return;
+        e.preventDefault();
+        drag = { id: e.pointerId };
+        stg.classList.add("is-resizing");
+        document.body.classList.add("is-col-resizing");
+        try { sp.setPointerCapture(e.pointerId); } catch {}
+      });
+      window.addEventListener("pointermove", e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const rect = stg.getBoundingClientRect();
+        const innerW = Math.max(40, rect.width - 20);
+        setSplit(((e.clientX - rect.left - 10) / innerW) * 100);
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateTransforms(); });
+      });
+      const end = e => {
+        if (!drag || (e && e.pointerId !== drag.id)) return;
+        const pid = drag.id; drag = null;
+        stg.classList.remove("is-resizing");
+        document.body.classList.remove("is-col-resizing");
+        try { sp.releasePointerCapture(pid); } catch {}
+        updateTransforms();
+      };
+      window.addEventListener("pointerup", end);
+      window.addEventListener("pointercancel", end);
+      sp.addEventListener("dblclick", () => {
+        setSplit(50);
+        requestAnimationFrame(updateTransforms);
+        toast("已恢复双屏 50% : 50% 等分");
+      });
+    })();
 
     // 右图「↻ 姿态」浮层开关
     $("btnPosturePop")?.addEventListener("click", e => {

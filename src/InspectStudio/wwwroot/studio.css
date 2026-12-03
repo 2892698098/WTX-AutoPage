@@ -369,12 +369,60 @@ button { background: transparent; border: none; cursor: pointer; font-size: 12px
 
 /* 全屏画布 */
 .compare-stage {
+  --split-l: 50fr;
+  --split-r: 50fr;
   position: relative; flex: 1; min-height: 0;
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 10px; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, var(--split-l)) 10px minmax(0, var(--split-r)); gap: 0; padding: 10px; overflow: hidden;
 }
 .compare-stage.no-blueprint { grid-template-columns: minmax(0, 1fr); }
-.compare-stage.no-blueprint .pane-left { display: none; }
+.compare-stage.no-blueprint .pane-left,
+.compare-stage.no-blueprint .stage-splitter { display: none; }
 .compare-stage.hidden { display: none; }
+.compare-stage.is-resizing .viewport { pointer-events: none; }
+body.is-col-resizing, body.is-col-resizing * { cursor: col-resize !important; user-select: none !important; }
+
+.stage-splitter {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  cursor: col-resize; touch-action: none; user-select: none;
+  z-index: 18;
+}
+.stage-splitter::before {
+  content: "";
+  position: absolute; top: 14px; bottom: 14px; left: 50%;
+  width: 3px; transform: translateX(-50%); border-radius: 999px;
+  background: rgba(148, 163, 184, .28);
+  transition: background 150ms var(--ease), width 150ms var(--ease), box-shadow 150ms var(--ease);
+}
+.stage-splitter:hover::before,
+.compare-stage.is-resizing .stage-splitter::before {
+  width: 4px;
+  background: linear-gradient(180deg, rgba(37, 99, 235, .32), rgba(14, 165, 233, .92) 50%, rgba(37, 99, 235, .32));
+  box-shadow: 0 0 10px rgba(14, 165, 233, .42);
+}
+.stage-splitter-grip {
+  position: relative; z-index: 1;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 7px 2.5px; border-radius: 999px;
+  background: var(--surface-strong);
+  border: 1px solid var(--glass-rim);
+  box-shadow: var(--shadow-1);
+  opacity: .72;
+  transition: opacity 150ms var(--ease), transform 150ms var(--ease), border-color 150ms var(--ease);
+}
+.stage-splitter-grip i {
+  display: block; width: 3px; height: 3px; border-radius: 50%;
+  background: var(--ink-3);
+  transition: background 150ms var(--ease);
+}
+.stage-splitter:hover .stage-splitter-grip,
+.compare-stage.is-resizing .stage-splitter-grip {
+  opacity: 1; transform: scale(1.06); border-color: rgba(14, 165, 233, .55);
+}
+.stage-splitter:hover .stage-splitter-grip i,
+.compare-stage.is-resizing .stage-splitter-grip i {
+  background: var(--accent);
+}
 
 /* 双屏选完左图后的居中浮动引导条 */
 .pending-banner {
