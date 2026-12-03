@@ -803,6 +803,84 @@
     body.embed-mode .feature-card.visible { transform: none; }
   }
 
+  /* ==================== 自动操作演示模式导播条 (Guided Auto-Demo HUD) ==================== */
+  .sg-demo-btn {
+    margin-left: 2px; padding: 3px 10px; border-radius: 999px;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(14, 165, 233, 0.14));
+    color: #047857; font-size: 11px; font-weight: 700; cursor: pointer;
+    transition: all 0.16s ease; white-space: nowrap;
+  }
+  .sg-demo-btn:hover { background: linear-gradient(135deg, #059669, #0284c7); color: #fff; border-color: transparent; }
+  body:not(.light-theme) .sg-demo-btn { color: #6ee7b7; }
+
+  body.demo-running #sim-guide { display: none !important; }
+  #demo-bar {
+    position: fixed; top: 52px; left: 50%; transform: translateX(-50%);
+    z-index: 92; width: min(860px, calc(100vw - 28px));
+    background: var(--hud-bg-solid);
+    backdrop-filter: blur(24px) saturate(195%); -webkit-backdrop-filter: blur(24px) saturate(195%);
+    border: 1px solid var(--hud-border); border-radius: 16px;
+    box-shadow: 0 18px 44px -10px rgba(15, 23, 42, 0.28);
+    overflow: hidden; display: none; flex-direction: column;
+  }
+  body.demo-running #demo-bar { display: flex; animation: dmIn 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+  body.demo-running.sw-fullscreen #demo-bar { top: auto; bottom: 18px; }
+  @keyframes dmIn { from { opacity: 0; transform: translateX(-50%) translateY(-8px) scale(0.98); } to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); } }
+  .dm-main { display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 13px; }
+  .dm-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+    border-radius: 999px; background: var(--accent-glow); color: var(--accent);
+    font-size: 11px; font-weight: 800; white-space: nowrap; flex-shrink: 0;
+    font-family: Consolas, "Cascadia Mono", monospace;
+  }
+  .dm-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #10b981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
+    animation: dmPulse 1.3s ease-in-out infinite;
+  }
+  body.demo-paused .dm-dot { background: #f59e0b; box-shadow: none; animation: none; }
+  @keyframes dmPulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.38); opacity: 0.45; } }
+  .dm-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .dm-txt strong { font-size: 13px; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dm-txt span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dm-acts { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .dm-btn {
+    border: 1px solid var(--hud-border); background: rgba(148, 163, 184, 0.10);
+    color: var(--text); padding: 4px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .dm-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .dm-btn.dm-exit { background: rgba(15, 23, 42, 0.84); color: #f8fafc; border-color: rgba(148, 163, 184, 0.35); }
+  .dm-btn.dm-exit:hover { background: #0f172a; color: #fff; }
+  .dm-track { width: 100%; height: 3px; background: rgba(148, 163, 184, 0.18); }
+  .dm-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #2563eb, #0ea5e9, #10b981); transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+
+  .part-card.demo-hl {
+    border-color: #2563eb !important;
+    background: rgba(37, 99, 235, 0.15) !important;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.42), 0 8px 18px rgba(37, 99, 235, 0.25) !important;
+    transform: translateY(-3px) scale(1.03);
+  }
+  html[data-ui="industrial"] body.light-theme #demo-bar {
+    border-radius: 7px; backdrop-filter: none; -webkit-backdrop-filter: none;
+    background: #ffffff; border: 1px solid #cbd5e1; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  }
+  html[data-ui="industrial"] body.light-theme .dm-pill,
+  html[data-ui="industrial"] body.light-theme .dm-btn,
+  html[data-ui="industrial"] body.light-theme .sg-demo-btn { border-radius: 4px; }
+  html[data-ui="industrial"] body.light-theme .sg-demo-btn { background: #eaf2fa; border-color: #93b7dc; color: #0f4c81; }
+  html[data-ui="industrial"] body.light-theme .sg-demo-btn:hover { background: #0f4c81; color: #fff; }
+  html[data-ui="industrial"] body.light-theme .dm-fill { background: #0f4c81; }
+  @media (max-width: 760px) {
+    #demo-bar { top: 46px; width: calc(100vw - 16px); }
+    .dm-main { flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
+    .dm-txt { flex: 1 1 100%; order: 2; }
+    .dm-acts { margin-left: auto; }
+    .dm-txt span { white-space: normal; }
+  }
+
 </style>
 </head>
 <body class="light-theme">
@@ -831,6 +909,23 @@
   <span style="opacity:0.35;">→</span>
   <span class="sg-step" id="sg-4"><span class="sg-num">4</span>选工具/一键测</span>
   <button class="sg-zoom-btn" id="btn-focus-screen" title="全屏操作软件 / 返回 3D 工作桌">⛶ 全屏软件</button>
+  <button class="sg-demo-btn" id="btn-auto-demo" title="自动操作演示闪测仪完整使用流程">▶ 自动演示</button>
+</div>
+<div id="demo-bar" role="region" aria-label="自动演示导播控制">
+  <div class="dm-main">
+    <span class="dm-pill"><i class="dm-dot"></i><span id="dm-step-tag">自动演示 1/7</span></span>
+    <div class="dm-txt">
+      <strong id="dm-title">准备启动演示…</strong>
+      <span id="dm-sub">全流程自动操作演示 JX-SCC100X80-19X16 双视野闪测仪</span>
+    </div>
+    <div class="dm-acts">
+      <button type="button" class="dm-btn" id="dm-pause" title="暂停或继续演示">⏸ 暂停</button>
+      <button type="button" class="dm-btn" id="dm-next" title="立即跳到下一步">⏭ 下一步</button>
+      <button type="button" class="dm-btn" id="dm-replay" title="从第 1 步重新播放">↻ 重播</button>
+      <button type="button" class="dm-btn dm-exit" id="dm-stop" title="结束自动演示并自己上手操作">✕ 接管操作</button>
+    </div>
+  </div>
+  <div class="dm-track"><div class="dm-fill" id="dm-fill"></div></div>
 </div>
 <div id="drop-banner">松开鼠标 · 将工件放置到左侧 3D 玻璃载物台</div>
 
@@ -8672,6 +8767,7 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
     }
 
     function exitSimulationMode() {
+      if (typeof stopAutoDemo === "function") stopAutoDemo(false);
       if (simFullscreen) setSwFullscreen(false);
       cancelAutoFocus();
       simState.active = false;
@@ -8685,6 +8781,217 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
       applyZStageElevation(0);
       if (typeof updateMonitorPreviewCanvas === "function") updateMonitorPreviewCanvas();
     }
+
+
+    // ======================== 7 步全流程自动演示模式 (Guided Auto-Demo) ========================
+    const DEMO_STEPS = [
+      {
+        title: "步骤 1 · 按下机身 OPEN 一键开机",
+        sub: "轻按 47° 前面板 CNC 不锈钢 OPEN 按键，设备自检并点亮 JONVIS 闪测仪系统",
+        duration: 3000,
+        run(sched) {
+          if (simFullscreen) setSwFullscreen(false);
+          clearWorkpieceFromStage();
+          shutdownSoftware();
+          simState.focusZ = 18.0; simState.curStageZ = 18.0; applyZStageElevation(18.0);
+          simState.frontLight = 85; simState.backLight = 195; updateLightingAndFocusUI();
+          flyCameraTo([210, 345, 760], [85, 220, 115], false);
+          targetHalo = 1.0;
+          sched(() => {
+            simState.btnPressAnim = 1.0;
+            bootSoftware(true);
+            flyCameraTo(SCENES.sim.camPos, SCENES.sim.camTarget, false);
+          }, 1250);
+        }
+      },
+      {
+        title: "步骤 2 · 免工装平放待测工件（精密法兰盘）",
+        sub: "无需定位夹具，将工件任意角度平放至 120×120 mm 金晶超白玻璃载物台",
+        duration: 3200,
+        run(sched) {
+          if (!simState.swBooted) bootSoftware(false);
+          flyCameraTo(SCENES.sim.camPos, SCENES.sim.camTarget, false);
+          const card = document.querySelector('.part-card[data-wp="flange"]');
+          document.querySelectorAll('.part-card').forEach(c => c.classList.remove('demo-hl'));
+          if (card) card.classList.add('demo-hl');
+          sched(() => {
+            placeWorkpieceOnStage("flange", 4.0, -2.2);
+            simState.wpRot = 0.26;
+            syncWorkpiece3DPose();
+            if (card) card.classList.remove('demo-hl');
+          }, 850);
+        }
+      },
+      {
+        title: "步骤 3 · Z 轴载物台自动对比度寻峰对焦",
+        sub: "定焦双远心镜头保持恒定倍率，载物台 Z 轴自动升降完成粗扫 + 精扫清晰度锁峰",
+        duration: 4400,
+        run(sched) {
+          if (!simState.workpiece) placeWorkpieceOnStage("flange", 4.0, -2.2);
+          flyCameraTo([310, 425, 1220], [260, 325, -15], false);
+          simState.focusZ = 18.0; simState.curStageZ = 18.0; applyZStageElevation(18.0);
+          updateLightingAndFocusUI();
+          sched(() => {
+            startAutoFocus({ runMeasureAfter: false });
+          }, 350);
+          sched(() => {
+            simState.frontLight = 95; simState.backLight = 205;
+            updateLightingAndFocusUI();
+          }, 2600);
+        }
+      },
+      {
+        title: "步骤 4 · 加载标准程序并按下 OPEN 一键全尺寸测量",
+        sub: "自动识别工件任意摆放姿态，双远心光路一次成像，毫秒级输出全项公差 OK 判定",
+        duration: 3600,
+        run(sched) {
+          cancelAutoFocus();
+          simState.focusZ = 0.0; simState.curStageZ = 0.0; applyZStageElevation(0.0);
+          updateLightingAndFocusUI();
+          flyCameraTo(SCENES.sim.camPos, SCENES.sim.camTarget, false);
+          loadPresetProgram();
+          sched(() => {
+            simState.btnPressAnim = 1.0;
+            runOneClickMeasurement(true, true);
+          }, 1100);
+        }
+      },
+      {
+        title: "步骤 5 · 放大查看 19×16 高倍精密视野与判定明细",
+        sub: "同轴一键切换 100×80 大视野 / 19×16 高倍视野，核验微米级孔径与形位公差结果表",
+        duration: 4200,
+        run(sched) {
+          if (!simState.workpiece) placeWorkpieceOnStage("flange", 4.0, -2.2);
+          cancelAutoFocus(); simState.focusZ = 0.0; simState.curStageZ = 0.0; applyZStageElevation(0.0); updateLightingAndFocusUI();
+          if (!simState.results.length) loadPresetProgram();
+          if (document.getElementById("sw-judge")?.textContent !== "OK") runOneClickMeasurement(false, true);
+          setSwFullscreen(true);
+          sched(() => {
+            document.querySelector('[data-camfov="narrow"]')?.click();
+          }, 1350);
+          sched(() => {
+            document.querySelector('[data-camfov="wide"]')?.click();
+          }, 3350);
+        }
+      },
+      {
+        title: "步骤 6 · 换料抽检：自动拦截超差不良品（NG 预警）",
+        sub: "放上中心孔超差 +0.18 mm 的法兰不良品，按 OPEN 立即触发红灯与超差项标红报警",
+        duration: 4200,
+        run(sched) {
+          setSwFullscreen(false);
+          document.querySelector('[data-camfov="wide"]')?.click();
+          flyCameraTo(SCENES.sim.camPos, SCENES.sim.camTarget, false);
+          const ngCard = document.querySelector('.part-card[data-wp="flange_ng"]');
+          document.querySelectorAll('.part-card').forEach(c => c.classList.remove('demo-hl'));
+          if (ngCard) ngCard.classList.add('demo-hl');
+          sched(() => {
+            placeWorkpieceOnStage("flange_ng", -2.8, 1.8);
+            simState.wpRot = -0.18;
+            syncWorkpiece3DPose();
+            simState.focusZ = 0.0; simState.curStageZ = 0.0; applyZStageElevation(0.0);
+            updateLightingAndFocusUI();
+            if (ngCard) ngCard.classList.remove('demo-hl');
+          }, 850);
+          sched(() => {
+            loadPresetProgram();
+            simState.btnPressAnim = 1.0;
+            runOneClickMeasurement(true, true);
+          }, 1850);
+        }
+      },
+      {
+        title: "演示完成 · 欢迎亲自上手交互体验",
+        sub: "您现在可自由拖拽下方 5 款工件、升降平台调焦、调光或点击「↻ 重播」再看一遍",
+        duration: 0,
+        run() {
+          if (simFullscreen) setSwFullscreen(false);
+          document.querySelectorAll('.part-card').forEach(c => c.classList.remove('demo-hl'));
+          flyCameraTo(SCENES.sim.camPos, SCENES.sim.camTarget, false);
+          showCamToast("自动演示完成！您可以继续亲自操作体验", "ok");
+        }
+      }
+    ];
+
+    const demoCtrl = { running: false, paused: false, idx: 0, timers: [] };
+    function clearDemoTimers() {
+      while (demoCtrl.timers.length) clearTimeout(demoCtrl.timers.pop());
+    }
+    function updateDemoBarUi() {
+      const total = DEMO_STEPS.length;
+      const st = DEMO_STEPS[demoCtrl.idx] || DEMO_STEPS[0];
+      const tag = document.getElementById("dm-step-tag");
+      const title = document.getElementById("dm-title");
+      const sub = document.getElementById("dm-sub");
+      const fill = document.getElementById("dm-fill");
+      const pBtn = document.getElementById("dm-pause");
+      const nBtn = document.getElementById("dm-next");
+      if (tag) tag.textContent = demoCtrl.paused ? ("已暂停 " + (demoCtrl.idx + 1) + "/" + total) : ("自动演示 " + (demoCtrl.idx + 1) + "/" + total);
+      if (title) title.textContent = st.title;
+      if (sub) sub.textContent = st.sub;
+      if (fill) fill.style.width = (((demoCtrl.idx + 1) / total) * 100).toFixed(1) + "%";
+      if (pBtn) pBtn.textContent = demoCtrl.paused ? "▶ 继续" : "⏸ 暂停";
+      if (nBtn) nBtn.style.display = demoCtrl.idx >= total - 1 ? "none" : "";
+      document.body.classList.toggle("demo-paused", demoCtrl.paused);
+    }
+    function runDemoStep(idx) {
+      clearDemoTimers();
+      if (!demoCtrl.running) return;
+      demoCtrl.idx = Math.max(0, Math.min(DEMO_STEPS.length - 1, idx));
+      demoCtrl.paused = false;
+      updateDemoBarUi();
+      const st = DEMO_STEPS[demoCtrl.idx];
+      const sched = (fn, ms) => {
+        const tid = setTimeout(() => { if (demoCtrl.running && !demoCtrl.paused) fn(); }, ms);
+        demoCtrl.timers.push(tid);
+      };
+      st.run(sched);
+      if (st.duration > 0) {
+        const nextTid = setTimeout(() => {
+          if (demoCtrl.running && !demoCtrl.paused) runDemoStep(demoCtrl.idx + 1);
+        }, st.duration);
+        demoCtrl.timers.push(nextTid);
+      }
+    }
+    function startAutoDemo(fromStep = 0) {
+      if (!simState.active) activateScene("sim");
+      demoCtrl.running = true;
+      demoCtrl.paused = false;
+      document.body.classList.add("demo-running");
+      document.body.classList.remove("demo-paused");
+      runDemoStep(fromStep);
+    }
+    function stopAutoDemo(keepState = true) {
+      if (!demoCtrl.running) return;
+      clearDemoTimers();
+      demoCtrl.running = false;
+      demoCtrl.paused = false;
+      document.body.classList.remove("demo-running", "demo-paused");
+      document.querySelectorAll(".part-card").forEach(c => c.classList.remove("demo-hl"));
+      if (keepState) updateSimGuide();
+    }
+    document.getElementById("btn-auto-demo")?.addEventListener("click", () => startAutoDemo(0));
+    document.getElementById("dm-pause")?.addEventListener("click", () => {
+      if (!demoCtrl.running) return;
+      if (demoCtrl.paused) {
+        demoCtrl.paused = false;
+        runDemoStep(demoCtrl.idx);
+      } else {
+        clearDemoTimers();
+        demoCtrl.paused = true;
+        cancelAutoFocus();
+        updateDemoBarUi();
+      }
+    });
+    document.getElementById("dm-next")?.addEventListener("click", () => {
+      if (!demoCtrl.running) return;
+      runDemoStep(demoCtrl.idx + 1);
+    });
+    document.getElementById("dm-replay")?.addEventListener("click", () => startAutoDemo(0));
+    document.getElementById("dm-stop")?.addEventListener("click", () => {
+      stopAutoDemo(true);
+      showCamToast("已切换为手动操作 · 您可自由体验闪测仪", "info");
+    });
 
     function updateSimulationFrame(dt, elapsed) {
       if (!simState.active) {
@@ -8935,6 +9242,7 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
         handleViewportResize();
         if (!rp3dRafId) rp3dRafId = requestAnimationFrame(animate);
       } else if (rp3dRafId) {
+        if (typeof stopAutoDemo === "function") stopAutoDemo(false);
         cancelAnimationFrame(rp3dRafId);
         rp3dRafId = 0;
       }
@@ -8976,8 +9284,14 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
         setRp3dActive(!!d.active);
       } else if (d.type === "rp3dEnterTrial") {
         setRp3dActive(true);
+        stopAutoDemo(false);
         activateScene("sim");
         refreshExpandBtnLabel();
+      } else if (d.type === "rp3dStartDemo") {
+        setRp3dActive(true);
+        activateScene("sim");
+        refreshExpandBtnLabel();
+        setTimeout(() => startAutoDemo(0), 220);
       } else if (d.type === "rp3dExitTrial") {
         if (simState.active) activateScene("overview");
         refreshExpandBtnLabel();
