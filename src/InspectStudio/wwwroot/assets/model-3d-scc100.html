@@ -665,6 +665,8 @@
   body.embed-mode .bottom-dock { bottom: 16px; padding: 5px; gap: 4px; }
   body.embed-mode .dock-btn { padding: 6px 13px; font-size: 12px; }
   body.embed-mode .gesture-hint { display: none; }
+  body.embed-mode:not(.sim-mode) .title-pill { display: none; }
+  body.embed-mode:not(.sim-mode) .top-hud { justify-content: flex-end; }
   body.embed-mode #btn-expand.active { background: #0f172a; color: #fff; border-color: rgba(148,163,184,0.45); font-weight: 600; }
   body.embed-mode .feature-card { right: 14px; width: 296px; max-height: calc(100vh - 122px); padding: 14px 15px 13px; }
   body.embed-mode.sim-mode #sim-guide { top: 50px; }
@@ -707,8 +709,11 @@
     color: #1d4ed8;
     font-weight: 600;
   }
-  html[data-ui="glass"] body.light-theme .dock-btn.sim-cta {
+  html[data-ui="glass"] body.light-theme .dock-btn.sim-cta,
+  html[data-ui="glass"] body.light-theme .dock-btn.sim-cta.active {
     background: linear-gradient(135deg, #2563eb, #0ea5e9);
+    color: #ffffff;
+    border-color: rgba(147, 197, 253, 0.72);
     box-shadow: 0 6px 16px -4px rgba(37, 99, 235, 0.45);
   }
   html[data-ui="glass"] #loading { background: #eaf2fc; }
@@ -768,7 +773,8 @@
     box-shadow: none;
     font-weight: 700;
   }
-  html[data-ui="industrial"] body.light-theme .dock-btn.sim-cta {
+  html[data-ui="industrial"] body.light-theme .dock-btn.sim-cta,
+  html[data-ui="industrial"] body.light-theme .dock-btn.sim-cta.active {
     background: #0f4c81;
     border-color: #0f4c81;
     color: #ffffff;
@@ -7130,8 +7136,9 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
     }
 
     function updateEnvironmentVisibility(sceneId) {
-      const showBench = sceneId !== "explode";
-      const showMonitor = sceneId !== "explode" && sceneId !== "optics";
+      const soloOnly = (typeof isEmbed !== "undefined" && isEmbed && sceneId !== "sim");
+      const showBench = soloOnly ? false : (sceneId !== "explode");
+      const showMonitor = soloOnly ? false : (sceneId !== "explode" && sceneId !== "optics");
       workbenchGroup.visible = showBench;
       monitorGroup.visible = showMonitor;
       pedestal.visible = !showBench;
@@ -8644,6 +8651,13 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
 
     function enterSimulationMode(instant = false) {
       simState.active = true;
+      if (typeof isEmbed !== "undefined" && isEmbed) {
+        controls.autoRotate = false;
+        document.getElementById("btn-autorotate")?.classList.remove("active");
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: "rp3dTrialState", active: true }, "*");
+        }
+      }
       if (simFullscreen) setSwFullscreen(false);
       const b1 = document.getElementById("btn-focus-screen");
       const b2 = document.getElementById("sw-btn-zoom");
@@ -8661,6 +8675,9 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
       if (simFullscreen) setSwFullscreen(false);
       cancelAutoFocus();
       simState.active = false;
+      if (typeof isEmbed !== "undefined" && isEmbed && window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "rp3dTrialState", active: false }, "*");
+      }
       document.body.classList.remove("sim-mode");
       topLedRingMat.opacity = 0;
       dropRingMesh.material.opacity = 0;
@@ -8760,6 +8777,23 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
     const isEmbed = hashParams.get("embed") === "1" || (window.parent && window.parent !== window);
     if (isEmbed) {
       document.body.classList.add("embed-mode");
+      SCENES.overview.title = "单机 360° 外观总览";
+      SCENES.overview.camPos = [780, 570, 1580];
+      SCENES.overview.camTarget = [0, 345, 8];
+      SCENES.overview.beam = 0.52;
+      SCENES.sim.camPos = [415, 485, 1520];
+      SCENES.sim.camTarget = [395, 375, -35];
+      const simDockBtn = document.querySelector('.dock-btn[data-scene="sim"]');
+      if (simDockBtn) simDockBtn.textContent = "⚡ 体验使用";
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.85;
+      document.getElementById("btn-autorotate")?.classList.add("active");
+      controls.addEventListener("start", () => {
+        if (controls.autoRotate) {
+          controls.autoRotate = false;
+          document.getElementById("btn-autorotate")?.classList.remove("active");
+        }
+      });
       const initUi = (hashParams.get("ui") || document.documentElement.getAttribute("data-ui")) === "industrial" ? "industrial" : "glass";
       reportUiStyle = initUi;
       document.documentElement.setAttribute("data-ui", initUi);
@@ -8906,8 +8940,26 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
       }
     }
     const btnExpand = document.getElementById("btn-expand");
+    let rp3dIsExpanded = false;
+    function refreshExpandBtnLabel() {
+      if (!btnExpand) return;
+      if (simState.active) {
+        btnExpand.textContent = "← 退出体验";
+        btnExpand.classList.add("active");
+      } else {
+        btnExpand.textContent = rp3dIsExpanded ? "✕ 退出全屏" : "⛶ 全屏展厅";
+        btnExpand.classList.toggle("active", rp3dIsExpanded);
+      }
+    }
     if (btnExpand) {
       btnExpand.addEventListener("click", () => {
+        if (simState.active) {
+          activateScene("overview");
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: "rp3dExitExpand" }, "*");
+          }
+          return;
+        }
         if (window.parent && window.parent !== window) {
           window.parent.postMessage({ type: "rp3dToggleExpand" }, "*");
         }
@@ -8922,18 +8974,26 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
         applyTheme();
       } else if (d.type === "rp3dSetActive") {
         setRp3dActive(!!d.active);
+      } else if (d.type === "rp3dEnterTrial") {
+        setRp3dActive(true);
+        activateScene("sim");
+        refreshExpandBtnLabel();
+      } else if (d.type === "rp3dExitTrial") {
+        if (simState.active) activateScene("overview");
+        refreshExpandBtnLabel();
+      } else if (d.type === "rp3dSetScene" && d.scene && SCENES[d.scene]) {
+        activateScene(d.scene);
+        refreshExpandBtnLabel();
       } else if (d.type === "rp3dExpandState") {
-        const exp = !!d.expanded;
-        if (btnExpand) {
-          btnExpand.textContent = exp ? "✕ 退出全屏" : "⛶ 全屏展厅";
-          btnExpand.classList.toggle("active", exp);
-        }
+        rp3dIsExpanded = !!d.expanded;
+        refreshExpandBtnLabel();
         setTimeout(handleViewportResize, 50);
         setTimeout(handleViewportResize, 260);
       }
     });
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && isEmbed && !document.body.classList.contains("sw-fullscreen")) {
+        if (simState.active) activateScene("overview");
         if (window.parent && window.parent !== window) {
           window.parent.postMessage({ type: "rp3dExitExpand" }, "*");
         }
