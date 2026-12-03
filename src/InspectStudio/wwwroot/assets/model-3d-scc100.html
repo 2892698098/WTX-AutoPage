@@ -881,6 +881,97 @@
     .dm-txt span { white-space: normal; }
   }
 
+  /* ==================== 演示模式：背景压暗聚光灯 + 虚拟鼠标指针 + 点击涟漪 ==================== */
+  #demo-spot-layer {
+    position: fixed; inset: 0; z-index: 88; pointer-events: none; overflow: hidden;
+    opacity: 0; transition: opacity 0.30s ease;
+  }
+  #demo-spot-layer.on { opacity: 1; }
+  #demo-spot-hole {
+    position: fixed; left: 50%; top: 50%; width: 92px; height: 92px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(56, 189, 248, 0.96);
+    box-shadow:
+      0 0 0 9999px rgba(7, 13, 25, 0.56),
+      0 0 0 6px rgba(56, 189, 248, 0.24),
+      0 0 28px rgba(14, 165, 233, 0.65),
+      inset 0 0 18px rgba(56, 189, 248, 0.20);
+    transition: left 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+                top 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+                width 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                height 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                border-radius 0.35s ease;
+    will-change: left, top, width, height;
+  }
+  #demo-spot-hole::after {
+    content: ""; position: absolute; inset: -9px; border-radius: inherit;
+    border: 2px solid rgba(125, 211, 252, 0.72);
+    animation: dmSpotPulse 1.45s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+  @keyframes dmSpotPulse {
+    0% { transform: scale(0.95); opacity: 0.92; }
+    100% { transform: scale(1.22); opacity: 0; }
+  }
+
+  #demo-cursor {
+    position: fixed; left: 0; top: 0; z-index: 95; pointer-events: none;
+    opacity: 0;
+    transform: translate3d(50vw, 50vh, 0);
+    transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+    will-change: transform, opacity;
+  }
+  #demo-cursor.on { opacity: 1; }
+  #demo-cursor.dragging { transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease; }
+  .dm-cur-svg {
+    width: 30px; height: 34px; display: block;
+    transform-origin: 4px 3px;
+    filter: drop-shadow(0 5px 12px rgba(2, 6, 23, 0.55));
+    transition: transform 0.14s ease;
+  }
+  #demo-cursor.clicking .dm-cur-svg { transform: scale(0.80) translate(1px, 2px); }
+  .dm-cur-ripple {
+    position: absolute; left: 4px; top: 3px; width: 12px; height: 12px;
+    margin: -6px 0 0 -6px; border-radius: 50%;
+    border: 2.5px solid #38bdf8; background: rgba(56, 189, 248, 0.35);
+    opacity: 0; pointer-events: none;
+  }
+  #demo-cursor.rippling .dm-cur-ripple { animation: dmRipple 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+  @keyframes dmRipple {
+    0% { transform: scale(0.6); opacity: 1; }
+    100% { transform: scale(5.2); opacity: 0; }
+  }
+  .dm-cur-tag {
+    position: absolute; left: 26px; top: 22px;
+    padding: 6px 13px; border-radius: 999px;
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.94), rgba(30, 41, 59, 0.90));
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(125, 211, 252, 0.55);
+    color: #f8fafc; font-size: 12.5px; font-weight: 700; white-space: nowrap;
+    box-shadow: 0 10px 26px rgba(2, 6, 23, 0.45);
+    display: inline-flex; align-items: center; gap: 6px;
+    letter-spacing: 0.01em;
+  }
+  #demo-cursor.tag-left .dm-cur-tag { left: auto; right: 16px; }
+  #demo-cursor.tag-up .dm-cur-tag { top: -38px; }
+  .dm-cur-carry {
+    display: none; position: absolute; left: 14px; top: 18px;
+    padding: 4px 10px; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.95); color: #0f172a;
+    border: 2px solid #0ea5e9; font-size: 11px; font-weight: 800; white-space: nowrap;
+    box-shadow: 0 10px 24px rgba(2, 132, 199, 0.38);
+  }
+  #demo-cursor.carrying .dm-cur-carry { display: inline-flex; align-items: center; gap: 5px; }
+  #demo-cursor.carrying .dm-cur-tag { top: 48px; }
+  html[data-ui="industrial"] body.light-theme #demo-spot-hole {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 9999px rgba(10, 18, 30, 0.58), 0 0 0 4px rgba(56, 189, 248, 0.28);
+  }
+  html[data-ui="industrial"] body.light-theme .dm-cur-tag {
+    border-radius: 5px; background: #111827; border-color: #38bdf8; backdrop-filter: none;
+  }
+  /* Elevate demo bar cleanly above spotlight & cursor */
+  #demo-bar { z-index: 98 !important; }
+
 </style>
 </head>
 <body class="light-theme">
@@ -926,6 +1017,17 @@
     </div>
   </div>
   <div class="dm-track"><div class="dm-fill" id="dm-fill"></div></div>
+</div>
+<div id="demo-spot-layer" aria-hidden="true">
+  <div id="demo-spot-hole"></div>
+</div>
+<div id="demo-cursor" aria-hidden="true">
+  <span class="dm-cur-ripple"></span>
+  <svg class="dm-cur-svg" viewBox="0 0 28 32" fill="none">
+    <path d="M4 2.5L4 25.5L9.8 20.1L14.2 29.2L18.1 27.3L13.7 18.2L22.2 18.2L4 2.5Z" fill="#0f172a" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round"/>
+  </svg>
+  <span class="dm-cur-carry" id="dm-cur-carry"></span>
+  <span class="dm-cur-tag" id="dm-cur-tag">点击操作</span>
 </div>
 <div id="drop-banner">松开鼠标 · 将工件放置到左侧 3D 玻璃载物台</div>
 
@@ -8783,13 +8885,106 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
     }
 
 
-    // ======================== 7 步全流程自动演示模式 (Guided Auto-Demo) ========================
+    // ======================== 7 步全流程自动演示模式（背景压暗聚光灯 + 虚拟鼠标点击/拖拽引导） ========================
+    const spotLayerEl = document.getElementById("demo-spot-layer");
+    const spotHoleEl  = document.getElementById("demo-spot-hole");
+    const curEl       = document.getElementById("demo-cursor");
+    const curTagEl    = document.getElementById("dm-cur-tag");
+    const curCarryEl  = document.getElementById("dm-cur-carry");
+    const _demoProj   = new THREE.Vector3();
+
+    function projectWorldToViewport(wx, wy, wz) {
+      camera.updateMatrixWorld();
+      _demoProj.set(wx, wy, wz).project(camera);
+      const vw = container.clientWidth || window.innerWidth;
+      const vh = container.clientHeight || window.innerHeight;
+      return {
+        x: (_demoProj.x * 0.5 + 0.5) * vw,
+        y: (-_demoProj.y * 0.5 + 0.5) * vh
+      };
+    }
+
+    function getTargetScreenBox(target) {
+      const vw = container.clientWidth || window.innerWidth;
+      const vh = container.clientHeight || window.innerHeight;
+      if (typeof target === "string") {
+        const el = document.querySelector(target);
+        if (el) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 4 && r.height > 4) {
+            const pad = 8;
+            return {
+              cx: r.left + r.width / 2,
+              cy: r.top + r.height / 2,
+              w: Math.max(48, r.width + pad * 2),
+              h: Math.max(36, r.height + pad * 2),
+              radius: "12px"
+            };
+          }
+        }
+      } else if (target && target.world) {
+        const pt = projectWorldToViewport(target.world[0], target.world[1], target.world[2]);
+        const w = target.w || 96, h = target.h || w;
+        return {
+          cx: Math.max(48, Math.min(vw - 48, pt.x)),
+          cy: Math.max(64, Math.min(vh - 48, pt.y)),
+          w, h,
+          radius: target.radius || (w === h ? "50%" : "22px")
+        };
+      }
+      return { cx: vw * 0.5, cy: vh * 0.5, w: 96, h: 96, radius: "50%" };
+    }
+
+    function focusSpotlightAt(target, label, opts = {}) {
+      if (!spotLayerEl || !spotHoleEl || !curEl) return null;
+      const box = getTargetScreenBox(target);
+      const vw = container.clientWidth || window.innerWidth;
+      const vh = container.clientHeight || window.innerHeight;
+      spotHoleEl.style.left = Math.round(box.cx - box.w / 2) + "px";
+      spotHoleEl.style.top = Math.round(box.cy - box.h / 2) + "px";
+      spotHoleEl.style.width = Math.round(box.w) + "px";
+      spotHoleEl.style.height = Math.round(box.h) + "px";
+      spotHoleEl.style.borderRadius = box.radius;
+      spotLayerEl.classList.add("on");
+
+      curEl.classList.toggle("dragging", !!opts.dragging);
+      curEl.classList.toggle("tag-left", box.cx > vw * 0.66);
+      curEl.classList.toggle("tag-up", box.cy > vh * 0.78);
+      if (opts.carry) {
+        curEl.classList.add("carrying");
+        if (curCarryEl) curCarryEl.textContent = opts.carry;
+      } else {
+        curEl.classList.remove("carrying");
+      }
+      if (curTagEl && label) curTagEl.textContent = label;
+      curEl.classList.add("on");
+      curEl.style.transform = "translate3d(" + Math.round(box.cx) + "px," + Math.round(box.cy) + "px,0)";
+      return box;
+    }
+
+    function pulseCursorClick() {
+      if (!curEl) return;
+      curEl.classList.remove("clicking", "rippling");
+      void curEl.offsetWidth;
+      curEl.classList.add("clicking", "rippling");
+      setTimeout(() => curEl.classList.remove("clicking"), 210);
+      setTimeout(() => curEl.classList.remove("rippling"), 680);
+    }
+
+    function clearSpotlight(keepCursor = false) {
+      spotLayerEl?.classList.remove("on");
+      if (!keepCursor && curEl) {
+        curEl.classList.remove("on", "clicking", "rippling", "carrying", "dragging");
+      }
+    }
+
     const DEMO_STEPS = [
       {
-        title: "步骤 1 · 按下机身 OPEN 一键开机",
-        sub: "轻按 47° 前面板 CNC 不锈钢 OPEN 按键，设备自检并点亮 JONVIS 闪测仪系统",
-        duration: 3000,
+        title: "步骤 1 · 点击机身 OPEN 按键开机",
+        sub: "聚光灯锁定 47° 前面板不锈钢 OPEN 启动键，虚拟鼠标演示一键开机唤醒系统",
+        duration: 4000,
         run(sched) {
+          clearSpotlight(false);
           if (simFullscreen) setSwFullscreen(false);
           clearWorkpieceFromStage();
           shutdownSoftware();
@@ -8798,106 +8993,171 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
           flyCameraTo([210, 345, 760], [85, 220, 115], false);
           targetHalo = 1.0;
           sched(() => {
+            focusSpotlightAt({ world: [0, 146, 198], w: 102, h: 102, radius: "50%" }, "👆 点击此处：机身 OPEN 启动键");
+          }, 850);
+          sched(() => {
+            pulseCursorClick();
             simState.btnPressAnim = 1.0;
             bootSoftware(true);
+          }, 1850);
+          sched(() => {
+            clearSpotlight(false);
             flyCameraTo(SCENES.sim.camPos, SCENES.sim.camTarget, false);
-          }, 1250);
+          }, 2450);
         }
       },
       {
-        title: "步骤 2 · 免工装平放待测工件（精密法兰盘）",
-        sub: "无需定位夹具，将工件任意角度平放至 120×120 mm 金晶超白玻璃载物台",
-        duration: 3200,
+        title: "步骤 2 · 从托盘拖放工件到 3D 载物台",
+        sub: "免工装平放：按住下方托盘中的「精密法兰盘」直接拖到超白玻璃载物台面",
+        duration: 4500,
         run(sched) {
+          clearSpotlight(false);
           if (!simState.swBooted) bootSoftware(false);
           flyCameraTo(SCENES.sim.camPos, SCENES.sim.camTarget, false);
           const card = document.querySelector('.part-card[data-wp="flange"]');
           document.querySelectorAll('.part-card').forEach(c => c.classList.remove('demo-hl'));
-          if (card) card.classList.add('demo-hl');
           sched(() => {
+            if (card) card.classList.add('demo-hl');
+            focusSpotlightAt('.part-card[data-wp="flange"]', "👆 按住拖起：精密法兰盘 (Ø46mm)");
+          }, 550);
+          sched(() => {
+            pulseCursorClick();
+          }, 1350);
+          sched(() => {
+            focusSpotlightAt(
+              { world: [0, 228, 66], w: 168, h: 118, radius: "24px" },
+              "🎯 拖放到此处：3D 超白玻璃载物台",
+              { dragging: true, carry: "⚙ 精密法兰盘" }
+            );
+          }, 1600);
+          sched(() => {
+            pulseCursorClick();
             placeWorkpieceOnStage("flange", 4.0, -2.2);
             simState.wpRot = 0.26;
             syncWorkpiece3DPose();
             if (card) card.classList.remove('demo-hl');
-          }, 850);
+          }, 2650);
+          sched(() => clearSpotlight(false), 3200);
         }
       },
       {
-        title: "步骤 3 · Z 轴载物台自动对比度寻峰对焦",
-        sub: "定焦双远心镜头保持恒定倍率，载物台 Z 轴自动升降完成粗扫 + 精扫清晰度锁峰",
-        duration: 4400,
+        title: "步骤 3 · 点击「自动对焦」触发 Z 轴寻峰",
+        sub: "点击软件中的自动对焦按钮，载物台 Z 轴自动升降并实时绘制对比度清晰度峰值",
+        duration: 5000,
         run(sched) {
+          clearSpotlight(false);
           if (!simState.workpiece) placeWorkpieceOnStage("flange", 4.0, -2.2);
           flyCameraTo([310, 425, 1220], [260, 325, -15], false);
           simState.focusZ = 18.0; simState.curStageZ = 18.0; applyZStageElevation(18.0);
           updateLightingAndFocusUI();
           sched(() => {
+            focusSpotlightAt("#sw-tool-af", "👆 点击此处：自动对焦（Z 轴寻峰）");
+          }, 850);
+          sched(() => {
+            pulseCursorClick();
             startAutoFocus({ runMeasureAfter: false });
-          }, 350);
+          }, 1750);
+          sched(() => clearSpotlight(false), 2300);
           sched(() => {
             simState.frontLight = 95; simState.backLight = 205;
             updateLightingAndFocusUI();
-          }, 2600);
+          }, 3600);
         }
       },
       {
-        title: "步骤 4 · 加载标准程序并按下 OPEN 一键全尺寸测量",
-        sub: "自动识别工件任意摆放姿态，双远心光路一次成像，毫秒级输出全项公差 OK 判定",
-        duration: 3600,
+        title: "步骤 4 · 加载标准程序 → 按 OPEN 一键测量",
+        sub: "先加载标准检测程序，再按下机身 OPEN 键，毫秒级完成全尺寸判定（OK）",
+        duration: 5000,
         run(sched) {
+          clearSpotlight(false);
           cancelAutoFocus();
           simState.focusZ = 0.0; simState.curStageZ = 0.0; applyZStageElevation(0.0);
           updateLightingAndFocusUI();
           flyCameraTo(SCENES.sim.camPos, SCENES.sim.camTarget, false);
-          loadPresetProgram();
           sched(() => {
+            focusSpotlightAt("#sw-btn-tpl", "👆 第 1 步：点击加载标准检测程序");
+          }, 650);
+          sched(() => {
+            pulseCursorClick();
+            loadPresetProgram();
+          }, 1450);
+          sched(() => {
+            focusSpotlightAt({ world: [0, 146, 198], w: 96, h: 96, radius: "50%" }, "👆 第 2 步：点击 OPEN 一键闪测");
+          }, 2150);
+          sched(() => {
+            pulseCursorClick();
             simState.btnPressAnim = 1.0;
             runOneClickMeasurement(true, true);
-          }, 1100);
+          }, 3050);
+          sched(() => clearSpotlight(false), 3600);
         }
       },
       {
-        title: "步骤 5 · 放大查看 19×16 高倍精密视野与判定明细",
-        sub: "同轴一键切换 100×80 大视野 / 19×16 高倍视野，核验微米级孔径与形位公差结果表",
-        duration: 4200,
+        title: "步骤 5 · 切换 19×16 高倍精密视野核验明细",
+        sub: "全屏查看实时影像，演示点击左下角同轴切换 19×16 mm 高倍镜头与结果明细表",
+        duration: 5000,
         run(sched) {
+          clearSpotlight(false);
           if (!simState.workpiece) placeWorkpieceOnStage("flange", 4.0, -2.2);
           cancelAutoFocus(); simState.focusZ = 0.0; simState.curStageZ = 0.0; applyZStageElevation(0.0); updateLightingAndFocusUI();
           if (!simState.results.length) loadPresetProgram();
           if (document.getElementById("sw-judge")?.textContent !== "OK") runOneClickMeasurement(false, true);
           setSwFullscreen(true);
           sched(() => {
+            focusSpotlightAt('[data-camfov="narrow"]', "👆 点击此处：切换 19×16 高倍视野");
+          }, 650);
+          sched(() => {
+            pulseCursorClick();
             document.querySelector('[data-camfov="narrow"]')?.click();
-          }, 1350);
+          }, 1550);
+          sched(() => clearSpotlight(false), 2150);
           sched(() => {
             document.querySelector('[data-camfov="wide"]')?.click();
-          }, 3350);
+          }, 4200);
         }
       },
       {
-        title: "步骤 6 · 换料抽检：自动拦截超差不良品（NG 预警）",
-        sub: "放上中心孔超差 +0.18 mm 的法兰不良品，按 OPEN 立即触发红灯与超差项标红报警",
-        duration: 4200,
+        title: "步骤 6 · 换料抽检：自动拦截超差不良品（NG）",
+        sub: "拖入超差 +0.18 mm 的不良法兰，按 OPEN 立即触发红灯与超差尺寸标红报警",
+        duration: 5400,
         run(sched) {
+          clearSpotlight(false);
           setSwFullscreen(false);
           document.querySelector('[data-camfov="wide"]')?.click();
           flyCameraTo(SCENES.sim.camPos, SCENES.sim.camTarget, false);
           const ngCard = document.querySelector('.part-card[data-wp="flange_ng"]');
           document.querySelectorAll('.part-card').forEach(c => c.classList.remove('demo-hl'));
-          if (ngCard) ngCard.classList.add('demo-hl');
           sched(() => {
+            if (ngCard) ngCard.classList.add('demo-hl');
+            focusSpotlightAt('.part-card[data-wp="flange_ng"]', "👆 按住拖起：法兰不良品 (NG件)");
+          }, 600);
+          sched(() => pulseCursorClick(), 1300);
+          sched(() => {
+            focusSpotlightAt(
+              { world: [0, 228, 66], w: 168, h: 118, radius: "24px" },
+              "🎯 拖放上台：抽检验证 NG 拦截",
+              { dragging: true, carry: "⚠ 法兰不良品 (NG)" }
+            );
+          }, 1550);
+          sched(() => {
+            pulseCursorClick();
             placeWorkpieceOnStage("flange_ng", -2.8, 1.8);
             simState.wpRot = -0.18;
             syncWorkpiece3DPose();
             simState.focusZ = 0.0; simState.curStageZ = 0.0; applyZStageElevation(0.0);
             updateLightingAndFocusUI();
             if (ngCard) ngCard.classList.remove('demo-hl');
-          }, 850);
+          }, 2500);
           sched(() => {
+            focusSpotlightAt({ world: [0, 146, 198], w: 96, h: 96, radius: "50%" }, "👆 点击 OPEN 检出超差项");
+          }, 2950);
+          sched(() => {
+            pulseCursorClick();
             loadPresetProgram();
             simState.btnPressAnim = 1.0;
             runOneClickMeasurement(true, true);
-          }, 1850);
+          }, 3750);
+          sched(() => clearSpotlight(false), 4300);
         }
       },
       {
@@ -8905,6 +9165,7 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
         sub: "您现在可自由拖拽下方 5 款工件、升降平台调焦、调光或点击「↻ 重播」再看一遍",
         duration: 0,
         run() {
+          clearSpotlight(false);
           if (simFullscreen) setSwFullscreen(false);
           document.querySelectorAll('.part-card').forEach(c => c.classList.remove('demo-hl'));
           flyCameraTo(SCENES.sim.camPos, SCENES.sim.camTarget, false);
@@ -8964,6 +9225,7 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
     function stopAutoDemo(keepState = true) {
       if (!demoCtrl.running) return;
       clearDemoTimers();
+      clearSpotlight(false);
       demoCtrl.running = false;
       demoCtrl.paused = false;
       document.body.classList.remove("demo-running", "demo-paused");
@@ -8978,6 +9240,7 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
         runDemoStep(demoCtrl.idx);
       } else {
         clearDemoTimers();
+        clearSpotlight(false);
         demoCtrl.paused = true;
         cancelAutoFocus();
         updateDemoBarUi();
