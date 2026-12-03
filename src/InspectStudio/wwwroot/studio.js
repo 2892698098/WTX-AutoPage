@@ -14,13 +14,16 @@
   const MODELS_DB = {
     "WTX-SC系列": {
       short: "WTX-SC 闪测仪",
-      title: "WTX-SC 系列一键式图像尺寸测量仪（闪测仪）",
-      badge: "推荐主力机型",
-      summary: "大视野远心光路一次成像，批量全尺寸 1–3 秒出数，零人工瞄准误差。",
+      has3d: true,
+      model3dName: "JX-SCC100X80-19X16 双视野闪测仪",
+      title: "JX-SCC100X80-19X16 双视野一键式闪测仪（WTX-SC 系列）",
+      badge: "推荐主力机型 · 3D 可交互",
+      summary: "双视野远心光学一次成像（100×80 mm 大视野 + 19×16 mm 高倍精密视野），搭配金晶五线超白载物玻璃，批量全尺寸 1–3 秒出数，零人工瞄准误差。",
       specs: [
-        ["单次视野", "Ø100 / Ø200 mm（按样品选型）"],
+        ["双视野光学", "100×80 mm 大视野 / 19×16 mm 高倍视野"],
         ["重复精度", "±0.001 ~ ±0.003 mm（实测 20–36 次极差 1–6 μm）"],
-        ["测量节拍", "≤ 2.5 s / 件（全项自动输出报表）"],
+        ["测量节拍", "≤ 2.5 s / 件（按 OPEN 一键全尺寸出报表）"],
+        ["整机规格", "244.45 × 449.3 × 737.22 mm · 金晶五线超白玻"],
         ["适用特征", "2D 轮廓、半径、孔距、槽宽、角度、形位公差"],
         ["工装要求", "平面件免工装直接平放，特殊曲面按需简易定位"]
       ]
@@ -100,7 +103,7 @@
       customer: "", sample: "", model: "WTX-SC系列", engineer: "",
       cycle: "2.4 s / 件", fixture: "免定制工装，直接平放载物玻璃",
       batchCode: "", date: new Date().toISOString().slice(0, 10),
-      uiStyle: "glass"
+      uiStyle: "glass", embed3d: true
     },
     // 全项目共享客户图纸（可为空）
     left: { src: "", name: "", diskPath: "", w: 0, h: 0, pdfPages: 1, pdfPage: 0, _pdfB64: "", tx: 0, ty: 0, scale: 1, rot: 0, flipX: false },
@@ -2601,6 +2604,8 @@
     if (document.activeElement !== $("docTitleInput")) $("docTitleInput").value = cs.title || "未命名检测报告";
     [["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"], ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"], ["mUiStyle", "uiStyle"]]
       .forEach(([id, k]) => { const el = $(id); if (el && document.activeElement !== el) el.value = cs.meta[k] || (k === "uiStyle" ? "glass" : ""); });
+    const e3d = $("mEmbed3d");
+    if (e3d) e3d.checked = cs.meta.embed3d !== false;
   }
 
   function renderAll() {
@@ -2761,7 +2766,42 @@
      ======================================================================== */
   const safeJson = obj => JSON.stringify(obj).replace(/<\//g, "<\\/").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 
-  async function buildStandaloneReportHtmlAsync() {
+  let _cached3dGzB64 = null;
+  function uint8ToBase64(bytes) {
+    const chunk = 0x8000;
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(bytes.length, i + chunk)));
+    }
+    return btoa(bin);
+  }
+  async function load3dShowroomGzB64Async() {
+    if (_cached3dGzB64) return _cached3dGzB64;
+    try {
+      const url = new URL("assets/model-3d-scc100.html", window.location.href).href;
+      const resp = await fetch(url);
+      if (!resp.ok) return "";
+      const rawBuf = await resp.arrayBuffer();
+      if (typeof CompressionStream === "function") {
+        const csStream = new CompressionStream("gzip");
+        const writer = csStream.writable.getWriter();
+        writer.write(new Uint8Array(rawBuf));
+        writer.close();
+        const gzBuf = await new Response(csStream.readable).arrayBuffer();
+        _cached3dGzB64 = "gz:" + uint8ToBase64(new Uint8Array(gzBuf));
+      } else {
+        _cached3dGzB64 = "raw:" + uint8ToBase64(new Uint8Array(rawBuf));
+      }
+      return _cached3dGzB64;
+    } catch (e) {
+      console.warn("load3dShowroomGzB64Async failed:", e);
+      return "";
+    }
+  }
+
+  async function buildStandaloneReportHtmlAsync(opts = {}) {
+    const isPreview = !!opts.isPreview;
+    const want3d = opts.embed3d !== undefined ? !!opts.embed3d : (cs.meta.embed3d !== false);
     const bpInline = await toDataUrl(cs.left.src);
     const exportViews = [];
     const exportItems = [];
@@ -2826,11 +2866,17 @@
     const cycle = cs.meta.cycle || "≤ 2.5 s / 件";
     const fixture = cs.meta.fixture || "免定制工装，直接平放载物玻璃";
     const uiStyle = cs.meta.uiStyle === "industrial" ? "industrial" : "glass";
+    const model3dUrl = (want3d && isPreview)
+      ? (new URL("assets/model-3d-scc100.html", window.location.href).href + "#embed=1&ui=" + uiStyle)
+      : "";
+    const model3dPayload = (want3d && !isPreview) ? await load3dShowroomGzB64Async() : "";
+    const has3dAsset = !!(model3dUrl || model3dPayload);
 
     const payload = {
       customer, sample, model: modelKey, engineer, date: dateStr, cycle, fixture, uiStyle,
       batchCode: cs.meta.batchCode || "", maxTrials, items: exportItems, views: exportViews,
-      models: MODELS_DB, blueprint: { src: bpInline || "", name: cs.left.name || "客户图纸" }
+      models: MODELS_DB, blueprint: { src: bpInline || "", name: cs.left.name || "客户图纸" },
+      model3dUrl, has3dAsset
     };
 
     const spcTitle = maxTrials >= 2 ? `${maxTrials}次重复性SPC` : "实测偏差";
@@ -3116,6 +3162,28 @@ body.is-col-resizing,body.is-col-resizing *{cursor:col-resize!important;user-sel
 .spec-c{background:rgba(255,255,255,.76);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.88);border-radius:14px;padding:13px 15px;box-shadow:inset 0 1px 0 #fff,0 3px 10px rgba(15,23,42,.04)}
 .spec-c span{display:block;font-size:12.5px;color:var(--muted);font-weight:600}
 .spec-c strong{display:block;margin-top:5px;font-size:15px;color:var(--navy)}
+/* 第 3 页内置 3D 智能展厅（液态玻璃 & 工业冷静无缝融合 + 无重载全屏展开） */
+.rp3d-wrap{position:relative;width:100%;height:clamp(470px,calc(100vh - 208px),660px);margin-bottom:14px;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.92);background:linear-gradient(150deg,rgba(255,255,255,.76),rgba(229,240,254,.62));box-shadow:inset 0 1px 0 rgba(255,255,255,.96),0 14px 36px -12px rgba(15,23,42,.18)}
+.rp3d-stage{position:relative;width:100%;height:100%}
+.rp3d-frame{width:100%;height:100%;border:none;display:block;background:transparent;opacity:0;transition:opacity .32s ease}
+.rp3d-wrap.is-ready .rp3d-frame{opacity:1}
+.rp3d-cover{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.92),rgba(232,242,254,.84));backdrop-filter:blur(18px) saturate(185%);-webkit-backdrop-filter:blur(18px) saturate(185%);transition:opacity .28s ease,visibility .28s ease}
+.rp3d-wrap.is-ready .rp3d-cover{opacity:0;visibility:hidden;pointer-events:none}
+.rp3d-cover-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(37,99,235,.10);border:1px solid rgba(37,99,235,.26);color:var(--blue);font-size:11.5px;font-weight:700}
+.rp3d-dot{width:7px;height:7px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 0 10px rgba(14,165,233,.7);animation:rp3dPulse 1.6s ease-in-out infinite}
+@keyframes rp3dPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.45}}
+.rp3d-cover-title{font-size:17px;font-weight:800;color:var(--navy);letter-spacing:-.01em}
+.rp3d-cover-sub{font-size:12.5px;color:var(--muted);max-width:520px;line-height:1.6}
+.rp3d-launch-btn{margin-top:4px;border:none;border-radius:999px;padding:9px 22px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 8px 22px -6px rgba(37,99,235,.48);transition:transform .16s var(--ease),filter .16s}
+.rp3d-launch-btn:hover{filter:brightness(1.06);transform:translateY(-1px)}
+.rp3d-jump-btn{border:1px solid rgba(37,99,235,.32);background:rgba(239,246,255,.88);color:var(--blue);border-radius:999px;padding:3px 11px;font-size:12px;font-weight:700;cursor:pointer;transition:background .15s,color .15s}
+.rp3d-jump-btn:hover{background:#2563eb;color:#fff}
+.deck-slide.rp3d-fs-active{overflow:hidden!important;padding:8px!important}
+.deck-slide.rp3d-fs-active .slide-inner{max-width:none!important;height:100%!important;margin:0!important;padding:0!important}
+.deck-slide.rp3d-fs-active #sec-model{height:100%!important;padding:0!important;border:none!important;background:transparent!important;box-shadow:none!important;display:flex;flex-direction:column}
+.deck-slide.rp3d-fs-active #sec-model > :not(#rp-3d-wrap){display:none!important}
+.deck-slide.rp3d-fs-active #rp-3d-wrap{height:100%!important;min-height:0!important;margin:0!important;border-radius:14px!important}
+body.rp3d-expanded .deck-arrow,body.rp3d-expanded .top-nav-tab,body.rp3d-expanded .top-nav-bar,body.rp3d-expanded .mob-top-bar,body.rp3d-expanded .mob-bottom-nav{display:none!important}
 .maint-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .maint-card{background:rgba(255,255,255,.78);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.90);border-radius:18px;padding:18px 20px;box-shadow:inset 0 1px 0 #fff,0 6px 18px rgba(15,23,42,.05);display:flex;flex-direction:column;gap:8px}
 .maint-card-h{display:flex;align-items:center;gap:10px}
@@ -3296,6 +3364,15 @@ html[data-ui="industrial"] .kpi{border-radius:6px;background:#f8fafc;border:1px 
 html[data-ui="industrial"] .kpi.hl{border-left:3px solid #0f4c81;background:#ffffff}
 html[data-ui="industrial"] .kpi-chip{border-radius:4px}
 html[data-ui="industrial"] .spec-c{border-radius:6px;background:#f8fafc;border:1px solid #dce3ec;box-shadow:none}
+html[data-ui="industrial"] .rp3d-wrap{border-radius:6px;border:1px solid #cbd5e1;background:#e5eaf0;box-shadow:0 2px 8px rgba(15,23,42,.06)}
+html[data-ui="industrial"] .rp3d-cover{background:linear-gradient(180deg,#f5f7fa,#e6ecf3);backdrop-filter:none;-webkit-backdrop-filter:none}
+html[data-ui="industrial"] .rp3d-cover-badge{border-radius:4px;background:#eaf2fa;border-color:#93b7dc;color:#0f4c81}
+html[data-ui="industrial"] .rp3d-dot{background:#0f4c81;box-shadow:none}
+html[data-ui="industrial"] .rp3d-launch-btn{border-radius:5px;background:#0f4c81;box-shadow:none}
+html[data-ui="industrial"] .rp3d-launch-btn:hover{background:#111827;filter:none;transform:none}
+html[data-ui="industrial"] .rp3d-jump-btn{border-radius:4px;background:#eaf2fa;border-color:#93b7dc;color:#0f4c81}
+html[data-ui="industrial"] .rp3d-jump-btn:hover{background:#0f4c81;color:#fff}
+html[data-ui="industrial"] .deck-slide.rp3d-fs-active #rp-3d-wrap{border-radius:6px!important}
 html[data-ui="industrial"] .maint-card{border-radius:6px;background:#f8fafc;border:1px solid #dce3ec;box-shadow:none}
 html[data-ui="industrial"] .maint-ico{border-radius:5px;background:#eaf2fa;border-color:#c6d9ec;color:#0f4c81}
 html[data-ui="industrial"] .maint-foot{border-radius:6px;background:#f4f6f9;border-color:#dce3ec}
@@ -3500,7 +3577,14 @@ html[data-ui="industrial"] .emo-pfx{display:none}
   .tlp-foot-mob .tlp-jump{width:100%;height:36px;font-size:13px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center}
   html[data-ui="industrial"] .tlp-foot-mob .tlp-jump{border-radius:5px}
 
-  /* 第 3 页选型：3 机型等宽防截断 + 整齐 2x2 KPI + 紧凑参数表 */
+  /* 第 3 页选型：3 机型等宽防截断 + 整齐 2x2 KPI + 紧凑参数表 + 手机端防误触 3D 启动卡 */
+  .rp3d-wrap{height:auto;min-height:178px;border-radius:12px;margin-bottom:11px}
+  .rp3d-cover{position:relative;padding:18px 14px;gap:7px}
+  .rp3d-cover-title{font-size:14.5px}
+  .rp3d-cover-sub{font-size:11.5px;line-height:1.5}
+  .rp3d-launch-btn{padding:8px 18px;font-size:12.5px}
+  .rp3d-wrap:not(.is-ready) .rp3d-frame{display:none}
+  .deck-slide.rp3d-fs-active .rp3d-wrap.is-ready .rp3d-cover{display:none}
   #model-seg{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
   #model-seg button{padding:5px 2px;font-size:10.5px;letter-spacing:-.02em;text-align:center;overflow:hidden;text-overflow:ellipsis}
   #model-seg .m-rec-tag{display:none}
@@ -3758,7 +3842,18 @@ html[data-ui="industrial"] .emo-pfx{display:none}
             <h2><span class="page-num-pill">03</span> 设备选型与方案介绍</h2>
             <div class="seg" id="model-seg">${modelBtns}</div>
           </div>
-          <div class="kpi-strip" style="margin-bottom:16px;">
+          ${has3dAsset ? `<div class="rp3d-wrap" id="rp-3d-wrap" style="display:none;">
+            <div class="rp3d-stage" id="rp-3d-stage">
+              <div class="rp3d-cover" id="rp-3d-cover">
+                <div class="rp3d-cover-badge"><span class="rp3d-dot"></span>3D PBR 智能展厅 · 双视野闪测仪</div>
+                <div class="rp3d-cover-title">JX-SCC100X80-19X16 棚拍级三维交互与仿真操作</div>
+                <div class="rp3d-cover-sub" id="rp-3d-cover-sub">支持 360° 自由旋转缩放、光路剖视、整机透视、结构拆解、后置接口检查及在线仿真测绘</div>
+                <button type="button" class="rp3d-launch-btn" id="rp-3d-launch">⚡ 启动 3D 智能展厅</button>
+              </div>
+              <iframe class="rp3d-frame" id="rp-3d-frame" title="JX-SCC100X80-19X16 双视野闪测仪 3D 交互展厅" allow="fullscreen"></iframe>
+            </div>
+          </div>` : ""}
+          <div class="kpi-strip" style="margin-bottom:14px;">
             <div class="kpi hl">
               <div class="kpi-top"><span class="k">推荐检测机型</span><span class="kpi-chip mono">节拍 ${esc(cycle)}</span></div>
               <div class="v">${esc(modelKey)}</div>
@@ -3855,7 +3950,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
     <div class="lb-cam" id="lb-cam"><div class="lb-box" id="lb-box"><img id="lb-img" alt="高清全屏预览" draggable="false"/></div></div>
   </div>
 </div>
-
+${model3dPayload ? `<script type="application/octet-stream" id="rp-3d-gz">${model3dPayload}</script>` : ""}
 <script>
 const D = ${safeJson(payload)};
 const ST = { OK:{l:"OK",c:"#059669",cls:"badge-ok"}, NG:{l:"NG",c:"#dc2626",cls:"badge-ng"}, RISK:{l:"风险/偶超",c:"#b45309",cls:"badge-warn"}, UNMEAS:{l:"2D不可测",c:"#475569",cls:"badge-blue"}, PENDING:{l:"待实测",c:"#2563eb",cls:"badge-blue"} };
@@ -4864,9 +4959,126 @@ function renderPage2Table() {
   host.querySelectorAll(".tbl-loc-btn, .p2-mc").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); openLocPopover(Number(b.dataset.loc), b); }));
 }
 function highlightRawRow() { document.querySelectorAll("#p2-tbl-host tr[data-tr]").forEach(tr => tr.classList.toggle("active-trial", Number(tr.dataset.tr) === trialIdx)); }
+let curModelKey = D.model || Object.keys(D.models)[0] || "WTX-SC系列";
+let rp3dMounted = false, rp3dLoading = false, rp3dReady = false, rp3dExpanded = false;
+function getCurUiStyle() { return document.documentElement.getAttribute("data-ui") === "industrial" ? "industrial" : "glass"; }
+function postRp3d(msg) {
+  const f = $("#rp-3d-frame");
+  if (!f || !f.contentWindow) return;
+  try { f.contentWindow.postMessage(msg, "*"); } catch {}
+}
+async function decodeRp3dPayload(raw) {
+  const isGz = raw.startsWith("gz:");
+  const b64 = raw.replace(/^(gz:|raw:)/, "");
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (isGz && typeof DecompressionStream === "function") {
+    const ds = new DecompressionStream("gzip");
+    const w = ds.writable.getWriter();
+    w.write(bytes);
+    w.close();
+    return await new Response(ds.readable).text();
+  }
+  return new TextDecoder("utf-8").decode(bytes);
+}
+async function mountRp3d(expandAfter = false) {
+  const wrap = $("#rp-3d-wrap"), frame = $("#rp-3d-frame");
+  if (!wrap || !frame || !D.has3dAsset) return;
+  if (expandAfter) toggleRp3dExpand(true);
+  if (rp3dMounted || rp3dLoading) {
+    if (rp3dReady) {
+      postRp3d({ type: "rp3dSyncUi", ui: getCurUiStyle() });
+      postRp3d({ type: "rp3dSetActive", active: true });
+      postRp3d({ type: "rp3dExpandState", expanded: rp3dExpanded });
+    }
+    return;
+  }
+  rp3dLoading = true;
+  const btn = $("#rp-3d-launch"), sub = $("#rp-3d-cover-sub");
+  if (btn) { btn.disabled = true; btn.textContent = "正在加载 3D PBR 展厅…"; }
+  if (sub) sub.textContent = "正在初始化双视野闪测仪三维几何体、远心光路与交互仿真引擎…";
+  try {
+    const ui = getCurUiStyle();
+    if (D.model3dUrl) {
+      frame.src = D.model3dUrl.replace(/([#&]ui=)(glass|industrial)/, "$1" + ui);
+    } else {
+      const gzEl = $("#rp-3d-gz");
+      if (!gzEl || !gzEl.textContent.trim()) throw new Error("未嵌入 3D 展厅数据");
+      let html3d = await decodeRp3dPayload(gzEl.textContent.trim());
+      html3d = html3d.replace('<html lang="zh-CN">', '<html lang="zh-CN" data-ui="' + ui + '">');
+      frame.srcdoc = html3d;
+    }
+    rp3dMounted = true;
+  } catch (err) {
+    if (sub) sub.textContent = "3D 展厅加载失败：" + (err?.message || err);
+    if (btn) { btn.disabled = false; btn.textContent = "↻ 重试加载 3D 展厅"; }
+  } finally {
+    rp3dLoading = false;
+  }
+}
+function toggleRp3dExpand(force) {
+  const slide2 = $("#slide-2"), wrap = $("#rp-3d-wrap");
+  if (!slide2 || !wrap) return;
+  const next = force !== undefined ? !!force : !rp3dExpanded;
+  if (next === rp3dExpanded) return;
+  rp3dExpanded = next;
+  if (rp3dExpanded) slide2.scrollTop = 0;
+  slide2.classList.toggle("rp3d-fs-active", rp3dExpanded);
+  document.body.classList.toggle("rp3d-expanded", rp3dExpanded);
+  postRp3d({ type: "rp3dExpandState", expanded: rp3dExpanded });
+}
+function syncRp3dVisibility() {
+  const wrap = $("#rp-3d-wrap");
+  if (!wrap) return;
+  const m = D.models[curModelKey] || Object.values(D.models)[0];
+  const show = !!(D.has3dAsset && m && m.has3d);
+  wrap.style.display = show ? "" : "none";
+  if (!show && rp3dExpanded) toggleRp3dExpand(false);
+  const onPage3 = curPage === 2 && show;
+  if (onPage3) {
+    if (window.innerWidth > 860) {
+      mountRp3d(false);
+    }
+    if (rp3dReady) {
+      postRp3d({ type: "rp3dSyncUi", ui: getCurUiStyle() });
+      postRp3d({ type: "rp3dSetActive", active: true });
+    }
+  } else if (rp3dReady) {
+    postRp3d({ type: "rp3dSetActive", active: false });
+  }
+}
+$("#rp-3d-launch")?.addEventListener("click", () => mountRp3d(window.innerWidth <= 860));
+window.addEventListener("message", ev => {
+  const d = ev.data;
+  if (!d || typeof d !== "object") return;
+  if (d.type === "rp3dReady") {
+    rp3dReady = true;
+    $("#rp-3d-wrap")?.classList.add("is-ready");
+    postRp3d({ type: "rp3dSyncUi", ui: getCurUiStyle() });
+    postRp3d({ type: "rp3dExpandState", expanded: rp3dExpanded });
+    const m = D.models[curModelKey];
+    postRp3d({ type: "rp3dSetActive", active: curPage === 2 && !!(m && m.has3d) });
+  } else if (d.type === "rp3dToggleExpand") {
+    toggleRp3dExpand();
+  } else if (d.type === "rp3dExitExpand") {
+    if (rp3dExpanded) toggleRp3dExpand(false);
+  }
+});
+
 function renderModel(key) {
-  const m = D.models[key] || Object.values(D.models)[0]; if (!m) return;
-  $("#model-body").innerHTML = \`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><strong style="font-size:17px;">\${esc(m.title)}</strong><span class="badge badge-blue">\${esc(m.badge)}</span></div><p style="margin:8px 0 0;font-size:14px;color:var(--text2);line-height:1.65;">\${esc(m.summary)}</p><div class="spec-grid">\${m.specs.map(([k,v]) => \`<div class="spec-c"><span>\${esc(k)}</span><strong>\${esc(v)}</strong></div>\`).join("")}</div>\`;
+  curModelKey = D.models[key] ? key : (Object.keys(D.models)[0] || key);
+  const m = D.models[curModelKey] || Object.values(D.models)[0]; if (!m) return;
+  const jump3dHtml = (!m.has3d && D.has3dAsset)
+    ? \`<button type="button" class="rp3d-jump-btn" id="rp-3d-jump-sc">查看 WTX-SC 3D 智能展厅 →</button>\`
+    : "";
+  $("#model-body").innerHTML = \`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><strong style="font-size:17px;">\${esc(m.title)}</strong><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">\${jump3dHtml}<span class="badge badge-blue">\${esc(m.badge)}</span></div></div><p style="margin:8px 0 0;font-size:14px;color:var(--text2);line-height:1.65;">\${esc(m.summary)}</p><div class="spec-grid">\${m.specs.map(([k,v]) => \`<div class="spec-c"><span>\${esc(k)}</span><strong>\${esc(v)}</strong></div>\`).join("")}</div>\`;
+  $("#rp-3d-jump-sc")?.addEventListener("click", () => {
+    const scBtn = document.querySelector('#model-seg button[data-model="WTX-SC系列"]');
+    if (scBtn) scBtn.click();
+    else renderModel("WTX-SC系列");
+  });
+  syncRp3dVisibility();
 }
 function selectItem(idx, focusTarget = "both", revealSpc = false, syncScaleFrom = null) {
   activeIdx = Math.max(0, Math.min(D.items.length - 1, idx));
@@ -5129,9 +5341,11 @@ function goPage(p) {
   nextBtn?.classList.toggle("is-hidden", curPage >= 3);
   closeLocPopover();
   if (curPage !== 0) closeDimDropdown(true);
+  if (curPage !== 2 && rp3dExpanded) toggleRp3dExpand(false);
   if (curPage === 0) {
     setTimeout(() => { measureStageBase("left"); measureStageBase("right"); updateJxTextScale(); }, 220);
   }
+  syncRp3dVisibility();
 }
 
 function applyUiStyle(nextStyle) {
@@ -5143,6 +5357,7 @@ function applyUiStyle(nextStyle) {
   const mtc = $("#meta-theme-color");
   if (mtc) mtc.setAttribute("content", s === "industrial" ? "#edf0f4" : "#0f172a");
   renderSpc();
+  if (rp3dReady) postRp3d({ type: "rp3dSyncUi", ui: s });
 }
 
 function openTopNav() {
@@ -5312,7 +5527,7 @@ document.addEventListener("mousemove", e => {
   let sx = 0, sy = 0, swiping = false;
   $("#deck-vp")?.addEventListener("touchstart", e => {
     if (e.touches.length !== 1) return;
-    if (e.target.closest(".ind-tbl-wrap, .mobile-chips, .spc-svg-wrap, .seg")) return;
+    if (e.target.closest(".ind-tbl-wrap, .mobile-chips, .spc-svg-wrap, .seg, .rp3d-wrap")) return;
     if (e.target.closest(".rp-stage") && (cam.left.scale > 1.05 || cam.right.scale > 1.05)) return;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; swiping = true;
   }, { passive: true });
@@ -5328,13 +5543,14 @@ document.addEventListener("mousemove", e => {
 
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
+    if (rp3dExpanded) { toggleRp3dExpand(false); return; }
     if ($("#lb")?.classList.contains("on")) { $("#lb").classList.remove("on"); return; }
     if (locPopIdx >= 0) { closeLocPopover(); return; }
     if (dimDr?.classList.contains("is-open") && !rightPinned) closeDimDropdown();
     if (spcDr?.classList.contains("is-open") && !bottomPinned) closeBottomDrawer(true);
     return;
   }
-  if ($("#lb")?.classList.contains("on") || e.target.closest("input, textarea")) return;
+  if (rp3dExpanded || $("#lb")?.classList.contains("on") || e.target.closest("input, textarea")) return;
   if (e.key === "ArrowRight") goPage(curPage + 1);
   else if (e.key === "ArrowLeft") goPage(curPage - 1);
 });
@@ -5498,11 +5714,12 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
   async function exportHtmlReport(openAfter = false) {
     const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length || v.jx?.elements?.length);
     if (!anyData) { toast("请先收集软件截图、.jx 程序或数据表格（或点标题栏下拉「⚡ 双面样例」体验）"); return; }
-    const html = await buildStandaloneReportHtmlAsync();
+    if (cs.meta.embed3d !== false) toast("正在打包高清图纸、SPC 数据与离线 3D 智能展厅…");
+    const html = await buildStandaloneReportHtmlAsync({ isPreview: false });
     const fileName = `${cs.meta.customer || cs.title || "JONVIS"}-${cs.meta.sample || "交互式检测报告"}.html`;
     await saveProjectNow(true, bridge ? {} : { reportHtml: html });
     if (bridge) {
-      const res = await bridgeRequest({ type: "exportHtml", html, fileName, openAfter, projectId: cs.projectId || "" }, 30000);
+      const res = await bridgeRequest({ type: "exportHtml", html, fileName, openAfter, projectId: cs.projectId || "" }, 45000);
       if (res && res.ok) {
         toast((openAfter ? "已导出并用浏览器打开：" : "已导出离线 H5 报告：") + res.path);
         refreshRecentProjects();
@@ -5520,7 +5737,7 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
   function schedulePreviewRefresh() {
     if (cs.subTab !== "preview") return;
     clearTimeout(previewTimer);
-    previewTimer = setTimeout(async () => { $("previewFrame").srcdoc = await buildStandaloneReportHtmlAsync(); }, 180);
+    previewTimer = setTimeout(async () => { $("previewFrame").srcdoc = await buildStandaloneReportHtmlAsync({ isPreview: true }); }, 180);
   }
 
   /* ========================================================================
@@ -6318,6 +6535,7 @@ renderAllRp(); renderPage2Table(); renderModel(D.model); goPage(0);
 
     [["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"], ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"], ["mUiStyle", "uiStyle"]]
       .forEach(([id, k]) => $(id)?.addEventListener(id === "mUiStyle" || id === "mModel" ? "change" : "input", e => { cs.meta[k] = e.target.value; recordHistory("编辑报告抬头信息", "meta"); }));
+    $("mEmbed3d")?.addEventListener("change", e => { cs.meta.embed3d = !!e.target.checked; recordHistory("切换第 3 页 3D 展厅嵌入", "meta"); schedulePreviewRefresh(); });
     $("rdClose").addEventListener("click", () => $("reviewModal").classList.remove("on"));
     $("rdCancel").addEventListener("click", () => $("reviewModal").classList.remove("on"));
     $("rdApply").addEventListener("click", applyReviewModal);
