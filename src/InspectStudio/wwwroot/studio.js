@@ -3118,158 +3118,167 @@ body.is-col-resizing,body.is-col-resizing *{cursor:col-resize!important;user-sel
 .hero-pill.soft-ng{background:var(--ng-s);color:var(--ng)}
 .spc-note{margin-top:4px;padding:4px 9px;border-radius:8px;background:rgba(255,251,235,.90);border:1px solid rgba(252,211,77,.65);color:#92400e;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-/* 第 2 页：可视化精密检测数据看板与总表（公差带分布图 + 趋势微图 + 热力矩阵 + 点击悬浮定位卡） */
-.p2-dash{display:grid;grid-template-columns:1.28fr 1.12fr 1.02fr 1.26fr;gap:10px;margin-top:4px}
-.p2-kpi{position:relative;border-radius:14px;padding:10px 12px;background:rgba(255,255,255,.78);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.94);box-shadow:inset 0 1px 0 #fff,0 4px 14px -6px rgba(15,23,42,.08);display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-width:0;text-align:left}
-.p2-kpi-top{display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0}
-.p2-kpi-lbl{font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.p2-kpi-pill{font-size:11px;font-weight:700;padding:1.5px 7px;border-radius:999px;background:rgba(226,232,240,.72);color:var(--text2);white-space:nowrap;flex-shrink:0}
-.p2-kpi-pill.is-ok{background:var(--ok-s);color:var(--ok)}
-.p2-kpi-pill.is-warn{background:var(--warn-s);color:var(--warn)}
-.p2-kpi-pill.is-ng{background:var(--ng-s);color:var(--ng)}
-.p2-kpi-pill.is-blue{background:var(--blue-s);color:var(--blue)}
-.p2-rate-val{font-size:21px;font-weight:900;line-height:1.05;letter-spacing:-.02em;color:var(--ok)}
+/* 第 2 页：极简视觉聚焦数据总表（单条结论看板 + 6 列清爽主表 + 点击行展开工程详情 + 静默合格/高亮异常） */
+.p2-hero{display:grid;grid-template-columns:minmax(185px,.95fr) minmax(0,1.65fr) minmax(205px,1fr);align-items:center;gap:18px;margin-top:6px;padding:14px 18px;border-radius:16px;background:rgba(255,255,255,.84);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.96);box-shadow:inset 0 1px 0 #fff,0 6px 20px -10px rgba(15,23,42,.10)}
+.p2-hero-rate{display:flex;flex-direction:column;gap:7px;min-width:0;padding-right:16px;border-right:1px solid rgba(148,163,184,.22)}
+.p2-hero-rate-row{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+.p2-rate-val{font-size:28px;font-weight:900;line-height:1;letter-spacing:-.03em;color:var(--ok)}
 .p2-rate-val.is-warn{color:var(--warn)}.p2-rate-val.is-ng{color:var(--ng)}
-.p2-rate-bar{display:flex;height:7px;border-radius:99px;overflow:hidden;background:rgba(203,213,225,.55);gap:1.5px}
+.p2-rate-cnt{font-size:13.5px;font-weight:700;color:var(--text2);white-space:nowrap}
+.p2-rate-bar{display:flex;height:6px;border-radius:99px;overflow:hidden;background:rgba(203,213,225,.52);gap:1.5px}
 .p2-rate-seg{height:100%;transition:width .35s var(--ease)}
-.p2-rate-seg.s-ok{background:linear-gradient(90deg,#10b981,#059669)}
-.p2-rate-seg.s-warn{background:linear-gradient(90deg,#f59e0b,#d97706)}
-.p2-rate-seg.s-ng{background:linear-gradient(90deg,#ef4444,#dc2626)}
+.p2-rate-seg.s-ok{background:#10b981}
+.p2-rate-seg.s-warn{background:#f59e0b}
+.p2-rate-seg.s-ng{background:#ef4444}
 .p2-rate-seg.s-oth{background:#94a3b8}
-.p2-rate-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.p2-stat-chip{display:inline-flex;align-items:center;gap:4px;border:none;background:transparent;padding:1px 5px 1px 2px;border-radius:6px;font-size:11.5px;font-weight:700;color:var(--text2);cursor:pointer;transition:background .14s,color .14s}
-.p2-stat-chip:hover{background:rgba(15,23,42,.06);color:var(--navy)}
-.p2-stat-chip i{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
-.p2-kpi-worst{cursor:pointer;border:1px solid rgba(255,255,255,.94);transition:transform .16s var(--ease),box-shadow .16s,border-color .16s}
-.p2-kpi-worst:hover{transform:translateY(-1px);border-color:rgba(59,130,246,.52);box-shadow:inset 0 1px 0 #fff,0 10px 22px -10px rgba(37,99,235,.28)}
-.p2-kpi-worst.is-warn{background:linear-gradient(140deg,rgba(255,251,235,.92),rgba(255,255,255,.84));border-color:rgba(251,191,36,.48)}
-.p2-kpi-worst.is-ng{background:linear-gradient(140deg,rgba(254,242,242,.92),rgba(255,255,255,.84));border-color:rgba(248,113,113,.50)}
-.p2-kpi-main{font-size:14.5px;font-weight:800;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
-.p2-kpi-sub{font-size:11.5px;color:var(--muted);display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
-.p2-kpi-sub>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.p2-kpi-go{color:var(--blue);font-weight:700;flex-shrink:0}
-.p2-legend-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:10.5px;font-weight:600;color:var(--text2)}
-.p2-lg-item{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
-.p2-lg-sw{width:11px;height:6px;border-radius:3px;display:inline-block}
-.p2-lg-dot{width:8px;height:8px;border-radius:50%;background:#059669;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(5,150,105,.55);display:inline-block}
-.p2-lg-bar{width:14px;height:4px;border-radius:99px;background:#2563eb;display:inline-block}
 
-.p2-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px;padding:6px 10px;border-radius:12px;background:rgba(255,255,255,.64);border:1px solid rgba(255,255,255,.88);box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
-.p2-tb-l,.p2-tb-r{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
-.p2-face-seg{display:inline-flex;background:rgba(226,232,240,.65);padding:2px;border-radius:999px;gap:2px}
-.p2-face-seg button{border:none;background:transparent;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;color:#475569;cursor:pointer;white-space:nowrap;transition:background .14s,color .14s}
-.p2-face-seg button.active{background:#fff;color:var(--navy);box-shadow:0 1px 5px rgba(15,23,42,.10)}
-.p2-search{position:relative;display:inline-flex;align-items:center;width:196px;max-width:100%}
-.p2-search-ico{position:absolute;left:9px;font-size:12px;color:var(--muted);pointer-events:none}
-.p2-search input{width:100%;height:28px;padding:0 24px 0 27px;border-radius:999px;border:1px solid rgba(148,163,184,.36);background:rgba(255,255,255,.90);color:var(--navy);font-size:12px;outline:none;transition:border-color .15s,box-shadow .15s}
-.p2-search input:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.14)}
+.p2-hero-focus{display:flex;flex-direction:column;gap:6px;min-width:0}
+.p2-focus-title{font-size:13px;font-weight:800;color:var(--ok);display:flex;align-items:center;gap:6px}
+.p2-focus-title.is-warn{color:var(--warn)}.p2-focus-title.is-ng{color:var(--ng)}
+.p2-focus-chips{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.p2-alert-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid rgba(245,158,11,.38);background:rgba(255,251,235,.95);color:#92400e;font-size:12.5px;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+.p2-alert-chip:hover{background:#fef3c7;border-color:#d97706;transform:translateY(-1px)}
+.p2-alert-chip.is-ng{border-color:rgba(239,68,68,.38);background:rgba(254,242,242,.95);color:#b91c1c}
+.p2-alert-chip.is-ng:hover{background:#fee2e2;border-color:#dc2626}
+.p2-alert-chip.is-ok{border-color:rgba(16,185,129,.28);background:rgba(236,253,245,.90);color:#047857}
+.p2-alert-chip.is-ok:hover{background:#d1fae5}
+.p2-alert-more{font-size:12px;font-weight:700;color:var(--blue);border:none;background:transparent;cursor:pointer;padding:2px 4px}
+.p2-alert-more:hover{text-decoration:underline}
+
+.p2-hero-cap{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0;padding-left:16px;border-left:1px solid rgba(148,163,184,.22);text-align:right}
+.p2-cap-lbl{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.p2-cap-val{font-size:17.5px;font-weight:900;color:var(--navy);letter-spacing:-.02em;white-space:nowrap}
+.p2-cap-val small{font-size:12px;font-weight:700;color:var(--muted);margin-left:2px}
+
+.p2-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;padding:0 2px}
+.p2-bar-l,.p2-bar-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.p2-seg-lite{display:inline-flex;background:rgba(226,232,240,.58);padding:2.5px;border-radius:999px;gap:2px}
+.p2-seg-lite button{border:none;background:transparent;padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:700;color:#475569;cursor:pointer;white-space:nowrap;transition:background .14s,color .14s}
+.p2-seg-lite button.active{background:#fff;color:var(--navy);box-shadow:0 1px 5px rgba(15,23,42,.10)}
+.p2-seg-lite button.is-alert-btn.active{color:var(--warn)}
+.p2-search{position:relative;display:inline-flex;align-items:center;width:186px;max-width:100%}
+.p2-search-ico{position:absolute;left:10px;font-size:12px;color:var(--muted);pointer-events:none;opacity:.75}
+.p2-search input{width:100%;height:30px;padding:0 24px 0 28px;border-radius:999px;border:1px solid rgba(148,163,184,.32);background:rgba(255,255,255,.82);color:var(--navy);font-size:12.5px;outline:none;transition:border-color .15s,background .15s,box-shadow .15s}
+.p2-search input:focus{border-color:#2563eb;background:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
 .p2-search-clr{position:absolute;right:5px;width:18px;height:18px;border:none;border-radius:50%;background:rgba(148,163,184,.24);color:var(--text2);font-size:11px;cursor:pointer;display:none;place-items:center;padding:0}
 .p2-search.has-val .p2-search-clr{display:inline-grid}
-.p2-sort-lbl{font-size:11.5px;font-weight:700;color:var(--muted)}
-.p2-sort{display:inline-flex;background:rgba(226,232,240,.62);padding:2px;border-radius:999px;gap:2px}
-.p2-sort button{border:none;background:transparent;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;color:#475569;cursor:pointer;white-space:nowrap;transition:background .14s,color .14s}
-.p2-sort button.active{background:#fff;color:var(--blue);box-shadow:0 1px 5px rgba(15,23,42,.10)}
-.p2-hm-legend{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11.5px;font-weight:700;color:var(--text2)}
-.hm-lg{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;font-size:11px}
-.hm-lg.is-sweet{background:rgba(16,185,129,.12);color:#047857;border:1px solid rgba(16,185,129,.26)}
-.hm-lg.is-near{background:rgba(245,158,11,.14);color:#b45309;border:1px solid rgba(245,158,11,.32)}
-.hm-lg.is-oot{background:rgba(239,68,68,.14);color:#dc2626;border:1px solid rgba(239,68,68,.32)}
-.p2-tb-hint{font-size:11.5px;color:var(--muted);font-weight:600}
+.p2-hm-legend{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;font-weight:700;color:var(--text2)}
+.hm-lg{display:inline-flex;align-items:center;gap:4px;padding:2.5px 9px;border-radius:999px;font-size:11.5px}
+.hm-lg.is-near{background:rgba(245,158,11,.14);color:#b45309;border:1px solid rgba(245,158,11,.30)}
+.hm-lg.is-oot{background:rgba(239,68,68,.14);color:#dc2626;border:1px solid rgba(239,68,68,.30)}
 
-.ind-tbl-wrap{overflow:auto;max-height:calc(100vh - 294px);min-height:240px;border:1px solid rgba(148,163,184,.30);border-radius:14px;background:rgba(255,255,255,.94);box-shadow:inset 0 1px 0 #fff,0 6px 20px -10px rgba(15,23,42,.10)}
-.ind-tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;white-space:nowrap}
-.ind-tbl th{position:sticky;top:0;z-index:4;background:linear-gradient(180deg,rgba(242,247,255,.98),rgba(232,240,252,.97));color:var(--navy);font-weight:800;font-size:11.5px;letter-spacing:.02em;padding:9px 10px;border-right:1px solid rgba(148,163,184,.16);border-bottom:2px solid rgba(37,99,235,.40);text-align:right}
-.ind-tbl th:last-child,.ind-tbl td:last-child{border-right:none}
+.ind-tbl-wrap{overflow:auto;max-height:calc(100vh - 252px);min-height:260px;border:1px solid rgba(148,163,184,.26);border-radius:16px;background:rgba(255,255,255,.95);box-shadow:inset 0 1px 0 #fff,0 6px 22px -12px rgba(15,23,42,.10)}
+.ind-tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px;white-space:nowrap}
+.ind-tbl th{position:sticky;top:0;z-index:4;background:#f4f7fc;color:#475569;font-weight:700;font-size:12px;letter-spacing:.02em;padding:11px 14px;border-bottom:1.5px solid rgba(148,163,184,.30);text-align:right}
 .ind-tbl th:first-child,.ind-tbl th.col-l{text-align:left}
 .ind-tbl th.col-c{text-align:center}
-.ind-tbl th.th-sort{cursor:pointer;user-select:none;transition:background .14s,color .14s}
-.ind-tbl th.th-sort:hover{background:rgba(219,234,254,.92);color:var(--blue)}
+.ind-tbl th.th-sort{cursor:pointer;user-select:none;transition:color .14s,background .14s}
+.ind-tbl th.th-sort:hover{background:#eaf1fc;color:var(--blue)}
 .ind-tbl th.th-sort.is-on{color:var(--blue)}
-.ind-tbl td{padding:7.5px 10px;border-bottom:1px solid rgba(148,163,184,.18);border-right:1px solid rgba(148,163,184,.10);text-align:right;color:var(--text);vertical-align:middle}
+.ind-tbl td{padding:12px 14px;border-bottom:1px solid rgba(148,163,184,.16);text-align:right;color:var(--text);vertical-align:middle}
 .ind-tbl td:first-child,.ind-tbl td.col-l{text-align:left}
 .ind-tbl td.col-c{text-align:center}
-.ind-tbl tbody tr{transition:background .12s ease}
-.ind-tbl tbody tr:nth-child(even){background:rgba(248,250,252,.72)}
-.ind-tbl tbody tr:hover{background:rgba(219,234,254,.44)}
-.ind-tbl tbody tr.is-ok td:first-child{box-shadow:inset 3.5px 0 0 #10b981}
-.ind-tbl tbody tr.is-warn{background:rgba(255,251,235,.82)}
-.ind-tbl tbody tr.is-warn td:first-child{box-shadow:inset 3.5px 0 0 #f59e0b}
-.ind-tbl tbody tr.is-ng{background:rgba(254,242,242,.86)}
-.ind-tbl tbody tr.is-ng td:first-child{box-shadow:inset 3.5px 0 0 #ef4444}
-.ind-tbl tbody tr.is-oth td:first-child{box-shadow:inset 3.5px 0 0 #94a3b8}
-.ind-tbl tbody tr.is-sel{background:rgba(219,234,254,.72)!important}
-.ind-tbl tbody tr.is-sel td:first-child{box-shadow:inset 4px 0 0 #2563eb}
-.ind-tbl tbody tr.is-flash{animation:p2RowFlash 1.4s ease}
-@keyframes p2RowFlash{0%,100%{background:rgba(219,234,254,.2)}25%,60%{background:rgba(59,130,246,.22)}}
+.ind-tbl tbody tr.p2-row{cursor:pointer;transition:background .12s ease}
+.ind-tbl tbody tr.p2-row:hover{background:rgba(239,246,255,.72)}
+.ind-tbl tbody tr.p2-row.is-warn{background:rgba(255,251,235,.86)}
+.ind-tbl tbody tr.p2-row.is-warn td:first-child{box-shadow:inset 3.5px 0 0 #f59e0b}
+.ind-tbl tbody tr.p2-row.is-ng{background:rgba(254,242,242,.88)}
+.ind-tbl tbody tr.p2-row.is-ng td:first-child{box-shadow:inset 3.5px 0 0 #ef4444}
+.ind-tbl tbody tr.p2-row.is-open{background:rgba(239,246,255,.88)}
+.ind-tbl tbody tr.p2-row.is-open td{border-bottom-color:transparent}
+.ind-tbl tbody tr.p2-row.is-open td:first-child{box-shadow:inset 3.5px 0 0 #2563eb}
+.ind-tbl tbody tr.p2-row.is-sel{background:rgba(219,234,254,.68)!important}
+.ind-tbl tbody tr.p2-row.is-flash{animation:p2RowFlash 1.4s ease}
+@keyframes p2RowFlash{0%,100%{background:rgba(219,234,254,.18)}30%,60%{background:rgba(59,130,246,.22)}}
 
-.p2-idx-pill{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 5px;border-radius:7px;font-size:11.5px;font-weight:800;background:rgba(226,232,240,.65);color:var(--text2)}
-.ind-tbl tbody tr.is-ok .p2-idx-pill{background:rgba(16,185,129,.12);color:#047857}
-.ind-tbl tbody tr.is-warn .p2-idx-pill{background:rgba(245,158,11,.16);color:#b45309}
-.ind-tbl tbody tr.is-ng .p2-idx-pill{background:rgba(239,68,68,.16);color:#dc2626}
-.p2-stack{display:flex;flex-direction:column;align-items:flex-end;gap:1.5px;line-height:1.22}
-.p2-main-v{font-size:13.5px;font-weight:800;color:var(--navy);letter-spacing:-.01em}
-.p2-main-v.is-warn{color:var(--warn)}.p2-main-v.is-ng{color:var(--ng)}
-.p2-sub-v{font-size:11px;font-weight:600;color:var(--muted)}
-.p2-dev-pill{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(226,232,240,.58);color:var(--text2)}
-.p2-dev-pill.is-ok{background:rgba(16,185,129,.11);color:#047857}
-.p2-dev-pill.is-warn{background:rgba(245,158,11,.16);color:#b45309}
-.p2-dev-pill.is-ng{background:rgba(239,68,68,.16);color:#dc2626}
+/* 表格主视觉层级：大实测值 + 清晰名称 + 柔和标称 + 静默合格/高亮异常 */
+.p2-name-cell{display:inline-flex;align-items:center;gap:9px;min-width:0}
+.p2-num-quiet{font-size:12.5px;font-weight:700;color:#94a3b8;min-width:20px;text-align:center}
+.p2-row.is-warn .p2-num-quiet{color:#d97706}
+.p2-row.is-ng .p2-num-quiet{color:#dc2626}
+.p2-name-txt{font-size:14px;font-weight:800;color:var(--navy)}
+.p2-loc-ico{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:7px;border:none;background:transparent;color:#94a3b8;font-size:13px;cursor:pointer;transition:background .14s,color .14s;flex:none}
+.p2-row:hover .p2-loc-ico,.p2-loc-ico:hover{background:rgba(37,99,235,.12);color:var(--blue)}
+.p2-loc-ico:hover{background:#2563eb;color:#fff}
+.p2-nom-cell{font-size:13px;font-weight:600;color:#64748b}
+.p2-nom-cell .p2-tol-tag{margin-left:5px;color:#94a3b8;font-weight:600}
+.p2-hero-num{font-size:15.5px;font-weight:800;color:var(--navy);letter-spacing:-.015em}
+.p2-hero-num.is-warn{color:#b45309}
+.p2-hero-num.is-ng{color:#dc2626}
+.p2-r-cell{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px}
+.p2-r-val{font-size:13.5px;font-weight:700;color:var(--text2)}
+.p2-r-pct{font-size:12px;font-weight:700;color:#64748b;min-width:34px;text-align:right}
+.p2-r-pct.is-warn{color:#b45309}.p2-r-pct.is-ng{color:#dc2626}
+.p2-ok-quiet{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:#059669}
+.p2-status-wrap{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.p2-chev{font-size:11px;color:#94a3b8;transition:transform .18s ease,color .14s}
+.p2-row:hover .p2-chev{color:var(--blue)}
+.p2-row.is-open .p2-chev{transform:rotate(180deg);color:var(--blue)}
 
-/* 公差带分布图（Bullet Gauge）与内联 SPC 波动微图 */
-.p2-gauge-cell{min-width:168px;padding-left:8px!important;padding-right:8px!important}
-.p2-gauge-wrap{display:flex;flex-direction:column;align-items:center;gap:2px}
-.p2-gauge-svg{width:156px;height:26px;display:block;overflow:visible}
-.p2-gauge-sub{font-size:10.5px;color:var(--muted);line-height:1.15;display:flex;align-items:center;justify-content:center;gap:4px}
-.p2-gauge-sub .is-oot{color:#dc2626;font-weight:800}
-.tg-bg-oot{fill:rgba(239,68,68,.12)}.tg-bg-warn{fill:rgba(245,158,11,.16)}.tg-bg-safe{fill:rgba(16,185,129,.16)}
-.tg-lim{stroke:#94a3b8;stroke-width:1.4}.tg-lim.is-hit{stroke:#dc2626;stroke-width:1.8}
-.tg-nom{stroke:#64748b;stroke-width:1.1;stroke-dasharray:2 2}
-.tg-rng{fill:#2563eb;opacity:.78}.tg-rng.is-warn{fill:#d97706;opacity:.86}.tg-rng.is-ng{fill:#dc2626;opacity:.9}
-.tg-dot{fill:#059669;stroke:#fff;stroke-width:1.6}.tg-dot.is-warn{fill:#d97706}.tg-dot.is-ng{fill:#dc2626}
+/* 公差带落点图（清爽极简版：无下方小字干扰） */
+.p2-gauge-cell{min-width:196px;padding-left:10px!important;padding-right:10px!important}
+.p2-gauge-svg{width:178px;height:24px;display:block;margin:0 auto;overflow:visible}
+.tg-bg-oot{fill:rgba(239,68,68,.10)}.tg-bg-warn{fill:rgba(245,158,11,.13)}.tg-bg-safe{fill:rgba(16,185,129,.13)}
+.tg-lim{stroke:#cbd5e1;stroke-width:1.4}.tg-lim.is-hit{stroke:#dc2626;stroke-width:2}
+.tg-nom{stroke:#94a3b8;stroke-width:1.1;stroke-dasharray:2 2}
+.tg-rng{fill:#3b82f6;opacity:.70}.tg-rng.is-warn{fill:#d97706;opacity:.88}.tg-rng.is-ng{fill:#dc2626;opacity:.92}
+.tg-dot{fill:#059669;stroke:#fff;stroke-width:1.7}.tg-dot.is-warn{fill:#d97706}.tg-dot.is-ng{fill:#dc2626}
 .tg-arr{fill:#dc2626}
 
-.p2-spark-btn{display:inline-flex;align-items:center;justify-content:center;padding:3px 5px;border-radius:9px;border:1px solid rgba(148,163,184,.24);background:rgba(248,250,252,.85);cursor:pointer;transition:border-color .15s,background .15s,transform .15s,box-shadow .15s}
-.p2-spark-btn:hover{border-color:rgba(37,99,235,.55);background:#fff;transform:translateY(-1px);box-shadow:0 4px 12px -4px rgba(37,99,235,.28)}
-.p2-spark-svg{width:86px;height:28px;display:block}
-.sp-band{fill:rgba(16,185,129,.14)}.sp-lim{stroke:rgba(16,185,129,.42);stroke-width:.8}.sp-nom{stroke:rgba(100,116,139,.45);stroke-width:.8;stroke-dasharray:2 2}
-.sp-line{fill:none;stroke:#2563eb;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+/* 点击任意行按需展开的工程详情面板（大字号清晰展示 Min/Max/6σ/偏差 + 宽幅 SPC 微图 + 操作） */
+.ind-tbl tbody tr.p2-det-row td{padding:0;border-bottom:1.5px solid rgba(37,99,235,.22);background:linear-gradient(180deg,rgba(239,246,255,.55),rgba(248,250,252,.94));text-align:left}
+.p2-det-box{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 18px 14px 44px;flex-wrap:wrap;animation:p2DetIn .16s var(--ease)}
+@keyframes p2DetIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.p2-det-grid{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.p2-det-kv{display:flex;flex-direction:column;gap:2px}
+.p2-det-kv span{font-size:11.5px;font-weight:600;color:var(--muted)}
+.p2-det-kv strong{font-size:13.5px;font-weight:800;color:var(--navy)}
+.p2-det-kv strong.is-oot{color:#dc2626}
+.p2-det-kv strong.is-warn{color:#b45309}
+.p2-det-r{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.p2-det-spark{display:inline-flex;align-items:center;padding:5px 8px;border-radius:10px;border:1px solid rgba(148,163,184,.28);background:#fff;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.p2-det-spark:hover{border-color:#2563eb;box-shadow:0 4px 12px -4px rgba(37,99,235,.25)}
+.p2-spark-svg{width:176px;height:40px;display:block}
+.sp-band{fill:rgba(16,185,129,.13)}.sp-lim{stroke:rgba(16,185,129,.42);stroke-width:.9}.sp-nom{stroke:rgba(100,116,139,.45);stroke-width:.9;stroke-dasharray:2 2}
+.sp-line{fill:none;stroke:#2563eb;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .sp-line.is-warn{stroke:#d97706}.sp-line.is-ng{stroke:#dc2626}
-.sp-pt-oot{fill:#dc2626;stroke:#fff;stroke-width:.9}
+.sp-pt-oot{fill:#dc2626;stroke:#fff;stroke-width:1}
+.p2-det-acts{display:inline-flex;align-items:center;gap:8px}
+.p2-det-btn{height:32px;padding:0 13px;border-radius:999px;border:1px solid rgba(148,163,184,.36);background:#fff;color:var(--navy);font-size:12.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:border-color .14s,color .14s,background .14s}
+.p2-det-btn:hover{border-color:#2563eb;color:var(--blue);background:#eff6ff}
+.p2-det-btn.primary{border:none;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;box-shadow:0 4px 12px -2px rgba(37,99,235,.32)}
+.p2-det-btn.primary:hover{filter:brightness(1.07);color:#fff}
 
-.p2-act-cell{display:inline-flex;align-items:center;justify-content:center;gap:5px}
-.p2-spc-go{border:1px solid rgba(37,99,235,.26);background:rgba(239,246,255,.86);color:var(--blue);border-radius:7px;padding:2.5px 6px;font-size:11px;font-weight:700;cursor:pointer;transition:background .14s,color .14s,border-color .14s}
-.p2-spc-go:hover{background:#2563eb;border-color:#2563eb;color:#fff}
-
-/* 原始 N 次明细矩阵：双行吸顶表头（含标称/公差参考带） + 余量热力着色 + 底部统计栏 */
+/* 原始 N 次明细矩阵：清爽白底 + 仅高亮近限预警与超差 ↑↓ + 吸顶参考带与统计底栏 */
+.ind-tbl.raw-mode{font-size:12.5px}
+.ind-tbl.raw-mode th,.ind-tbl.raw-mode td{padding:7.5px 9px;border-right:1px solid rgba(148,163,184,.14)}
 .ind-tbl.raw-mode th:first-child,.ind-tbl.raw-mode td:first-child{position:sticky;left:0;z-index:3;background:#f8fafc;font-weight:700;border-right:1px solid rgba(148,163,184,.34);text-align:center}
-.ind-tbl.raw-mode thead tr.p2-raw-head th{top:0;z-index:5}
+.ind-tbl.raw-mode thead tr.p2-raw-head th{top:0;z-index:5;background:#f1f5fb}
 .ind-tbl.raw-mode thead tr.p2-raw-head th:first-child{z-index:7;background:#eaf1fb;color:var(--navy)}
-.ind-tbl.raw-mode thead tr.p2-ref-row th{top:35px;z-index:4;padding:5px 9px;background:#f8fafc;color:var(--text2);font-weight:600;font-size:11px;border-bottom:2px solid rgba(148,163,184,.42);line-height:1.25}
+.ind-tbl.raw-mode thead tr.p2-ref-row th{top:34px;z-index:4;padding:5px 9px;background:#f8fafc;color:var(--text2);font-weight:600;font-size:11px;border-bottom:2px solid rgba(148,163,184,.38);line-height:1.25}
 .ind-tbl.raw-mode thead tr.p2-ref-row th:first-child{z-index:6;background:#f1f5f9;color:var(--muted);font-weight:700}
-.ind-tbl.raw-mode thead tr.p2-ref-row small{display:block;font-size:10px;color:var(--muted);font-weight:500}
+.ind-tbl.raw-mode thead tr.p2-ref-row small{display:block;font-size:10.5px;color:#94a3b8;font-weight:500}
 .ind-tbl.raw-mode tbody tr{cursor:pointer}
-.ind-tbl.raw-mode tr.active-trial td{background:rgba(219,234,254,.62)!important;font-weight:700}
+.ind-tbl.raw-mode tbody tr:nth-child(even){background:#fafcff}
+.ind-tbl.raw-mode tr.active-trial td{background:rgba(219,234,254,.58)!important;font-weight:700}
 .ind-tbl.raw-mode tr.active-trial td:first-child{background:#dbeafe!important;color:var(--blue)!important;box-shadow:inset 3.5px 0 0 #2563eb}
-.ind-tbl td.in-sweet{background:rgba(16,185,129,.055)}
-.ind-tbl td.near-oot{background:rgba(254,243,199,.68)!important;color:#92400e;font-weight:700}
+.ind-tbl td.near-oot{background:rgba(254,243,199,.72)!important;color:#92400e;font-weight:700}
 .ind-tbl td.oot{background:rgba(254,226,226,.94)!important;color:#dc2626!important;font-weight:800}
-.oot-arr{display:inline-block;margin-left:2px;font-size:10px;font-weight:900;vertical-align:1px}
-.ind-tbl.raw-mode tfoot tr.p2-raw-foot td{position:sticky;bottom:0;z-index:4;background:#eef4fc;border-top:2px solid rgba(37,99,235,.40);border-bottom:none;padding:7px 9px;font-size:11px;line-height:1.3;color:var(--navy);font-weight:700;box-shadow:0 -3px 10px -4px rgba(15,23,42,.12)}
+.oot-arr{display:inline-block;margin-left:2px;font-size:10.5px;font-weight:900;vertical-align:1px}
+.ind-tbl.raw-mode tfoot tr.p2-raw-foot td{position:sticky;bottom:0;z-index:4;background:#eef4fc;border-top:2px solid rgba(37,99,235,.38);border-bottom:none;padding:8px 12px;font-size:12px;line-height:1.35;color:var(--navy);font-weight:700;box-shadow:0 -3px 10px -4px rgba(15,23,42,.12)}
 .ind-tbl.raw-mode tfoot tr.p2-raw-foot td:first-child{z-index:6;background:#e4eefb}
-.p2-raw-foot small{display:block;font-size:10.5px;color:var(--muted);font-weight:600}
+.p2-raw-foot small{display:block;font-size:11px;color:var(--muted);font-weight:600}
 .p2-raw-foot .rf-oot{color:#dc2626;font-weight:800}
 
-.tbl-loc-btn{display:inline-flex;align-items:center;gap:6px;border:none;background:transparent;padding:2px 6px 2px 2px;border-radius:7px;cursor:pointer;font-weight:700;color:var(--navy);transition:background .14s,color .14s;text-align:left}
-.tbl-loc-btn:hover{background:rgba(37,99,235,.10);color:var(--blue)}
-.tbl-loc-btn .loc-ico{display:inline-grid;place-items:center;width:19px;height:19px;border-radius:6px;background:rgba(37,99,235,.12);color:var(--blue);font-size:11px;flex:none}
-.tbl-loc-btn:hover .loc-ico{background:#2563eb;color:#fff}
-.tbl-th-loc{border:none;background:transparent;color:var(--navy);font-weight:800;cursor:pointer;padding:0;display:inline-flex;align-items:center;gap:4px;font-size:11.5px}
+.tbl-th-loc{border:none;background:transparent;color:var(--navy);font-weight:800;cursor:pointer;padding:0;display:inline-flex;align-items:center;gap:4px;font-size:12.5px}
 .tbl-th-loc:hover{color:var(--blue);text-decoration:underline}
 .tol-bar{display:inline-flex;align-items:center;gap:6px;justify-content:flex-end}
-.tol-track{width:54px;height:6.5px;border-radius:99px;background:rgba(203,213,225,.66);overflow:hidden;display:inline-block;flex:none}
-.tol-fill{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#10b981,#059669)}
-.tol-fill.is-warn{background:linear-gradient(90deg,#f59e0b,#d97706)}.tol-fill.is-ng{background:linear-gradient(90deg,#ef4444,#dc2626)}
+.tol-track{width:52px;height:6px;border-radius:99px;background:rgba(203,213,225,.60);overflow:hidden;display:inline-block;flex:none}
+.tol-fill{display:block;height:100%;border-radius:99px;background:#10b981}
+.tol-fill.is-warn{background:#f59e0b}.tol-fill.is-ng{background:#ef4444}
 /* 点击名称弹出的检测位置液态玻璃悬浮预览卡 */
+.tlp-metrics{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:7px 11px;margin-bottom:9px;border-radius:10px;background:rgba(241,245,249,.78);border:1px solid rgba(148,163,184,.22);font-size:12px;color:var(--text2)}
+.tlp-metrics b{color:var(--navy);font-weight:800}
 .tbl-loc-pop{position:fixed;z-index:80;width:576px;max-width:calc(100vw - 24px);border-radius:18px;background:rgba(255,255,255,.92);backdrop-filter:blur(28px) saturate(195%);-webkit-backdrop-filter:blur(28px) saturate(195%);border:1px solid rgba(255,255,255,.96);box-shadow:inset 0 1px 0 #fff,0 24px 60px -12px rgba(15,23,42,.38);padding:11px 12px;display:none;color:var(--text)}
 .tbl-loc-pop.on{display:block;animation:locPopIn .18s var(--ease)}
 @keyframes locPopIn{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
@@ -3529,44 +3538,42 @@ html[data-ui="industrial"] .hero-card.primary.is-ng{background:#3b1414;border-co
 html[data-ui="industrial"] .hero-pill{border-radius:4px}
 
 /* 第 2 页精密计量证书表格（工业冷静：冷灰哑光 + 2px 深钢底线 + 锐利直角） */
-html[data-ui="industrial"] .p2-kpi{border-radius:6px;background:#f8fafc;border:1px solid #dce3ec;box-shadow:none;backdrop-filter:none}
-html[data-ui="industrial"] .p2-kpi-worst:hover{transform:none;border-color:#0f4c81;box-shadow:0 2px 8px rgba(15,76,129,.12)}
-html[data-ui="industrial"] .p2-kpi-worst.is-warn{background:#fdfaf0;border-color:#e5c37a}
-html[data-ui="industrial"] .p2-kpi-worst.is-ng{background:#fdf3f3;border-color:#e8aaaa}
-html[data-ui="industrial"] .p2-kpi-pill,html[data-ui="industrial"] .p2-dev-pill,html[data-ui="industrial"] .hm-lg{border-radius:4px}
+html[data-ui="industrial"] .p2-hero{border-radius:6px;background:#ffffff;border:1px solid #cbd5e1;box-shadow:none;backdrop-filter:none}
+html[data-ui="industrial"] .p2-hero-rate{border-right-color:#e2e8f0}
+html[data-ui="industrial"] .p2-hero-cap{border-left-color:#e2e8f0}
 html[data-ui="industrial"] .p2-rate-bar{border-radius:3px}
-html[data-ui="industrial"] .p2-toolbar{border-radius:6px;background:#f4f6f9;border-color:#dce3ec;box-shadow:none}
-html[data-ui="industrial"] .p2-face-seg,html[data-ui="industrial"] .p2-sort{border-radius:5px;background:#e6ebf1}
-html[data-ui="industrial"] .p2-face-seg button,html[data-ui="industrial"] .p2-sort button{border-radius:4px}
-html[data-ui="industrial"] .p2-sort button.active{color:#0f4c81}
+html[data-ui="industrial"] .p2-alert-chip,html[data-ui="industrial"] .hm-lg{border-radius:4px}
+html[data-ui="industrial"] .p2-alert-chip:hover{transform:none}
+html[data-ui="industrial"] .p2-seg-lite{border-radius:5px;background:#e6ebf1}
+html[data-ui="industrial"] .p2-seg-lite button{border-radius:4px}
 html[data-ui="industrial"] .p2-search input{border-radius:5px;background:#fff;border-color:#cbd5e1}
 html[data-ui="industrial"] .p2-search input:focus{border-color:#0f4c81;box-shadow:0 0 0 2px rgba(15,76,129,.14)}
 html[data-ui="industrial"] .ind-tbl-wrap{border-radius:6px;background:#ffffff;border:1px solid #cbd5e1;box-shadow:none}
-html[data-ui="industrial"] .ind-tbl th{background:#eef2f7;color:#111827;border-right:1px solid #dce3ec;border-bottom:2px solid #1e293b;font-weight:800}
+html[data-ui="industrial"] .ind-tbl th{background:#eef2f7;color:#111827;border-bottom:2px solid #1e293b;font-weight:800}
 html[data-ui="industrial"] .ind-tbl th.th-sort:hover{background:#e2eaf4;color:#0f4c81}
 html[data-ui="industrial"] .ind-tbl th.th-sort.is-on{color:#0f4c81}
+html[data-ui="industrial"] .ind-tbl.raw-mode thead tr.p2-raw-head th{background:#eef2f7}
 html[data-ui="industrial"] .ind-tbl.raw-mode thead tr.p2-raw-head th:first-child{background:#eef2f7;color:#111827}
 html[data-ui="industrial"] .ind-tbl.raw-mode thead tr.p2-ref-row th{background:#f8fafc;border-bottom-color:#cbd5e1}
 html[data-ui="industrial"] .ind-tbl.raw-mode tfoot tr.p2-raw-foot td{background:#eef2f7;border-top-color:#1e293b}
 html[data-ui="industrial"] .tbl-th-loc{color:#0f4c81}
-html[data-ui="industrial"] .ind-tbl td{border-bottom-color:#e5eaf0;border-right-color:#edf1f5}
-html[data-ui="industrial"] .ind-tbl tbody tr:nth-child(even){background:#f9fbfd}
-html[data-ui="industrial"] .ind-tbl tbody tr:hover{background:#edf4fb}
-html[data-ui="industrial"] .ind-tbl tbody tr.is-ok td:first-child{box-shadow:inset 3px 0 0 #0f766e}
-html[data-ui="industrial"] .ind-tbl tbody tr.is-warn td:first-child{box-shadow:inset 3px 0 0 #a16207}
-html[data-ui="industrial"] .ind-tbl tbody tr.is-ng td:first-child{box-shadow:inset 3px 0 0 #b91c1c}
-html[data-ui="industrial"] .ind-tbl tbody tr.is-sel{background:#e4effa!important}
-html[data-ui="industrial"] .ind-tbl tbody tr.is-sel td:first-child{box-shadow:inset 3.5px 0 0 #0f4c81}
-html[data-ui="industrial"] .p2-idx-pill{border-radius:4px}
-html[data-ui="industrial"] .p2-spark-btn{border-radius:4px;background:#f8fafc;border-color:#dce3ec}
-html[data-ui="industrial"] .p2-spark-btn:hover{border-color:#0f4c81;transform:none;box-shadow:none;background:#eef5fc}
-html[data-ui="industrial"] .p2-spc-go{border-radius:4px;background:#eaf2fa;border-color:#b6cde6;color:#0f4c81}
-html[data-ui="industrial"] .p2-spc-go:hover{background:#0f4c81;border-color:#0f4c81;color:#fff}
+html[data-ui="industrial"] .ind-tbl td{border-bottom-color:#e5eaf0}
+html[data-ui="industrial"] .ind-tbl tbody tr.p2-row:hover{background:#edf4fb}
+html[data-ui="industrial"] .ind-tbl tbody tr.p2-row.is-warn td:first-child{box-shadow:inset 3px 0 0 #a16207}
+html[data-ui="industrial"] .ind-tbl tbody tr.p2-row.is-ng td:first-child{box-shadow:inset 3px 0 0 #b91c1c}
+html[data-ui="industrial"] .ind-tbl tbody tr.p2-row.is-open{background:#eaf2fa}
+html[data-ui="industrial"] .ind-tbl tbody tr.p2-row.is-open td:first-child{box-shadow:inset 3.5px 0 0 #0f4c81}
+html[data-ui="industrial"] .ind-tbl tbody tr.p2-det-row td{background:#f5f8fc;border-bottom-color:#b6cde6}
+html[data-ui="industrial"] .p2-det-spark{border-radius:4px;border-color:#cbd5e1}
+html[data-ui="industrial"] .p2-det-btn{border-radius:4px;border-color:#cbd5e1}
+html[data-ui="industrial"] .p2-det-btn.primary{background:#0f4c81;box-shadow:none}
+html[data-ui="industrial"] .p2-det-btn.primary:hover{background:#111827;filter:none}
+html[data-ui="industrial"] .p2-loc-ico{border-radius:4px}
+html[data-ui="industrial"] .p2-loc-ico:hover{background:#0f4c81;color:#fff}
 html[data-ui="industrial"] .tg-rng:not(.is-warn):not(.is-ng){fill:#0f4c81}
 html[data-ui="industrial"] .tg-dot:not(.is-warn):not(.is-ng){fill:#0f766e}
 html[data-ui="industrial"] .sp-line:not(.is-warn):not(.is-ng){stroke:#0f4c81}
-html[data-ui="industrial"] .tbl-loc-btn .loc-ico{border-radius:3px;background:#eaf2fa;color:#0f4c81}
-html[data-ui="industrial"] .tbl-loc-btn:hover .loc-ico{background:#0f4c81;color:#fff}
+html[data-ui="industrial"] .tlp-metrics{border-radius:5px;background:#f4f6f9;border-color:#dce3ec}
 html[data-ui="industrial"] .tbl-loc-pop{border-radius:8px;background:#ffffff;border:1px solid #cbd5e1;box-shadow:0 20px 44px -10px rgba(15,23,42,.24)}
 html[data-ui="industrial"] .tlp-pane{border-radius:5px;background:#e6ebf1;border-color:#d8dfe8}
 html[data-ui="industrial"] .tlp-cap{background:#f5f7fa;border-bottom-color:#dce3ec}
@@ -3764,51 +3771,40 @@ html[data-ui="industrial"] .emo-pfx{display:none}
   .hero-card.secondary .hero-pill{font-size:10.5px;padding:1px 6px}
   .spc-note{white-space:normal;line-height:1.45}
 
-  /* 第 2 页手机端：精简双栏汇总看板 + 含公差带分布图的直读卡片，原始明细用冻结列热力矩阵 */
-  .p2-dash{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-  .p2-kpi{padding:8px 9px;border-radius:11px;gap:5px;overflow:hidden}
-  .p2-kpi.is-legend{display:none}
-  .p2-kpi.is-rate{grid-column:1 / -1}
-  .p2-kpi-lbl{font-size:11px}
-  .p2-kpi-pill{font-size:10px;padding:1px 5px}
-  .p2-rate-val{font-size:18px}
-  .p2-kpi-main{font-size:12.5px}
-  .p2-kpi-sub{font-size:10.5px;gap:4px}
-  .p2-toolbar{padding:6px 8px;gap:6px;margin-top:7px}
-  .p2-search{width:100%;flex:1 1 160px}
-  .p2-tb-hint,.p2-sort-lbl{display:none}
+  /* 第 2 页手机端：极简单卡总览 + 大字号清爽测量卡片（一屏直读 2-3 项，点开看定位与全部明细） */
+  .p2-hero{grid-template-columns:1fr;gap:10px;padding:12px 13px;border-radius:14px}
+  .p2-hero-rate{padding-right:0;border-right:none}
+  .p2-rate-val{font-size:24px}
+  .p2-hero-cap{display:none}
+  .p2-bar{margin-top:8px;gap:7px}
+  .p2-search,#p2-sort-seg{display:none!important}
   .ind-tbl-wrap.is-mob-cards{border:none!important;background:transparent!important;box-shadow:none!important;overflow:visible!important;min-height:0}
   .ind-tbl-wrap.is-mob-cards .ind-tbl{display:none}
-  .ind-tbl-wrap.is-mob-cards .p2-mob-cards{display:flex;flex-direction:column;gap:8px}
+  .ind-tbl-wrap.is-mob-cards .p2-mob-cards{display:flex;flex-direction:column;gap:9px}
   .p2-mc{
-    background:rgba(255,255,255,.88);border:1px solid rgba(255,255,255,.94);border-left:3.5px solid var(--ok);
-    border-radius:12px;padding:10px 11px;display:flex;flex-direction:column;gap:7px;cursor:pointer;
-    box-shadow:0 3px 10px -4px rgba(15,23,42,.08);
+    background:rgba(255,255,255,.92);border:1px solid rgba(255,255,255,.96);border-left:3.5px solid transparent;
+    border-radius:14px;padding:12px 13px;display:flex;flex-direction:column;gap:9px;cursor:pointer;
+    box-shadow:0 4px 14px -6px rgba(15,23,42,.08);
   }
-  .p2-mc.is-warn{border-left-color:var(--warn);background:rgba(255,251,235,.92)}
-  .p2-mc.is-ng{border-left-color:var(--ng);background:rgba(254,242,242,.92)}
-  html[data-ui="industrial"] .p2-mc{background:#ffffff;border:1px solid #d8dfe8;border-left:3px solid #0f766e;border-radius:6px;box-shadow:none}
+  .p2-mc.is-warn{border-left-color:var(--warn);background:rgba(255,251,235,.95)}
+  .p2-mc.is-ng{border-left-color:var(--ng);background:rgba(254,242,242,.95)}
+  html[data-ui="industrial"] .p2-mc{background:#ffffff;border:1px solid #d8dfe8;border-left:3px solid transparent;border-radius:6px;box-shadow:none}
   html[data-ui="industrial"] .p2-mc.is-warn{border-left-color:#a16207;background:#fdfaf0}
   html[data-ui="industrial"] .p2-mc.is-ng{border-left-color:#b91c1c;background:#fdf3f3}
-  .p2-mc-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
-  .p2-mc-name{display:flex;align-items:center;gap:6px;min-width:0;flex:1;font-weight:800;font-size:13.5px;color:var(--navy)}
+  .p2-mc-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .p2-mc-name{display:flex;align-items:center;gap:6px;min-width:0;flex:1;font-weight:800;font-size:14.5px;color:var(--navy)}
   .p2-mc-name span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .p2-mc-gauge{padding:5px 8px;border-radius:9px;background:rgba(241,245,249,.62);border:1px solid rgba(148,163,184,.18);display:flex;flex-direction:column;gap:2px}
-  .p2-mc-gauge .p2-gauge-svg{width:100%;height:24px}
-  .p2-mc-gauge .p2-gauge-sub{justify-content:space-between;font-size:10px}
-  html[data-ui="industrial"] .p2-mc-gauge{border-radius:4px;background:#f4f6f9;border-color:#dce3ec}
-  .p2-mc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-top:6px;border-top:1px solid rgba(148,163,184,.18)}
-  .p2-mc-cell{display:flex;flex-direction:column;gap:1px;min-width:0}
-  .p2-mc-cell small{font-size:10px;color:var(--muted);font-weight:600}
-  .p2-mc-cell strong{font-size:13px;font-weight:800;color:var(--navy);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .p2-mc-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);padding-top:2px}
-  .p2-mc-acts{display:inline-flex;align-items:center;gap:10px;flex-shrink:0}
-  .p2-mc-loc{color:var(--blue);font-weight:700;display:inline-flex;align-items:center;gap:3px;flex-shrink:0}
-  .p2-mc-spc{border:1px solid rgba(37,99,235,.28);background:rgba(239,246,255,.88);color:var(--blue);border-radius:6px;padding:2px 7px;font-size:11px;font-weight:700;cursor:pointer}
-  html[data-ui="industrial"] .p2-mc-spc{border-radius:4px;background:#eaf2fa;border-color:#b6cde6;color:#0f4c81}
+  .p2-mc-hero{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .p2-mc-val{font-size:21px;font-weight:900;color:var(--navy);letter-spacing:-.02em;line-height:1.1}
+  .p2-mc-val small{font-size:12px;font-weight:700;color:var(--muted);margin-left:3px}
+  .p2-mc-val.is-warn{color:#b45309}.p2-mc-val.is-ng{color:#dc2626}
+  .p2-mc-spec{font-size:12.5px;font-weight:600;color:#64748b}
+  .p2-mc-gauge .p2-gauge-svg{width:100%;height:22px}
+  .p2-mc-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#64748b;padding-top:2px}
+  .p2-mc-loc{color:var(--blue);font-weight:700;flex-shrink:0}
   .ind-tbl-wrap{max-height:none;-webkit-overflow-scrolling:touch}
-  .ind-tbl{font-size:12px}
-  .ind-tbl th,.ind-tbl td{padding:7px 8px}
+  .ind-tbl{font-size:12.5px}
+  .ind-tbl th,.ind-tbl td{padding:7.5px 9px}
 
   /* 定位预览弹窗：手机端右上角固定关闭 ×，底部通栏跳转按钮 */
   .tbl-loc-pop{
@@ -4078,27 +4074,20 @@ html[data-ui="industrial"] .emo-pfx{display:none}
       </section>
     </div>
 
-    <!-- ==================== 第 2 页：可视化工业实测数据看板与总表 ==================== -->
+    <!-- ==================== 第 2 页：极简视觉聚焦实测数据总表 ==================== -->
     <div class="deck-slide" id="slide-1">
       <div class="slide-inner">
         <section class="card">
           <div class="card-head">
-            <h2><span class="page-num-pill">02</span> 工业实测数据总表</h2>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-              <div class="seg" id="p2-filter-seg">
-                <button type="button" class="active" data-f="ALL">全部 (${exportItems.length})</button>
-                <button type="button" data-f="OK">合格 (${okCount})</button>
-                <button type="button" data-f="WARN">关注 (${warnCount})</button>
-              </div>
-              ${maxTrials >= 2 ? `<div class="seg" id="p2-mode-seg">
-                <button type="button" class="active" data-m="summary">可视化汇总表</button>
-                <button type="button" data-m="raw">原始 ${maxTrials} 次热力矩阵</button>
-              </div>` : ""}
-            </div>
+            <h2><span class="page-num-pill">02</span> 实测数据总表</h2>
+            ${maxTrials >= 2 ? `<div class="seg" id="p2-mode-seg">
+              <button type="button" class="active" data-m="summary">结果总览</button>
+              <button type="button" data-m="raw">原始 ${maxTrials} 次明细</button>
+            </div>` : ""}
           </div>
-          <div class="p2-dash" id="p2-dash"></div>
-          <div class="p2-toolbar" id="p2-toolbar"></div>
-          <div class="ind-tbl-wrap" id="p2-tbl-host" style="margin-top:9px;"></div>
+          <div class="p2-hero" id="p2-dash"></div>
+          <div class="p2-bar" id="p2-toolbar"></div>
+          <div class="ind-tbl-wrap" id="p2-tbl-host" style="margin-top:10px;"></div>
         </section>
       </div>
     </div>
@@ -4262,6 +4251,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
       <button type="button" class="tlp-close" id="tlp-close" title="关闭 (Esc)">✕</button>
     </div>
   </div>
+  <div class="tlp-metrics mono" id="tlp-metrics"></div>
   <div class="tlp-grid">
     <div class="tlp-pane">
       <div class="tlp-cap"><span><span class="emo-pfx">📐 </span>图纸定位</span><span class="mono" id="tlp-cap-l"></span></div>
@@ -4294,7 +4284,7 @@ ${model3dPayload ? `<script type="application/octet-stream" id="rp-3d-gz">${mode
 <script>
 const D = ${safeJson(payload)};
 const ST = { OK:{l:"OK",c:"#059669",cls:"badge-ok"}, NG:{l:"NG",c:"#dc2626",cls:"badge-ng"}, RISK:{l:"风险/偶超",c:"#b45309",cls:"badge-warn"}, UNMEAS:{l:"2D不可测",c:"#475569",cls:"badge-blue"}, PENDING:{l:"待实测",c:"#2563eb",cls:"badge-blue"} };
-let activeIdx = 0, activeViewId = (D.items[0]?.viewId) || (D.views[0]?.id) || "", activeShotId = (D.items[0]?.shotId) || "", filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), syncZoom = true, suppressStageClick = false, showJxLayer = true, activeJxId = (D.items[0]?.jxId) || null, curPage = 0, viewMode = "dual", p2Filter = "ALL", p2Mode = "summary", p2Face = "ALL", p2Sort = "idx", p2Query = "", locPopIdx = -1;
+let activeIdx = 0, activeViewId = (D.items[0]?.viewId) || (D.views[0]?.id) || "", activeShotId = (D.items[0]?.shotId) || "", filterMode = "ALL", spcScale = "tol", trialIdx = Math.max(0, (D.maxTrials || 1) - 1), syncZoom = true, suppressStageClick = false, showJxLayer = true, activeJxId = (D.items[0]?.jxId) || null, curPage = 0, viewMode = "dual", p2Filter = "ALL", p2Mode = "summary", p2Face = "ALL", p2Sort = "idx", p2Query = "", p2ExpandIdx = -1, locPopIdx = -1;
 const cam = { left: { tx: 0, ty: 0, scale: 1, baseW: 0, baseH: 0, rot: 0, flip: false }, right: { tx: 0, ty: 0, scale: 1, baseW: 0, baseH: 0, rot: 0, flip: false } };
 const lbCam = { tx: 0, ty: 0, scale: 1, baseW: 0, baseH: 0, rot: 0, flip: false };
 const $ = s => document.querySelector(s);
@@ -5181,7 +5171,14 @@ function openLocPopover(idx, anchorEl) {
   const sh = (v?.shots || []).find(s => s.id === it.shotId) || (v?.shots || [])[0] || null;
   const jxElem = (it.jxId != null && v?.jx?.elements) ? v.jx.elements.find(e => e.id === it.jxId) : null;
 
-  $("#tlp-title").innerHTML = \`<span class="dim-num" style="background:\${st.c};color:#fff;">\${it.index}</span><span>\${esc(dispName(it))}</span><span class="badge \${st.cls}">\${st.l}</span><span class="mono" style="font-size:13px;color:var(--blue);">\${fmt(it.actual)} \${u}</span>\`;
+  const m = getTolMetrics(it);
+  const tolStr = !m.hasTol ? "—" : (Math.abs(it.up + it.low) < 1e-6 ? \`±\${Math.abs(it.up)}\` : \`\${it.low>=0?"+":""}\${it.low}/+\${Math.abs(it.up)}\`);
+  const devStr = m.dev == null ? "—" : (m.dev >= 0 ? "+" : "") + m.dev.toFixed(4);
+  $("#tlp-title").innerHTML = \`<span class="dim-num" style="background:\${st.c};color:#fff;">\${it.index}</span><span>\${esc(dispName(it))}</span><span class="badge \${st.cls}">\${it.outOfTolCount ? \`\${it.outOfTolCount}次超差\` : st.l}</span>\`;
+  const tlpMet = $("#tlp-metrics");
+  if (tlpMet) {
+    tlpMet.innerHTML = \`<span>标称 <b>\${fmt(it.nom)} \${tolStr}</b> \${u}</span><span>实测 <b>\${fmt(m.val)}</b>（Δ \${devStr}）</span>\${m.hasRep && it.range != null ? \`<span>极差 R <b>\${fmt(it.range)}</b></span><span>区间 <b>\${fmt(it.min)} ~ \${fmt(it.max)}</b></span>\` : ""}\`;
+  }
   $("#tlp-cap-l").textContent = it.leftPin ? "已定位" : "未标点";
   $("#tlp-cap-r").textContent = (it.rightPin || jxElem) ? (v ? v.name : "已定位") : "未标点";
 
@@ -5238,13 +5235,13 @@ function getTolMetrics(x) {
 
 function buildTolGaugeSvg(x, isMob = false) {
   const m = getTolMetrics(x);
-  const W = isMob ? 248 : 156, H = isMob ? 24 : 26;
-  const xL = isMob ? 32 : 24, xU = W - xL, bandW = xU - xL;
-  const cy = H / 2, ty = cy - 4.5, th = 9;
+  const W = isMob ? 260 : 178, H = isMob ? 22 : 24;
+  const xL = isMob ? 30 : 24, xU = W - xL, bandW = xU - xL;
+  const cy = H / 2, ty = cy - 4, th = 8;
   const cW = bandW * 0.16;
   if (!m.hasTol || m.val == null) {
     const lbl = x.status === "UNMEAS" ? "2D不可测" : (m.val == null ? "待实测" : "无公差限");
-    return \`<svg class="p2-gauge-svg" viewBox="0 0 \${W} \${H}" aria-hidden="true"><rect x="\${xL}" y="\${ty}" width="\${bandW}" height="\${th}" rx="4.5" fill="rgba(148,163,184,.18)"/><text x="\${W/2}" y="\${cy+3.5}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b">\${lbl}</text></svg>\`;
+    return \`<svg class="p2-gauge-svg" viewBox="0 0 \${W} \${H}" aria-hidden="true"><rect x="\${xL}" y="\${ty}" width="\${bandW}" height="\${th}" rx="4" fill="rgba(148,163,184,.18)"/><text x="\${W/2}" y="\${cy+3.5}" text-anchor="middle" font-size="10" font-weight="700" fill="#64748b">\${lbl}</text></svg>\`;
   }
   const mapX = v => clamp(xL + ((v - m.lsl) / m.span) * bandW, 5.5, W - 5.5);
   const xNom = clamp(xL + ((x.nom - m.lsl) / m.span) * bandW, xL, xU);
@@ -5252,14 +5249,14 @@ function buildTolGaugeSvg(x, isMob = false) {
   let rngSvg = "";
   if (m.hasRep && x.min != null && x.max != null) {
     const x1 = mapX(x.min), x2 = mapX(x.max);
-    const rw = Math.max(4.5, x2 - x1);
+    const rw = Math.max(5, x2 - x1);
     const rx = clamp(Math.min(x1, x2) - (rw - (x2 - x1)) / 2, 4, W - 4 - rw);
     const rCls = (m.loBreach || m.hiBreach || x.status === "NG") ? " is-ng" : ((x.status === "RISK" || (x.tolUsagePct ?? 0) > 45) ? " is-warn" : "");
-    rngSvg = \`<rect class="tg-rng\${rCls}" x="\${rx.toFixed(1)}" y="\${(cy-3).toFixed(1)}" width="\${rw.toFixed(1)}" height="6" rx="3"/>\`;
+    rngSvg = \`<rect class="tg-rng\${rCls}" x="\${rx.toFixed(1)}" y="\${(cy-2.8).toFixed(1)}" width="\${rw.toFixed(1)}" height="5.6" rx="2.8"/>\`;
   }
   const dCls = (m.valOot || x.status === "NG") ? " is-ng" : ((x.status === "RISK" || m.loBreach || m.hiBreach || m.edgeRatio >= 0.75) ? " is-warn" : "");
-  const arrL = m.loBreach ? \`<polygon class="tg-arr" points="1.5,\${cy} 6.5,\${cy-3.5} 6.5,\${cy+3.5}"/>\` : "";
-  const arrR = m.hiBreach ? \`<polygon class="tg-arr" points="\${W-1.5},\${cy} \${W-6.5},\${cy-3.5} \${W-6.5},\${cy+3.5}"/>\` : "";
+  const arrL = m.loBreach ? \`<polygon class="tg-arr" points="1.5,\${cy} 7,\${cy-3.8} 7,\${cy+3.8}"/>\` : "";
+  const arrR = m.hiBreach ? \`<polygon class="tg-arr" points="\${W-1.5},\${cy} \${W-7},\${cy-3.8} \${W-7},\${cy+3.8}"/>\` : "";
   const tip = \`LSL \${fmt(m.lsl)} · 标称 \${fmt(x.nom)} · USL \${fmt(m.usl)} | 实测 \${fmt(m.val)}\${m.hasRep && x.min != null ? \` (区间 \${fmt(x.min)} ~ \${fmt(x.max)})\` : ""}\`;
   return \`<svg class="p2-gauge-svg" viewBox="0 0 \${W} \${H}" role="img" aria-label="\${esc(tip)}">
     <title>\${esc(tip)}</title>
@@ -5268,20 +5265,20 @@ function buildTolGaugeSvg(x, isMob = false) {
     <rect class="tg-bg-warn" x="\${xL}" y="\${ty}" width="\${cW.toFixed(1)}" height="\${th}"/>
     <rect class="tg-bg-safe" x="\${(xL+cW).toFixed(1)}" y="\${ty}" width="\${(bandW-2*cW).toFixed(1)}" height="\${th}"/>
     <rect class="tg-bg-warn" x="\${(xU-cW).toFixed(1)}" y="\${ty}" width="\${cW.toFixed(1)}" height="\${th}"/>
-    <line class="tg-lim\${m.loBreach?" is-hit":""}" x1="\${xL}" y1="3.5" x2="\${xL}" y2="\${H-3.5}"/>
-    <line class="tg-lim\${m.hiBreach?" is-hit":""}" x1="\${xU}" y1="3.5" x2="\${xU}" y2="\${H-3.5}"/>
+    <line class="tg-lim\${m.loBreach?" is-hit":""}" x1="\${xL}" y1="3" x2="\${xL}" y2="\${H-3}"/>
+    <line class="tg-lim\${m.hiBreach?" is-hit":""}" x1="\${xU}" y1="3" x2="\${xU}" y2="\${H-3}"/>
     <line class="tg-nom" x1="\${xNom.toFixed(1)}" y1="4" x2="\${xNom.toFixed(1)}" y2="\${H-4}"/>
     \${rngSvg}
-    <circle class="tg-dot\${dCls}" cx="\${dotX.toFixed(1)}" cy="\${cy}" r="4.2"/>
+    <circle class="tg-dot\${dCls}" cx="\${dotX.toFixed(1)}" cy="\${cy}" r="4.3"/>
     \${arrL}\${arrR}
   </svg>\`;
 }
 
 function buildMiniSparkSvg(x) {
   const trials = x.trials || [];
-  if (trials.length < 2) return '<span class="p2-sub-v">—</span>';
+  if (trials.length < 2) return "";
   const m = getTolMetrics(x);
-  const W = 86, H = 28, px = 4, py = 3.5;
+  const W = 176, H = 40, px = 5, py = 4.5;
   let yLo = Math.min(...trials), yHi = Math.max(...trials);
   if (m.hasTol) { yLo = Math.min(yLo, m.lsl); yHi = Math.max(yHi, m.usl); }
   const pad = Math.max((yHi - yLo) * 0.14, m.hasTol ? m.span * 0.08 : 1e-4);
@@ -5301,7 +5298,7 @@ function buildMiniSparkSvg(x) {
   if (m.hasTol) {
     trials.forEach((v, k) => {
       if (v > m.usl + 1e-9 || v < m.lsl - 1e-9) {
-        ootPts += \`<circle class="sp-pt-oot" cx="\${mapX(k).toFixed(1)}" cy="\${mapY(v).toFixed(1)}" r="2.3"/>\`;
+        ootPts += \`<circle class="sp-pt-oot" cx="\${mapX(k).toFixed(1)}" cy="\${mapY(v).toFixed(1)}" r="2.8"/>\`;
       }
     });
   }
@@ -5317,9 +5314,35 @@ function jumpToSpcFromTable(idx) {
 
 function setP2Filter(f) {
   p2Filter = f;
-  $("#p2-filter-seg")?.querySelectorAll("button[data-f]").forEach(b => b.classList.toggle("active", b.dataset.f === f));
+  syncPage2Toolbar();
   closeLocPopover();
   renderPage2Table();
+}
+
+function focusP2Item(idx) {
+  if (idx < 0 || !D.items[idx]) return;
+  if (p2Mode !== "summary") {
+    p2Mode = "summary";
+    $("#p2-mode-seg")?.querySelectorAll("button[data-m]").forEach(b => b.classList.toggle("active", b.dataset.m === "summary"));
+  }
+  if (p2Filter !== "ALL" || p2Face !== "ALL" || p2Query) {
+    p2Filter = "ALL"; p2Face = "ALL"; p2Query = "";
+    syncPage2Toolbar();
+  }
+  p2ExpandIdx = idx;
+  renderPage2Table();
+  const row = document.querySelector(\`#p2-tbl-host tr.p2-row[data-idx="\${idx}"]\`);
+  const host = $("#p2-tbl-host");
+  if (row && host && isDesktopHud()) {
+    const top = Math.max(0, row.offsetTop - 54);
+    host.scrollTo({ top, behavior: "smooth" });
+    row.classList.remove("is-flash");
+    void row.offsetWidth;
+    row.classList.add("is-flash");
+  } else {
+    const card = document.querySelector(\`#p2-tbl-host .p2-mc[data-loc="\${idx}"]\`);
+    openLocPopover(idx, card || null);
+  }
 }
 
 function renderPage2Dash() {
@@ -5334,171 +5357,108 @@ function renderPage2Dash() {
   const rateStr = total ? (rate === 100 ? "100%" : rate.toFixed(1) + "%") : "—";
   const rateCls = ngC > 0 ? " is-ng" : (riskC > 0 ? " is-warn" : "");
 
-  // 定位最严公差 / 首要关注项
-  let worstIdx = -1, worstScore = -1;
-  D.items.forEach((x, i) => {
-    const m = getTolMetrics(x);
-    let sc = 0;
-    if (x.status === "NG") sc += 10000;
-    else if (x.status === "RISK") sc += 5000;
-    sc += (x.outOfTolCount || 0) * 500;
-    sc += (x.tolUsagePct ?? 0) * 4 + (m.edgeRatio * 100);
-    if (sc > worstScore) { worstScore = sc; worstIdx = i; }
-  });
-  const wi = worstIdx >= 0 ? D.items[worstIdx] : null;
-  const wm = wi ? getTolMetrics(wi) : null;
-  const wIsNg = wi && wi.status === "NG";
-  const wIsWarn = wi && (wi.status === "RISK" || (wi.outOfTolCount || 0) > 0);
-  const wPill = !wi ? "—" : (wi.outOfTolCount ? \`\${wi.outOfTolCount}次超差\` : (D.maxTrials >= 2 && wi.tolUsagePct != null ? \`公差占比 \${wi.tolUsagePct}%\` : \`偏移 \${Math.round((wm?.edgeRatio || 0) * 100)}%\`));
-  const wPillCls = wIsNg ? "is-ng" : (wIsWarn ? "is-warn" : "is-ok");
+  // 异常项列表（NG 在前，RISK 在后）
+  const issues = D.items.map((x, i) => ({ x, i })).filter(({ x }) => x.status === "NG" || x.status === "RISK")
+    .sort((a, b) => (a.x.status === "NG" ? 0 : 1) - (b.x.status === "NG" ? 0 : 1) || ((b.x.outOfTolCount || 0) - (a.x.outOfTolCount || 0)));
 
-  // 重复性极差区间 或 单次最大偏差
+  let focusHtml = "";
+  if (issues.length) {
+    const headCls = ngC > 0 ? " is-ng" : " is-warn";
+    const chips = issues.slice(0, 3).map(({ x, i }) => \`<button type="button" class="p2-alert-chip\${x.status==="NG"?" is-ng":""}" data-focus="\${i}">#\${x.index} \${esc(dispName(x))}\${x.outOfTolCount ? \` · \${x.outOfTolCount}次超\` : ""}</button>\`).join("");
+    const more = issues.length > 3 ? \`<button type="button" class="p2-alert-more" id="p2-only-warn-btn">查看全部 \${issues.length} 项 →</button>\` : "";
+    focusHtml = \`<div class="p2-focus-title\${headCls}">⚠ \${issues.length} 项需重点关注</div><div class="p2-focus-chips">\${chips}\${more}</div>\`;
+  } else {
+    let tightIdx = -1, tightVal = -1;
+    D.items.forEach((x, i) => {
+      const sc = D.maxTrials >= 2 ? (x.tolUsagePct ?? 0) : (getTolMetrics(x).edgeRatio * 100);
+      if (sc > tightVal) { tightVal = sc; tightIdx = i; }
+    });
+    const ti = tightIdx >= 0 ? D.items[tightIdx] : null;
+    focusHtml = \`<div class="p2-focus-title">✓ 全项均在公差安全区内</div>
+      <div class="p2-focus-chips">\${ti ? \`<button type="button" class="p2-alert-chip is-ok" data-focus="\${tightIdx}">最严公差：#\${ti.index} \${esc(dispName(ti))} (\${Math.round(tightVal)}%)</button>\` : ""}</div>\`;
+  }
+
+  // 右侧：唯一核心能力数值（多轮展示极差区间，单次展示最大偏差）
   const hasRep = D.maxTrials >= 2;
   const mmReps = D.items.filter(x => (x.trials || []).length >= 2 && (x.unit || "mm") === "mm" && x.range != null);
   const anyReps = D.items.filter(x => (x.trials || []).length >= 2 && x.range != null);
   const repPool = mmReps.length ? mmReps : anyReps;
-  let repTitle = "重复性极差 R 区间", repPill = hasRep ? \`\${D.maxTrials} 次连续测\` : "单次实测", repMain = "—", repSub = "暂无重复性数据";
+  let capLbl = hasRep ? \`\${D.maxTrials} 次重复性极差 R\` : "全项最大实测偏差", capVal = "—";
   if (hasRep && repPool.length) {
     const rVals = repPool.map(x => x.range);
     const u = mmReps.length ? "mm" : (repPool[0].unit || "mm");
-    const avgUse = Math.round(anyReps.reduce((s, x) => s + (x.tolUsagePct ?? 0), 0) / Math.max(1, anyReps.length));
-    const tightC = anyReps.filter(x => (x.tolUsagePct ?? 0) <= 30 && !x.outOfTolCount).length;
-    repMain = \`\${Math.min(...rVals).toFixed(4)} ~ \${Math.max(...rVals).toFixed(4)} <small style="font-size:11px;font-weight:700;color:var(--muted);">\${u}</small>\`;
-    repSub = \`平均占比 \${avgUse}% · \${tightC}/\${anyReps.length} 项 ≤30% 优级\`;
+    capVal = \`\${Math.min(...rVals).toFixed(4)} ~ \${Math.max(...rVals).toFixed(4)}<small>\${u}</small>\`;
   } else {
-    repTitle = "实测覆盖与最大偏差";
-    const measured = D.items.filter(x => x.actual != null);
-    repPill = \`\${measured.length}/\${total} 已测\`;
-    let maxDevIt = null, maxDevAbs = -1;
-    measured.forEach(x => {
-      if (x.nom != null) {
-        const d = Math.abs(x.actual - x.nom);
-        if (d > maxDevAbs) { maxDevAbs = d; maxDevIt = x; }
-      }
-    });
-    if (maxDevIt) {
-      const signed = maxDevIt.actual - maxDevIt.nom;
-      repMain = \`\${signed >= 0 ? "+" : ""}\${signed.toFixed(4)} <small style="font-size:11px;font-weight:700;color:var(--muted);">\${maxDevIt.unit || "mm"}</small>\`;
-      repSub = \`最大偏移项：#\${maxDevIt.index} \${esc(dispName(maxDevIt))}\`;
+    let maxD = -1, best = null;
+    D.items.forEach(x => { if (x.actual != null && x.nom != null) { const d = Math.abs(x.actual - x.nom); if (d > maxD) { maxD = d; best = x; } } });
+    if (best) {
+      const s = best.actual - best.nom;
+      capVal = \`\${s >= 0 ? "+" : ""}\${s.toFixed(4)}<small>\${best.unit || "mm"}</small>\`;
     }
   }
 
   dash.innerHTML = \`
-    <div class="p2-kpi is-rate">
-      <div class="p2-kpi-top">
-        <span class="p2-kpi-lbl">整批实测合格率</span>
+    <div class="p2-hero-rate">
+      <div class="p2-hero-rate-row">
         <span class="p2-rate-val mono\${rateCls}">\${rateStr}</span>
+        <span class="p2-rate-cnt">\${okC} / \${total} 项合格</span>
       </div>
-      <div class="p2-rate-bar" aria-label="判定占比条">
+      <div class="p2-rate-bar" aria-label="整批合格占比">
         \${okC ? \`<div class="p2-rate-seg s-ok" style="width:\${(okC/total*100).toFixed(1)}%"></div>\` : ""}
         \${riskC ? \`<div class="p2-rate-seg s-warn" style="width:\${(riskC/total*100).toFixed(1)}%"></div>\` : ""}
         \${ngC ? \`<div class="p2-rate-seg s-ng" style="width:\${(ngC/total*100).toFixed(1)}%"></div>\` : ""}
         \${othC ? \`<div class="p2-rate-seg s-oth" style="width:\${(othC/total*100).toFixed(1)}%"></div>\` : ""}
       </div>
-      <div class="p2-rate-chips">
-        <button type="button" class="p2-stat-chip" data-qf="OK"><i style="background:#10b981;"></i>\${okC} 合格</button>
-        \${riskC ? \`<button type="button" class="p2-stat-chip" data-qf="WARN"><i style="background:#f59e0b;"></i>\${riskC} 风险/偶超</button>\` : ""}
-        \${ngC ? \`<button type="button" class="p2-stat-chip" data-qf="WARN"><i style="background:#ef4444;"></i>\${ngC} NG超差</button>\` : ""}
-        \${othC ? \`<button type="button" class="p2-stat-chip" data-qf="ALL"><i style="background:#94a3b8;"></i>\${othC} 其它</button>\` : ""}
-      </div>
     </div>
-    <button type="button" class="p2-kpi p2-kpi-worst\${wIsNg?" is-ng":(wIsWarn?" is-warn":"")}" id="p2-worst-btn" data-wi="\${worstIdx}" title="点击快速定位至该检测项">
-      <div class="p2-kpi-top">
-        <span class="p2-kpi-lbl">\${wIsNg || wIsWarn ? "首要关注 / 超差项" : "最严公差余量项"}</span>
-        <span class="p2-kpi-pill \${wPillCls}">\${wPill}</span>
-      </div>
-      <div class="p2-kpi-main">\${wi ? \`#\${wi.index} \${esc(dispName(wi))}\` : "暂无数据"}</div>
-      <div class="p2-kpi-sub">
-        <span class="mono">\${wi ? (hasRep && wi.range != null ? \`极差 R \${fmt(wi.range)} \${wi.unit||"mm"}\` : \`偏差 \${wm?.dev!=null?(wm.dev>=0?"+":"")+wm.dev.toFixed(4):"—"}\`) : ""}</span>
-        <span class="p2-kpi-go">定位查看 →</span>
-      </div>
-    </button>
-    <div class="p2-kpi">
-      <div class="p2-kpi-top">
-        <span class="p2-kpi-lbl">\${repTitle}</span>
-        <span class="p2-kpi-pill is-blue">\${repPill}</span>
-      </div>
-      <div class="p2-kpi-main mono">\${repMain}</div>
-      <div class="p2-kpi-sub"><span>\${repSub}</span></div>
-    </div>
-    <div class="p2-kpi is-legend">
-      <div class="p2-kpi-top">
-        <span class="p2-kpi-lbl" style="overflow:hidden;text-overflow:ellipsis;">\${esc(D.customer)} · \${esc(D.sample)}</span>
-        <span class="p2-kpi-pill">\${esc(D.model)}</span>
-      </div>
-      <div class="p2-legend-row">
-        <span class="p2-lg-item"><span class="p2-lg-sw" style="background:rgba(16,185,129,.42);"></span>安全区</span>
-        <span class="p2-lg-item"><span class="p2-lg-sw" style="background:rgba(245,158,11,.48);"></span>近边界</span>
-        <span class="p2-lg-item"><span class="p2-lg-sw" style="background:rgba(239,68,68,.42);"></span>超差</span>
-        <span class="p2-lg-item"><span class="p2-lg-dot"></span>实测均值</span>
-        \${hasRep ? '<span class="p2-lg-item"><span class="p2-lg-bar"></span>极差范围</span>' : ""}
-      </div>
-      <div class="p2-kpi-sub"><span>⌖ 点名称看定位 · 点趋势微图直达 SPC</span></div>
+    <div class="p2-hero-focus">\${focusHtml}</div>
+    <div class="p2-hero-cap">
+      <span class="p2-cap-lbl">\${capLbl}</span>
+      <span class="p2-cap-val mono">\${capVal}</span>
     </div>\`;
 
-  dash.querySelectorAll(".p2-stat-chip[data-qf]").forEach(b => b.addEventListener("click", () => setP2Filter(b.dataset.qf)));
-  $("#p2-worst-btn")?.addEventListener("click", e => {
+  dash.querySelectorAll("[data-focus]").forEach(b => b.addEventListener("click", e => {
     e.stopPropagation();
-    const idx = Number(e.currentTarget.dataset.wi);
-    if (idx < 0) return;
-    if (p2Filter !== "ALL" || p2Face !== "ALL" || p2Query) {
-      p2Filter = "ALL"; p2Face = "ALL"; p2Query = "";
-      $("#p2-filter-seg")?.querySelectorAll("button[data-f]").forEach(b => b.classList.toggle("active", b.dataset.f === "ALL"));
-      syncPage2Toolbar();
-      renderPage2Table();
-    }
-    const row = document.querySelector(\`#p2-tbl-host tr[data-idx="\${idx}"]\`);
-    const host = $("#p2-tbl-host");
-    if (row && host) {
-      const top = Math.max(0, row.offsetTop - 72);
-      host.scrollTo({ top, behavior: "smooth" });
-      row.classList.remove("is-flash");
-      void row.offsetWidth;
-      row.classList.add("is-flash");
-      const btn = row.querySelector(".tbl-loc-btn") || row;
-      setTimeout(() => openLocPopover(idx, btn), 180);
-    } else {
-      const card = document.querySelector(\`#p2-tbl-host .p2-mc[data-loc="\${idx}"]\`);
-      openLocPopover(idx, card || e.currentTarget);
-    }
-  });
+    focusP2Item(Number(b.dataset.focus));
+  }));
+  $("#p2-only-warn-btn")?.addEventListener("click", () => setP2Filter("WARN"));
 }
 
 function initPage2Toolbar() {
   const tb = $("#p2-toolbar");
   if (!tb) return;
   const hasMultiFace = D.views.length > 1;
-  const hasRep = D.maxTrials >= 2;
+  const warnC = D.items.filter(x => x.status !== "OK").length;
   const faceBtns = hasMultiFace
-    ? \`<div class="p2-face-seg" id="p2-face-seg"><button type="button" class="active" data-face="ALL">全部面 (\${D.items.length})</button>\${D.views.map(v => \`<button type="button" data-face="\${esc(v.id)}">\${esc(v.name)} (\${D.items.filter(x => x.viewId === v.id).length})</button>\`).join("")}</div>\`
+    ? \`<div class="p2-seg-lite" id="p2-face-seg"><button type="button" class="active" data-face="ALL">全部面</button>\${D.views.map(v => \`<button type="button" data-face="\${esc(v.id)}">\${esc(v.name)}</button>\`).join("")}</div>\`
+    : "";
+  const filterBtns = warnC > 0
+    ? \`<div class="p2-seg-lite" id="p2-filter-seg"><button type="button" class="active" data-f="ALL">全部 (\${D.items.length})</button><button type="button" class="is-alert-btn" data-f="WARN">仅看异常 (\${warnC})</button></div>\`
     : "";
   tb.innerHTML = \`
-    <div class="p2-tb-l">
+    <div class="p2-bar-l">
+      \${filterBtns}
       \${faceBtns}
-      <div class="p2-search" id="p2-search-box">
-        <span class="p2-search-ico">🔍</span>
-        <input type="text" id="p2-search-inp" placeholder="搜索检测项名称 / #序号..." autocomplete="off"/>
-        <button type="button" class="p2-search-clr" id="p2-search-clr" title="清空搜索">✕</button>
-      </div>
     </div>
-    <div class="p2-tb-r" id="p2-tb-r">
-      <div id="p2-sort-wrap" style="display:inline-flex;align-items:center;gap:6px;">
-        <span class="p2-sort-lbl">排序</span>
-        <div class="p2-sort" id="p2-sort-seg">
-          <button type="button" class="active" data-sort="idx">默认 #</button>
-          <button type="button" data-sort="risk">风险优先</button>
-          \${hasRep ? '<button type="button" data-sort="usage">公差占比 ↓</button>' : ""}
-          <button type="button" data-sort="dev">偏差幅度 ↓</button>
-        </div>
+    <div class="p2-bar-r">
+      <div class="p2-seg-lite" id="p2-sort-seg">
+        <button type="button" class="active" data-sort="idx">表序</button>
+        <button type="button" data-sort="risk">异常优先</button>
       </div>
       <div class="p2-hm-legend" id="p2-hm-legend" style="display:none;">
-        <span class="hm-lg is-sweet">居中安全</span>
-        <span class="hm-lg is-near">近公差限 ≥75%</span>
+        <span class="hm-lg is-near">近限预警</span>
         <span class="hm-lg is-oot">超差 ↑↓</span>
-        <span class="p2-tb-hint">点行同步 SPC · 点表头查定位</span>
+      </div>
+      <div class="p2-search" id="p2-search-box">
+        <span class="p2-search-ico">🔍</span>
+        <input type="text" id="p2-search-inp" placeholder="搜检测项..." autocomplete="off"/>
+        <button type="button" class="p2-search-clr" id="p2-search-clr" title="清空">✕</button>
       </div>
     </div>\`;
 
+  $("#p2-filter-seg")?.addEventListener("click", e => {
+    const b = e.target.closest("button[data-f]"); if (!b) return;
+    setP2Filter(b.dataset.f);
+  });
   $("#p2-face-seg")?.addEventListener("click", e => {
     const b = e.target.closest("button[data-face]"); if (!b) return;
     p2Face = b.dataset.face;
@@ -5530,14 +5490,15 @@ function initPage2Toolbar() {
 }
 
 function syncPage2Toolbar() {
+  $("#p2-filter-seg")?.querySelectorAll("button[data-f]").forEach(b => b.classList.toggle("active", b.dataset.f === p2Filter));
   $("#p2-face-seg")?.querySelectorAll("button[data-face]").forEach(b => b.classList.toggle("active", b.dataset.face === p2Face));
   $("#p2-sort-seg")?.querySelectorAll("button[data-sort]").forEach(b => b.classList.toggle("active", b.dataset.sort === p2Sort));
   const inp = $("#p2-search-inp"), box = $("#p2-search-box");
   if (inp && inp.value !== p2Query) inp.value = p2Query;
   box?.classList.toggle("has-val", !!p2Query);
   const isRaw = p2Mode === "raw" && D.maxTrials >= 2;
-  const sw = $("#p2-sort-wrap"), hm = $("#p2-hm-legend");
-  if (sw) sw.style.display = isRaw ? "none" : "inline-flex";
+  const sortSeg = $("#p2-sort-seg"), hm = $("#p2-hm-legend");
+  if (sortSeg) sortSeg.style.display = isRaw ? "none" : "inline-flex";
   if (hm) hm.style.display = isRaw ? "inline-flex" : "none";
 }
 
@@ -5575,7 +5536,7 @@ function renderPage2Table() {
   if (p2Mode === "raw" && D.maxTrials >= 2) {
     host.classList.remove("is-mob-cards");
     if (!filtered.length) {
-      host.innerHTML = '<div style="text-align:center;padding:28px;color:var(--muted);">暂无匹配检测项</div>';
+      host.innerHTML = '<div style="text-align:center;padding:32px;color:var(--muted);">暂无匹配检测项</div>';
       return;
     }
     const th1 = '<tr class="p2-raw-head"><th>轮次</th>' + filtered.map(({ x, i }) => \`<th><button type="button" class="tbl-th-loc" data-loc="\${i}" title="点击查看 #\${x.index} 测量位置">⌖ #\${x.index} \${esc(dispName(x))}</button></th>\`).join("") + '</tr>';
@@ -5594,8 +5555,7 @@ function renderPage2Table() {
           else if (val < m.lsl - 1e-9) { cls = " oot"; arr = '<span class="oot-arr">↓</span>'; }
           else {
             const er = val >= x.nom ? (val - x.nom) / Math.max(1e-9, m.usl - x.nom) : (x.nom - val) / Math.max(1e-9, x.nom - m.lsl);
-            if (er >= 0.75) cls = " near-oot";
-            else if (er <= 0.35) cls = " in-sweet";
+            if (er >= 0.80) cls = " near-oot";
           }
         }
         return \`<td class="mono\${cls}">\${val.toFixed(4)}\${arr}</td>\`;
@@ -5619,122 +5579,99 @@ function renderPage2Table() {
   const hasRep = D.maxTrials >= 2;
   const sMark = k => p2Sort === k ? " ↓" : "";
   const th = \`<tr>
-    <th class="col-c th-sort\${p2Sort==="idx"?" is-on":""}" data-thsort="idx" title="按表序排列">#</th>
-    <th class="col-l">检测项（点查位置）</th>
+    <th class="col-l th-sort\${p2Sort==="idx"?" is-on":""}" data-thsort="idx">检测项</th>
     <th>标称 / 公差</th>
-    <th class="th-sort\${p2Sort==="dev"?" is-on":""}" data-thsort="dev" title="按偏差幅度排序">\${hasRep ? "实测均值 / 偏差" : "实测值 / 偏差"}\${sMark("dev")}</th>
-    <th class="col-c">公差带分布 [LSL — 标称 — USL]</th>
-    \${hasRep ? \`<th>极差 R / 6σ</th>
-      <th class="th-sort\${p2Sort==="usage"?" is-on":""}" data-thsort="usage" title="按公差占比排序">公差占比\${sMark("usage")}</th>
-      <th class="col-c">波动趋势</th>\` : \`<th class="th-sort\${p2Sort==="dev"?" is-on":""}" data-thsort="dev">公差占用\${sMark("dev")}</th>\`}
-    <th class="col-c th-sort\${p2Sort==="risk"?" is-on":""}" data-thsort="risk" title="按风险优先排序">判定 / 操作\${sMark("risk")}</th>
+    <th class="th-sort\${p2Sort==="dev"?" is-on":""}" data-thsort="dev">\${hasRep ? "实测均值" : "实测值"}\${sMark("dev")}</th>
+    <th class="col-c">公差落点</th>
+    \${hasRep ? \`<th class="th-sort\${p2Sort==="usage"?" is-on":""}" data-thsort="usage">极差 R\${sMark("usage")}</th>\` : \`<th class="th-sort\${p2Sort==="dev"?" is-on":""}" data-thsort="dev">偏差\${sMark("dev")}</th>\`}
+    <th class="col-c th-sort\${p2Sort==="risk"?" is-on":""}" data-thsort="risk">判定\${sMark("risk")}</th>
   </tr>\`;
 
   const mobCards = [];
-  const tb = filtered.map(({ x, i, m }) => {
+  const rowsHtml = filtered.map(({ x, i, m }) => {
     const st = ST[x.status] || ST.PENDING, u = x.unit || "mm";
     const devStr = m.dev == null ? "—" : (m.dev >= 0 ? "+" : "") + m.dev.toFixed(4);
     const tolStr = !m.hasTol ? "—" : (Math.abs(x.up + x.low) < 1e-6 ? \`±\${Math.abs(x.up)}\` : \`\${x.low>=0?"+":""}\${x.low}/+\${Math.abs(x.up)}\`);
     const isWarn = x.status === "RISK", isNg = x.status === "NG", isOk = x.status === "OK";
-    const rowCls = isNg ? "is-ng" : (isWarn ? "is-warn" : (isOk ? "is-ok" : "is-oth"));
-    const devCls = (m.valOot || isNg) ? " is-ng" : ((isWarn || m.edgeRatio >= 0.75) ? " is-warn" : (m.hasTol && m.edgeRatio <= 0.45 ? " is-ok" : ""));
+    const rowCls = isNg ? "is-ng" : (isWarn ? "is-warn" : "");
     const valCls = isNg ? " is-ng" : (isWarn ? " is-warn" : "");
     const valMain = fmt(m.val);
     const pct = hasRep ? clamp(Math.round(x.tolUsagePct ?? 0), 0, 100) : clamp(Math.round(m.edgeRatio * 100), 0, 100);
-    const barCls = isNg || x.outOfTolCount || (!hasRep && m.valOot) ? " is-ng" : ((hasRep ? pct > 30 : pct >= 75) ? " is-warn" : "");
-    const marginTxt = x.outOfTolCount ? \`超限 \${x.outOfTolCount}次\` : (m.valOot ? "已超公差限" : \`余量 \${Math.max(0, 100 - pct)}%\`);
-    const gaugeSubHtml = hasRep && x.min != null && x.max != null
-      ? \`<span class="\${m.loBreach?"is-oot":""}">\${fmt(x.min)}</span><span>~</span><span class="\${m.hiBreach?"is-oot":""}">\${fmt(x.max)}</span>\`
-      : (m.hasTol ? \`<span>\${fmt(m.lsl)}</span><span>~</span><span>\${fmt(m.usl)}</span>\` : "<span>—</span>");
-    const badgeLbl = x.outOfTolCount ? \`⚠ \${x.outOfTolCount}次超\` : (isOk ? "✓ 合格" : st.l);
+    const pctCls = (isNg || x.outOfTolCount) ? " is-ng" : ((hasRep ? pct > 30 : pct >= 75) ? " is-warn" : "");
+    const statusHtml = isOk
+      ? '<span class="p2-ok-quiet">✓ 合格</span>'
+      : \`<span class="badge \${st.cls}">\${x.outOfTolCount ? \`⚠ \${x.outOfTolCount}次超差\` : st.l}</span>\`;
+    const isOpen = p2ExpandIdx === i;
 
     mobCards.push(\`<div class="p2-mc\${isNg?" is-ng":(isWarn?" is-warn":"")}" data-loc="\${i}">
       <div class="p2-mc-top">
-        <div class="p2-mc-name"><span class="dim-num">\${x.index}</span>\${hasMultiFace?\`<span class="face-tag">\${esc(x.viewName)}</span>\`:""}<span>\${esc(dispName(x))}</span></div>
-        <span class="badge \${st.cls}">\${badgeLbl}</span>
+        <div class="p2-mc-name"><span class="p2-num-quiet mono">#\${x.index}</span>\${hasMultiFace?\`<span class="face-tag">\${esc(x.viewName)}</span>\`:""}<span>\${esc(dispName(x))}</span></div>
+        \${statusHtml}
       </div>
-      <div class="p2-mc-gauge">
-        \${buildTolGaugeSvg(x, true)}
-        <div class="p2-gauge-sub mono"><span>LSL \${fmt(m.lsl)}</span><span>\${hasRep && x.min != null ? \`区间 \${fmt(x.min)} ~ \${fmt(x.max)}\` : \`标称 \${fmt(x.nom)}\`}</span><span>USL \${fmt(m.usl)}</span></div>
+      <div class="p2-mc-hero">
+        <span class="p2-mc-val mono\${valCls}">\${valMain}<small>\${u}</small></span>
+        <span class="p2-mc-spec mono">标称 \${fmt(x.nom)} \${tolStr}</span>
       </div>
-      <div class="p2-mc-grid">
-        <div class="p2-mc-cell"><small>\${hasRep ? "实测均值" : "实测值"} (\${u})</small><strong class="mono p2-main-v\${valCls}">\${valMain}</strong></div>
-        <div class="p2-mc-cell"><small>标称 / 公差</small><strong class="mono">\${fmt(x.nom)} <span style="font-size:10.5px;font-weight:600;color:var(--muted);">\${tolStr}</span></strong></div>
-        <div class="p2-mc-cell"><small>\${hasRep ? "极差 R / 占比" : "偏差 / 占用"}</small><strong class="mono">\${hasRep ? \`\${fmt(x.range)} <span style="font-size:10.5px;font-weight:600;color:var(--muted);">(\${x.tolUsagePct ?? 0}%)</span>\` : devStr}</strong></div>
-      </div>
+      <div class="p2-mc-gauge">\${buildTolGaugeSvg(x, true)}</div>
       <div class="p2-mc-foot">
-        <span class="p2-dev-pill mono\${devCls}">Δ \${devStr}</span>
-        <span class="p2-mc-acts">
-          <span class="p2-mc-loc">⌖ 查位置</span>
-          <button type="button" class="p2-mc-spc" data-spc="\${i}">📈 看 SPC</button>
-        </span>
+        <span class="mono">\${hasRep ? \`极差 R \${fmt(x.range)} (\${x.tolUsagePct ?? 0}%)\` : \`偏差 \${devStr} \${u}\`}</span>
+        <span class="p2-mc-loc">位置与详情 ›</span>
       </div>
     </div>\`);
 
-    return \`<tr data-idx="\${i}" class="\${rowCls}\${i===locPopIdx?" is-sel":""}">
-      <td class="col-c"><span class="p2-idx-pill mono">\${x.index}</span></td>
-      <td class="col-l">
-        <button type="button" class="tbl-loc-btn" data-loc="\${i}" title="点击悬浮查看图纸与实景测量位置">
-          <span class="loc-ico">⌖</span>
-          <span>\${esc(dispName(x))}</span>
-          \${hasMultiFace ? \`<span class="face-tag" style="margin-left:2px;">\${esc(x.viewName)}</span>\` : ""}
-        </button>
-      </td>
-      <td>
-        <div class="p2-stack">
-          <span class="p2-main-v mono">\${fmt(x.nom)} <span class="p2-sub-v">\${u}</span></span>
-          <span class="p2-sub-v mono">\${tolStr}</span>
+    let detHtml = "";
+    if (isOpen) {
+      const limStr = m.hasTol ? \`\${fmt(m.lsl)} ~ \${fmt(m.usl)} \${u}\` : "—";
+      const rngStr = (hasRep && x.min != null && x.max != null) ? \`\${fmt(x.min)} ~ \${fmt(x.max)}\` : "—";
+      const rngCls = (m.loBreach || m.hiBreach) ? " is-oot" : "";
+      const devCls = m.valOot ? " is-oot" : (m.edgeRatio >= 0.75 ? " is-warn" : "");
+      const sparkHtml = hasRep ? \`<button type="button" class="p2-det-spark" data-spc="\${i}" title="点击查看第 1 页完整 SPC 曲线">\${buildMiniSparkSvg(x)}</button>\` : "";
+      detHtml = \`<tr class="p2-det-row"><td colspan="6"><div class="p2-det-box">
+        <div class="p2-det-grid">
+          <div class="p2-det-kv"><span>实测偏差 Δ</span><strong class="mono\${devCls}">\${devStr} \${u}</strong></div>
+          \${hasRep ? \`<div class="p2-det-kv"><span>最小 ~ 最大</span><strong class="mono\${rngCls}">\${rngStr}</strong></div>
+            <div class="p2-det-kv"><span>6σ 过程波动</span><strong class="mono">\${fmt(x.sigma6)} \${u}</strong></div>
+            <div class="p2-det-kv"><span>公差占比</span><strong class="mono\${pctCls}">\${x.tolUsagePct ?? 0}%</strong></div>\` : ""}
+          <div class="p2-det-kv"><span>公差限 [LSL ~ USL]</span><strong class="mono">\${limStr}</strong></div>
         </div>
-      </td>
-      <td>
-        <div class="p2-stack">
-          <span class="p2-main-v mono\${valCls}">\${valMain}</span>
-          <span class="p2-dev-pill mono\${devCls}">Δ \${devStr}</span>
-        </div>
-      </td>
-      <td class="col-c p2-gauge-cell">
-        <div class="p2-gauge-wrap">
-          \${buildTolGaugeSvg(x, false)}
-          <div class="p2-gauge-sub mono">\${gaugeSubHtml}</div>
-        </div>
-      </td>
-      \${hasRep ? \`<td>
-          <div class="p2-stack">
-            <span class="p2-main-v mono">\${fmt(x.range)}</span>
-            <span class="p2-sub-v mono">6σ \${fmt(x.sigma6)}</span>
+        <div class="p2-det-r">
+          \${sparkHtml}
+          <div class="p2-det-acts">
+            <button type="button" class="p2-det-btn" data-loc="\${i}">⌖ 查看图纸与实景位置</button>
+            <button type="button" class="p2-det-btn primary" data-spc="\${i}">↗ 前往对照页 SPC</button>
           </div>
-        </td>
-        <td>
-          <div class="p2-stack">
-            <span class="tol-bar"><span class="tol-track"><span class="tol-fill\${barCls}" style="width:\${pct}%"></span></span><span class="mono" style="min-width:34px;font-weight:800;">\${x.tolUsagePct ?? 0}%</span></span>
-            <span class="p2-sub-v">\${marginTxt}</span>
-          </div>
-        </td>
-        <td class="col-c">
-          <button type="button" class="p2-spark-btn" data-spc="\${i}" title="点击跳转至第 1 页查看完整 \${D.maxTrials} 次 SPC 曲线">\${buildMiniSparkSvg(x)}</button>
-        </td>\` : \`<td>
-          <div class="p2-stack">
-            <span class="tol-bar"><span class="tol-track"><span class="tol-fill\${barCls}" style="width:\${pct}%"></span></span><span class="mono" style="min-width:34px;font-weight:800;">\${m.hasTol ? Math.round(m.edgeRatio*100) + "%" : "—"}</span></span>
-            <span class="p2-sub-v">\${marginTxt}</span>
-          </div>
-        </td>\`}
-      <td class="col-c">
-        <div class="p2-act-cell">
-          <span class="badge \${st.cls}">\${badgeLbl}</span>
-          <button type="button" class="p2-spc-go" data-spc="\${i}" title="前往对照页查看详情与 SPC">SPC↗</button>
         </div>
-      </td>
-    </tr>\`;
-  }).join("") || \`<tr><td colspan="\${hasRep ? 9 : 7}" style="text-align:center;padding:28px;color:var(--muted);">暂无匹配检测项</td></tr>\`;
+      </div></td></tr>\`;
+    }
 
-  const mobHtml = mobCards.length ? \`<div class="p2-mob-cards">\${mobCards.join("")}</div>\` : '<div class="p2-mob-cards"><div style="text-align:center;padding:24px;color:var(--muted);">暂无匹配检测项</div></div>';
-  host.innerHTML = \`<table class="ind-tbl"><thead>\${th}</thead><tbody>\${tb}</tbody></table>\${mobHtml}\`;
-  host.querySelectorAll(".tbl-loc-btn").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); openLocPopover(Number(b.dataset.loc), b); }));
-  host.querySelectorAll(".p2-mc").forEach(c => c.addEventListener("click", e => {
-    if (e.target.closest("[data-spc]")) return;
-    e.stopPropagation();
-    openLocPopover(Number(c.dataset.loc), c);
+    return \`<tr data-idx="\${i}" class="p2-row \${rowCls}\${isOpen?" is-open":""}\${i===locPopIdx?" is-sel":""}" title="点击展开详细指标与 SPC 趋势">
+      <td class="col-l">
+        <div class="p2-name-cell">
+          <span class="p2-num-quiet mono">\${x.index}</span>
+          <span class="p2-name-txt">\${esc(dispName(x))}</span>
+          \${hasMultiFace ? \`<span class="face-tag">\${esc(x.viewName)}</span>\` : ""}
+          <button type="button" class="p2-loc-ico" data-loc="\${i}" title="悬浮预览图纸与实景测量位置">⌖</button>
+        </div>
+      </td>
+      <td class="p2-nom-cell mono">\${fmt(x.nom)}<span class="p2-tol-tag">\${tolStr} \${u}</span></td>
+      <td class="p2-hero-num mono\${valCls}">\${valMain}</td>
+      <td class="col-c p2-gauge-cell">\${buildTolGaugeSvg(x, false)}</td>
+      \${hasRep
+        ? \`<td><div class="p2-r-cell mono"><span class="p2-r-val">\${fmt(x.range)}</span><span class="p2-r-pct\${pctCls}">\${x.tolUsagePct ?? 0}%</span></div></td>\`
+        : \`<td class="mono p2-r-val\${valCls}">\${devStr}</td>\`}
+      <td class="col-c"><div class="p2-status-wrap">\${statusHtml}<span class="p2-chev">▾</span></div></td>
+    </tr>\${detHtml}\`;
+  }).join("") || '<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--muted);">暂无匹配检测项</td></tr>';
+
+  const mobHtml = mobCards.length ? \`<div class="p2-mob-cards">\${mobCards.join("")}</div>\` : '<div class="p2-mob-cards"><div style="text-align:center;padding:28px;color:var(--muted);">暂无匹配检测项</div></div>';
+  host.innerHTML = \`<table class="ind-tbl"><thead>\${th}</thead><tbody>\${rowsHtml}</tbody></table>\${mobHtml}\`;
+  host.querySelectorAll("tr.p2-row").forEach(tr => tr.addEventListener("click", e => {
+    if (e.target.closest("[data-loc], [data-spc]")) return;
+    const idx = Number(tr.dataset.idx);
+    p2ExpandIdx = (p2ExpandIdx === idx) ? -1 : idx;
+    renderPage2Table();
   }));
+  host.querySelectorAll("[data-loc]").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); openLocPopover(Number(b.dataset.loc), b); }));
   host.querySelectorAll("[data-spc]").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); jumpToSpcFromTable(Number(b.dataset.spc)); }));
   host.querySelectorAll("th[data-thsort]").forEach(thEl => thEl.addEventListener("click", () => {
     const k = thEl.dataset.thsort;
@@ -6092,7 +6029,6 @@ bindStageInteractions("right");
 $("#rp-filter")?.addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (!b) return; filterMode = b.dataset.f; $("#rp-filter").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderListAndChips(); });
 $("#spc-scale-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-scale]"); if (!b) return; spcScale = b.dataset.scale; renderSpc(); });
 $("#model-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-model]"); if (!b) return; $("#model-seg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderModel(b.dataset.model); });
-$("#p2-filter-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (!b) return; setP2Filter(b.dataset.f); });
 $("#p2-mode-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-m]"); if (!b) return; p2Mode = b.dataset.m; $("#p2-mode-seg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); closeLocPopover(); renderPage2Table(); });
 $("#tlp-close")?.addEventListener("click", closeLocPopover);
 const jumpFromLocPop = () => {
@@ -6349,7 +6285,7 @@ document.addEventListener("click", e => {
   if (dimDr?.classList.contains("is-open") && (!rightPinned || !isDesktopHud()) && !e.target.closest("#rp-dim-drawer, #rp-dim-trigger, #mob-dim-btn")) {
     closeDimDropdown(true);
   }
-  if (locPopIdx >= 0 && !e.target.closest("#tbl-loc-pop, .tbl-loc-btn, .tbl-th-loc, .p2-mc, .p2-kpi-worst")) {
+  if (locPopIdx >= 0 && !e.target.closest("#tbl-loc-pop, [data-loc], .tbl-th-loc, .p2-mc, [data-focus]")) {
     closeLocPopover();
   }
 });
