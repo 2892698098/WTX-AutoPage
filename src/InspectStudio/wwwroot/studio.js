@@ -3295,89 +3295,117 @@ body.is-col-resizing,body.is-col-resizing *{cursor:col-resize!important;user-sel
 .tlp-cvs{width:100%;height:186px;display:block}
 .tlp-empty{height:186px;display:grid;place-items:center;font-size:12.5px;color:var(--muted)}
 
-/* 第 3 页（选型与介绍）& 第 4 页（维护与边界） */
-.kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.kpi{background:rgba(255,255,255,.74);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.88);border-radius:16px;padding:14px 16px;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:8px;box-shadow:inset 0 1px 0 rgba(255,255,255,.94),0 4px 14px rgba(15,23,42,.05)}
-.kpi.hl{border-left:4px solid var(--blue-b);background:rgba(255,255,255,.88)}
-.kpi-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.kpi .k{font-size:13px;color:var(--muted);font-weight:700}
-.kpi-chip{font-size:12px;font-weight:700;padding:2.5px 9px;border-radius:999px;background:var(--blue-s);color:var(--blue);white-space:nowrap}
-.kpi-chip.neutral{background:rgba(226,232,240,.78);color:var(--text2)}
-.kpi .v{font-size:20px;font-weight:800;line-height:1.25;color:var(--text);letter-spacing:-.01em}
-.kpi .v small{font-size:13px;font-weight:700;color:var(--muted)}
-.kpi .v.v-text{font-size:14.5px;font-weight:700;line-height:1.4;color:var(--text)}
-.spec-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
-.spec-c{background:rgba(255,255,255,.76);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.88);border-radius:14px;padding:13px 15px;box-shadow:inset 0 1px 0 #fff,0 3px 10px rgba(15,23,42,.04)}
-.spec-c span{display:block;font-size:12.5px;color:var(--muted);font-weight:600}
-.spec-c strong{display:block;margin-top:5px;font-size:15px;color:var(--navy)}
-/* 第 3 页：科技官网级三段式叙事（Act 1 2D 旗舰海报 → Act 2 单机 3D 鉴赏 → Act 3 点击体验使用全屏仿真） */
-.p3-poster{display:flex;flex-direction:column;gap:14px;margin-bottom:22px}
-.p3-hero{position:relative;display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,.86fr);align-items:center;gap:24px;min-height:clamp(420px,calc(100vh - 242px),530px);padding:34px 40px;border-radius:20px;overflow:hidden;background:radial-gradient(circle at 78% 46%,rgba(56,189,248,.22),transparent 48%),radial-gradient(circle at 18% 18%,rgba(37,99,235,.10),transparent 42%),linear-gradient(142deg,rgba(255,255,255,.88) 0%,rgba(236,245,255,.76) 56%,rgba(221,236,254,.70) 100%);border:1px solid rgba(255,255,255,.94);box-shadow:inset 0 1px 0 #fff,0 18px 44px -16px rgba(15,23,42,.18)}
-.p3-hero-copy{position:relative;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0}
-.p3-eyebrow{display:inline-flex;align-items:center;gap:7px;padding:4px 12px;border-radius:999px;background:rgba(37,99,235,.10);border:1px solid rgba(37,99,235,.22);color:var(--blue);font-size:11.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
-.p3-title{margin:0;font-size:clamp(28px,3.2vw,42px);font-weight:900;letter-spacing:-.03em;line-height:1.08;color:var(--navy);font-family:"Segoe UI","Microsoft YaHei",-apple-system,sans-serif}
-.p3-sub{margin:-4px 0 0;font-size:clamp(17px,1.7vw,22px);font-weight:800;background:linear-gradient(125deg,#1d4ed8,#0284c7);-webkit-background-clip:text;background-clip:text;color:transparent}
-.p3-lead{margin:2px 0 0;max-width:520px;font-size:14px;line-height:1.75;color:var(--text2)}
-.p3-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;width:100%;max-width:540px;margin-top:6px;padding:14px 0;border-top:1px solid rgba(148,163,184,.26);border-bottom:1px solid rgba(148,163,184,.26)}
-.p3-stat{display:flex;flex-direction:column;gap:2px;min-width:0}
-.p3-stat strong{font-family:Consolas,"Cascadia Mono",monospace;font-size:clamp(16px,1.5vw,20px);font-weight:900;color:var(--navy);letter-spacing:-.02em;white-space:nowrap}
-.p3-stat span{font-size:11.5px;color:var(--muted);font-weight:600}
-.p3-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
-.p3-cta-primary{display:inline-flex;align-items:center;gap:7px;border:none;border-radius:999px;padding:11px 24px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 10px 26px -6px rgba(37,99,235,.52);transition:transform .18s var(--ease),filter .16s,box-shadow .18s}
-.p3-cta-primary:hover{filter:brightness(1.06);transform:translateY(-1.5px);box-shadow:0 14px 30px -6px rgba(37,99,235,.60)}
-.p3-cta-ghost{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(148,163,184,.42);border-radius:999px;padding:10px 20px;background:rgba(255,255,255,.78);backdrop-filter:blur(14px);color:var(--navy);font-size:13.5px;font-weight:700;cursor:pointer;transition:background .16s,border-color .16s,color .16s,transform .16s}
-.p3-cta-ghost:hover{background:#fff;border-color:var(--blue-b);color:var(--blue);transform:translateY(-1px)}
-.p3-cta-demo{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(16,185,129,.44);border-radius:999px;padding:10px 20px;background:linear-gradient(135deg,rgba(236,253,245,.92),rgba(224,242,254,.86));backdrop-filter:blur(14px);color:#047857;font-size:13.5px;font-weight:800;cursor:pointer;box-shadow:0 6px 18px -6px rgba(16,185,129,.28);transition:background .16s,border-color .16s,color .16s,transform .16s}
-.p3-cta-demo:hover{background:linear-gradient(135deg,#059669,#0284c7);border-color:transparent;color:#fff;transform:translateY(-1px)}
-.p3-solo-acts{display:inline-flex;align-items:center;gap:9px;flex-wrap:wrap}
-.p3-hero-art{position:relative;display:flex;align-items:center;justify-content:center;min-height:340px;z-index:2}
-.p3-hero-orb{position:absolute;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,.28) 0%,rgba(37,99,235,.10) 48%,transparent 72%);filter:blur(18px);pointer-events:none}
-.p3-hero-shadow{position:absolute;bottom:14px;width:210px;height:26px;border-radius:50%;background:radial-gradient(ellipse,rgba(15,23,42,.26) 0%,rgba(15,23,42,.08) 54%,transparent 75%);filter:blur(4px);pointer-events:none}
-.p3-hero-img{position:relative;z-index:2;display:block;width:auto;max-width:100%;max-height:clamp(330px,46vh,435px);object-fit:contain;filter:drop-shadow(0 20px 28px rgba(15,23,42,.18));user-select:none;-webkit-user-drag:none;transition:transform .5s var(--ease)}
-.p3-hero:hover .p3-hero-img{transform:translateY(-4px) scale(1.015)}
-.p3-tag{position:absolute;z-index:3;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.86);backdrop-filter:blur(16px) saturate(185%);-webkit-backdrop-filter:blur(16px) saturate(185%);border:1px solid rgba(255,255,255,.96);box-shadow:0 8px 20px -6px rgba(15,23,42,.18);font-size:11.5px;font-weight:700;color:var(--navy);white-space:nowrap;pointer-events:none}
-.p3-tag i{width:6px;height:6px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 0 8px rgba(14,165,233,.7);flex:none}
-.p3-tag.t1{top:14%;right:2%}
-.p3-tag.t2{top:49%;left:0%}
-.p3-tag.t3{bottom:12%;right:4%}
+/* 第 3 页：科技官网旗舰级极简展厅（纯白满屏首屏海报 → 关键数字 → 360° 单机 3D → 极简规格） */
+#slide-2{padding:0;background:#ffffff}
+#slide-2 .p3-shell{width:100%;min-height:100%;background:#ffffff;color:#0f172a}
+.p3-nav{position:sticky;top:0;z-index:20;height:54px;padding:0 clamp(20px,4vw,56px);background:rgba(255,255,255,.88);backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);border-bottom:1px solid rgba(15,23,42,.06);display:flex;align-items:center;justify-content:space-between;gap:16px}
+.p3-nav-brand{display:inline-flex;align-items:baseline;gap:8px;white-space:nowrap;user-select:none}
+.p3-nav-brand strong{font-size:16px;font-weight:900;letter-spacing:.04em;color:#0f172a}
+.p3-nav-brand span{font-size:11px;font-weight:600;letter-spacing:.12em;color:#94a3b8}
+.p3-nav-tabs{display:inline-flex;align-items:center;gap:clamp(14px,2.2vw,30px);background:transparent;border:none;padding:0;border-radius:0;overflow-x:auto;scrollbar-width:none}
+.p3-nav-tabs::-webkit-scrollbar{display:none}
+.p3-nav-tabs button{position:relative;border:none;background:transparent;padding:15px 2px;border-radius:0;font-size:13.5px;font-weight:500;color:#64748b;cursor:pointer;white-space:nowrap;box-shadow:none;transition:color .16s}
+.p3-nav-tabs button:hover{color:#0f172a}
+.p3-nav-tabs button.active{background:transparent;color:#0f172a;font-weight:700;box-shadow:none}
+.p3-nav-tabs button.active::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:#0f172a;border-radius:2px}
+.p3-nav-tabs .m-rec-tag{display:none}
 
-.p3-bento{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.p3-bento-c{background:rgba(255,255,255,.76);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.90);border-radius:16px;padding:16px 18px;box-shadow:inset 0 1px 0 #fff,0 6px 18px -6px rgba(15,23,42,.08);display:flex;flex-direction:column;gap:6px}
-.p3-bento-num{font-family:Consolas,monospace;font-size:11px;font-weight:800;color:var(--blue);letter-spacing:.08em}
-.p3-bento-c h4{margin:0;font-size:15px;font-weight:800;color:var(--navy)}
-.p3-bento-c p{margin:0;font-size:12.5px;line-height:1.65;color:var(--text2)}
+/* Act 1：纯白满屏旗舰海报（仅 3 项极简排版 + 巨幅纯净实机，零贴纸零噪音） */
+.p3-poster{position:relative;min-height:calc(100vh - 54px);display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#ffffff 0%,#ffffff 76%,#f7f9fc 100%);overflow:hidden}
+.p3-hero{width:100%;max-width:1280px;margin:0 auto;padding:20px clamp(24px,5vw,64px) 52px;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);align-items:center;gap:clamp(24px,4.5vw,72px)}
+.p3-hero-art{position:relative;display:flex;align-items:center;justify-content:center;min-height:clamp(420px,72vh,660px)}
+.p3-hero-shadow{position:absolute;bottom:10px;width:min(300px,62%);height:30px;border-radius:50%;background:radial-gradient(ellipse,rgba(15,23,42,.20) 0%,rgba(15,23,42,.06) 52%,transparent 76%);filter:blur(6px);pointer-events:none}
+.p3-hero-img{position:relative;z-index:2;display:block;width:auto;max-width:100%;max-height:clamp(420px,74vh,650px);object-fit:contain;filter:drop-shadow(0 22px 32px rgba(15,23,42,.12));user-select:none;-webkit-user-drag:none;transition:transform .6s var(--ease)}
+.p3-poster:hover .p3-hero-img{transform:translateY(-5px)}
+.p3-hero-copy{display:flex;flex-direction:column;align-items:flex-start;padding-left:clamp(0px,2vw,28px);min-width:0}
+.p3-title{margin:0;font-size:clamp(38px,4.4vw,58px);line-height:1.08;letter-spacing:-.02em;color:#0f172a;font-family:"Segoe UI","PingFang SC","Microsoft YaHei",-apple-system,sans-serif;display:flex;align-items:baseline;flex-wrap:wrap;gap:14px}
+.p3-brand{font-weight:900;letter-spacing:.01em;color:#0f172a}
+.p3-model{font-weight:300;letter-spacing:-.015em;color:#1e293b}
+.p3-sub{margin:16px 0 0;font-size:clamp(20px,2vw,27px);font-weight:400;line-height:1.35;color:#334155;letter-spacing:.01em}
+.p3-acts{display:flex;align-items:center;gap:30px;flex-wrap:wrap;margin-top:30px}
+.p3-link-primary,.p3-link-sec{border:none;background:transparent;padding:4px 0;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:17px;transition:color .16s,opacity .16s}
+.p3-link-primary{color:#2563eb;font-weight:700}
+.p3-link-primary:hover{color:#1d4ed8}
+.p3-link-sec{color:#475569;font-weight:500;font-size:16px}
+.p3-link-sec:hover{color:#0f172a}
+.p3-link-arr{display:inline-block;font-size:20px;line-height:1;font-weight:400;transition:transform .2s var(--ease)}
+.p3-link-primary:hover .p3-link-arr,.p3-link-sec:hover .p3-link-arr{transform:translateX(4px)}
+.p3-scroll-cue{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);border:none;background:transparent;padding:6px 14px;color:#94a3b8;font-size:12.5px;font-weight:500;letter-spacing:.04em;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:color .16s}
+.p3-scroll-cue:hover{color:#334155}
 
-/* Act 2：向下滚动后的单机 3D 实机展示区 */
-.p3-solo-sec{display:flex;flex-direction:column;gap:12px;margin:24px 0 22px;padding-top:18px;border-top:1px solid rgba(148,163,184,.24)}
-.p3-solo-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap}
-.p3-solo-eyebrow{font-family:Consolas,monospace;font-size:11px;font-weight:800;letter-spacing:.10em;color:var(--blue);text-transform:uppercase}
-.p3-solo-head h3{margin:3px 0 0;font-size:21px;font-weight:900;color:var(--navy);letter-spacing:-.02em}
-.p3-solo-sub{margin:4px 0 0;font-size:13px;color:var(--muted)}
-.rp3d-wrap{position:relative;width:100%;height:clamp(500px,calc(100vh - 152px),650px);border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.92);background:linear-gradient(150deg,rgba(255,255,255,.78),rgba(229,240,254,.64));box-shadow:inset 0 1px 0 rgba(255,255,255,.96),0 16px 40px -14px rgba(15,23,42,.20)}
+/* Act 2：首屏之下的极简三大核心数字 + 360° 单机 3D 舞台 */
+.p3-keynote{width:100%;background:#ffffff;border-top:1px solid #f1f5f9;padding:clamp(48px,7vh,84px) clamp(24px,5vw,64px)}
+.p3-keynote-in{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;text-align:center}
+.p3-kn-item{display:flex;flex-direction:column;align-items:center;gap:8px}
+.p3-kn-num{font-family:Consolas,"Segoe UI",monospace;font-size:clamp(32px,3.6vw,48px);font-weight:800;letter-spacing:-.03em;color:#0f172a;line-height:1.05}
+.p3-kn-num small{font-size:.44em;font-weight:600;color:#64748b;margin-left:3px}
+.p3-kn-lbl{font-size:14px;font-weight:500;color:#64748b;letter-spacing:.02em}
+
+.p3-solo-sec{width:100%;background:#ffffff;padding:clamp(28px,5vh,56px) clamp(24px,5vw,64px) clamp(56px,7vh,84px)}
+.p3-solo-head{max-width:1280px;margin:0 auto 26px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.p3-solo-head h3{margin:0;font-size:clamp(26px,2.8vw,38px);font-weight:700;color:#0f172a;letter-spacing:-.02em}
+.p3-solo-sub{margin:0;font-size:15px;color:#64748b;max-width:560px;line-height:1.6}
+.p3-solo-acts{display:inline-flex;align-items:center;justify-content:center;gap:28px;flex-wrap:wrap;margin-top:6px}
+.rp3d-wrap{position:relative;max-width:1280px;margin:0 auto;width:100%;height:clamp(500px,calc(100vh - 156px),660px);border-radius:20px;overflow:hidden;border:1px solid #e2e8f0;background:linear-gradient(180deg,#f8fafc 0%,#eef3f9 100%);box-shadow:0 20px 50px -24px rgba(15,23,42,.18)}
 .rp3d-stage{position:relative;width:100%;height:100%}
 .rp3d-frame{width:100%;height:100%;border:none;display:block;background:transparent;opacity:0;transition:opacity .32s ease}
 .rp3d-wrap.is-ready .rp3d-frame{opacity:1}
-.rp3d-cover{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.92),rgba(232,242,254,.84));backdrop-filter:blur(18px) saturate(185%);-webkit-backdrop-filter:blur(18px) saturate(185%);transition:opacity .28s ease,visibility .28s ease}
+.rp3d-cover{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.96),rgba(241,245,252,.92));transition:opacity .28s ease,visibility .28s ease}
 .rp3d-wrap.is-ready .rp3d-cover{opacity:0;visibility:hidden;pointer-events:none}
-.rp3d-cover-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(37,99,235,.10);border:1px solid rgba(37,99,235,.26);color:var(--blue);font-size:11.5px;font-weight:700}
-.rp3d-dot{width:7px;height:7px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 0 10px rgba(14,165,233,.7);animation:rp3dPulse 1.6s ease-in-out infinite}
+.rp3d-cover-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(37,99,235,.08);color:var(--blue);font-size:12px;font-weight:700}
+.rp3d-dot{width:7px;height:7px;border-radius:50%;background:#2563eb;animation:rp3dPulse 1.6s ease-in-out infinite}
 @keyframes rp3dPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.45}}
-.rp3d-cover-title{font-size:17px;font-weight:800;color:var(--navy);letter-spacing:-.01em}
-.rp3d-cover-sub{font-size:12.5px;color:var(--muted);max-width:520px;line-height:1.6}
-.rp3d-cover-acts{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:6px}
-.rp3d-launch-btn{border:none;border-radius:999px;padding:9px 22px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 8px 22px -6px rgba(37,99,235,.48);transition:transform .16s var(--ease),filter .16s}
-.rp3d-launch-btn:hover{filter:brightness(1.06);transform:translateY(-1px)}
-.rp3d-launch-sec{border:1px solid rgba(148,163,184,.42);border-radius:999px;padding:8px 18px;background:rgba(255,255,255,.86);color:var(--navy);font-size:13px;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
-.rp3d-launch-sec:hover{background:#fff;border-color:var(--blue-b);color:var(--blue)}
-.rp3d-jump-btn{border:1px solid rgba(37,99,235,.32);background:rgba(239,246,255,.88);color:var(--blue);border-radius:999px;padding:3px 11px;font-size:12px;font-weight:700;cursor:pointer;transition:background .15s,color .15s}
-.rp3d-jump-btn:hover{background:#2563eb;color:#fff}
-.deck-slide.rp3d-fs-active{overflow:hidden!important;padding:8px!important}
-.deck-slide.rp3d-fs-active .slide-inner{max-width:none!important;height:100%!important;margin:0!important;padding:0!important}
-.deck-slide.rp3d-fs-active #sec-model{height:100%!important;padding:0!important;border:none!important;background:transparent!important;box-shadow:none!important;display:flex;flex-direction:column}
-.deck-slide.rp3d-fs-active #sec-model > :not(#p3-solo-sec){display:none!important}
-.deck-slide.rp3d-fs-active #p3-solo-sec{height:100%!important;margin:0!important;padding:0!important;border:none!important;display:flex!important;flex-direction:column!important}
+.rp3d-cover-title{font-size:20px;font-weight:700;color:#0f172a;letter-spacing:-.01em}
+.rp3d-cover-sub{font-size:13.5px;color:#64748b;max-width:480px;line-height:1.6}
+.rp3d-cover-acts{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:8px}
+.rp3d-launch-btn{border:none;border-radius:999px;padding:10px 24px;background:#0f172a;color:#fff;font-size:13.5px;font-weight:700;cursor:pointer;transition:background .16s,transform .16s}
+.rp3d-launch-btn:hover{background:#2563eb;transform:translateY(-1px)}
+.rp3d-launch-sec{border:1px solid #cbd5e1;border-radius:999px;padding:9px 20px;background:#ffffff;color:#0f172a;font-size:13.5px;font-weight:600;cursor:pointer;transition:border-color .15s,color .15s}
+.rp3d-launch-sec:hover{border-color:#0f172a;color:#0f172a}
+
+/* Act 3：下滑后的极简编辑式规格与本批实测匹配（纯发丝线排版，告别盒中盒堆砌） */
+.p3-details-band{width:100%;background:#f8fafc;border-top:1px solid #e2e8f0;padding:clamp(48px,6vh,72px) clamp(24px,5vw,64px) 84px}
+.p3-details-in{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:52px}
+.p3-sec-hd{margin:0 0 22px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#64748b}
+.kpi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;padding-top:18px;border-top:1px solid #e2e8f0}
+.kpi{background:transparent;border:none;border-radius:0;padding:0;min-width:0;display:flex;flex-direction:column;gap:6px;box-shadow:none;backdrop-filter:none}
+.kpi.hl{border-left:none;background:transparent}
+.kpi-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kpi .k{font-size:12.5px;color:#64748b;font-weight:600}
+.kpi-chip{font-size:11px;font-weight:700;padding:1.5px 7px;border-radius:999px;background:rgba(37,99,235,.09);color:#2563eb;white-space:nowrap}
+.kpi-chip.neutral{background:#e2e8f0;color:#475569}
+.kpi .v{font-size:21px;font-weight:800;line-height:1.25;color:#0f172a;letter-spacing:-.015em}
+.kpi .v small{font-size:13px;font-weight:600;color:#64748b}
+.kpi .v.v-text{font-size:15px;font-weight:600;line-height:1.45;color:#1e293b}
+
+.p3-bento{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;padding-top:22px;border-top:1px solid #e2e8f0}
+.p3-bento-c{background:transparent;border:none;border-radius:0;padding:0;box-shadow:none;backdrop-filter:none;display:flex;flex-direction:column;gap:8px}
+.p3-bento-num{font-family:Consolas,monospace;font-size:11.5px;font-weight:700;color:#94a3b8;letter-spacing:.08em}
+.p3-bento-c h4{margin:0;font-size:17px;font-weight:700;color:#0f172a}
+.p3-bento-c p{margin:0;font-size:13.5px;line-height:1.72;color:#64748b}
+
+.p3-spec-head{display:flex;justify-content:space-between;align-items:baseline;gap:14px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid #cbd5e1}
+.p3-spec-head h3{margin:0;font-size:24px;font-weight:700;color:#0f172a;letter-spacing:-.015em}
+.p3-spec-sum{margin:14px 0 0;font-size:14.5px;color:#475569;line-height:1.7;max-width:760px}
+.spec-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:22px;border-top:1px solid #e2e8f0}
+.spec-c{background:transparent;backdrop-filter:none;border:none;border-bottom:1px solid #e2e8f0;border-radius:0;padding:18px 18px 18px 0;box-shadow:none}
+.spec-c span{display:block;font-size:12.5px;color:#64748b;font-weight:500}
+.spec-c strong{display:block;margin-top:5px;font-size:15.5px;font-weight:700;color:#0f172a}
+.rp3d-jump-btn{border:none;background:transparent;color:#2563eb;padding:2px 0;font-size:14px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.rp3d-jump-btn:hover{text-decoration:underline}
+
+/* 非 SC 机型的纯净极简首屏抬头 */
+.p3-alt-hero{min-height:42vh;display:flex;flex-direction:column;justify-content:center;max-width:1180px;margin:0 auto;padding:56px clamp(24px,5vw,64px) 44px;gap:14px}
+.p3-alt-hero h1{margin:0;font-size:clamp(32px,3.8vw,48px);font-weight:800;letter-spacing:-.02em;color:#0f172a}
+.p3-alt-hero p{margin:0;font-size:17px;color:#475569;max-width:680px;line-height:1.65}
+
+/* 全屏 3D 体验仿真态 */
+.deck-slide.rp3d-fs-active{overflow:hidden!important;padding:8px!important;background:#0f172a!important}
+.deck-slide.rp3d-fs-active .p3-shell{height:100%!important;background:transparent!important;display:flex;flex-direction:column}
+.deck-slide.rp3d-fs-active .p3-shell > :not(#p3-solo-sec){display:none!important}
+.deck-slide.rp3d-fs-active #p3-solo-sec{height:100%!important;margin:0!important;padding:0!important;background:transparent!important;display:flex!important;flex-direction:column!important}
 .deck-slide.rp3d-fs-active #p3-solo-sec > :not(#rp-3d-wrap){display:none!important}
-.deck-slide.rp3d-fs-active #rp-3d-wrap{height:100%!important;min-height:0!important;margin:0!important;border-radius:14px!important}
+.deck-slide.rp3d-fs-active #rp-3d-wrap{max-width:none!important;height:100%!important;min-height:0!important;margin:0!important;border-radius:14px!important;border:none!important}
 body.rp3d-expanded .deck-arrow,body.rp3d-expanded .top-nav-tab,body.rp3d-expanded .top-nav-bar,body.rp3d-expanded .mob-top-bar,body.rp3d-expanded .mob-bottom-nav{display:none!important}
 .maint-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .maint-card{background:rgba(255,255,255,.78);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.90);border-radius:18px;padding:18px 20px;box-shadow:inset 0 1px 0 #fff,0 6px 18px rgba(15,23,42,.05);display:flex;flex-direction:column;gap:8px}
@@ -3579,35 +3607,16 @@ html[data-ui="industrial"] .tlp-pane{border-radius:5px;background:#e6ebf1;border
 html[data-ui="industrial"] .tlp-cap{background:#f5f7fa;border-bottom-color:#dce3ec}
 html[data-ui="industrial"] .tlp-jump{border-radius:4px;background:#111827;box-shadow:none}
 
-/* 第 3 / 4 页数据手册风卡片 */
-html[data-ui="industrial"] .kpi{border-radius:6px;background:#f8fafc;border:1px solid #dce3ec;box-shadow:none}
-html[data-ui="industrial"] .kpi.hl{border-left:3px solid #0f4c81;background:#ffffff}
-html[data-ui="industrial"] .kpi-chip{border-radius:4px}
-html[data-ui="industrial"] .spec-c{border-radius:6px;background:#f8fafc;border:1px solid #dce3ec;box-shadow:none}
-html[data-ui="industrial"] .p3-hero{border-radius:8px;background:linear-gradient(180deg,#f8fafc 0%,#edf2f7 100%);border:1px solid #cbd5e1;box-shadow:0 2px 10px rgba(15,23,42,.05)}
-html[data-ui="industrial"] .p3-hero-orb{display:none}
-html[data-ui="industrial"] .p3-eyebrow{border-radius:4px;background:#eaf2fa;border-color:#93b7dc;color:#0f4c81}
-html[data-ui="industrial"] .p3-sub{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:#0f4c81}
-html[data-ui="industrial"] .p3-cta-primary{border-radius:5px;background:#0f4c81;box-shadow:none}
-html[data-ui="industrial"] .p3-cta-primary:hover{background:#111827;filter:none;transform:none;box-shadow:none}
-html[data-ui="industrial"] .p3-cta-ghost{border-radius:5px;background:#ffffff;border-color:#cbd5e1;backdrop-filter:none}
-html[data-ui="industrial"] .p3-cta-ghost:hover{border-color:#0f4c81;color:#0f4c81;transform:none}
-html[data-ui="industrial"] .p3-cta-demo{border-radius:5px;background:#eaf2fa;border-color:#93b7dc;color:#0f4c81;box-shadow:none;backdrop-filter:none}
-html[data-ui="industrial"] .p3-cta-demo:hover{background:#0f4c81;border-color:#0f4c81;color:#fff;transform:none}
-html[data-ui="industrial"] .p3-tag{border-radius:4px;background:#ffffff;border:1px solid #cbd5e1;backdrop-filter:none;box-shadow:0 2px 8px rgba(15,23,42,.08)}
-html[data-ui="industrial"] .p3-tag i{background:#0f4c81;box-shadow:none}
-html[data-ui="industrial"] .p3-bento-c{border-radius:6px;background:#f8fafc;border:1px solid #dce3ec;box-shadow:none;backdrop-filter:none}
-html[data-ui="industrial"] .p3-bento-num,html[data-ui="industrial"] .p3-solo-eyebrow{color:#0f4c81}
-html[data-ui="industrial"] .p3-solo-sec{border-top-color:#d8dfe8}
-html[data-ui="industrial"] .rp3d-wrap{border-radius:6px;border:1px solid #cbd5e1;background:#e5eaf0;box-shadow:0 2px 8px rgba(15,23,42,.06)}
-html[data-ui="industrial"] .rp3d-cover{background:linear-gradient(180deg,#f5f7fa,#e6ecf3);backdrop-filter:none;-webkit-backdrop-filter:none}
-html[data-ui="industrial"] .rp3d-cover-badge{border-radius:4px;background:#eaf2fa;border-color:#93b7dc;color:#0f4c81}
-html[data-ui="industrial"] .rp3d-dot{background:#0f4c81;box-shadow:none}
-html[data-ui="industrial"] .rp3d-launch-btn{border-radius:5px;background:#0f4c81;box-shadow:none}
-html[data-ui="industrial"] .rp3d-launch-btn:hover{background:#111827;filter:none;transform:none}
-html[data-ui="industrial"] .rp3d-launch-sec{border-radius:5px;background:#ffffff;border-color:#cbd5e1}
-html[data-ui="industrial"] .rp3d-jump-btn{border-radius:4px;background:#eaf2fa;border-color:#93b7dc;color:#0f4c81}
-html[data-ui="industrial"] .rp3d-jump-btn:hover{background:#0f4c81;color:#fff}
+/* 第 3 页（极简官网工业风微调）& 第 4 页 */
+html[data-ui="industrial"] .p3-link-primary,html[data-ui="industrial"] .rp3d-jump-btn{color:#0f4c81}
+html[data-ui="industrial"] .p3-link-primary:hover{color:#111827}
+html[data-ui="industrial"] .p3-nav-tabs button.active::after{background:#0f4c81}
+html[data-ui="industrial"] .rp3d-wrap{border-radius:8px;border-color:#cbd5e1;box-shadow:none}
+html[data-ui="industrial"] .rp3d-dot{background:#0f4c81}
+html[data-ui="industrial"] .rp3d-launch-btn{border-radius:5px;background:#0f4c81}
+html[data-ui="industrial"] .rp3d-launch-btn:hover{background:#111827;transform:none}
+html[data-ui="industrial"] .rp3d-launch-sec{border-radius:5px}
+html[data-ui="industrial"] .kpi-chip{border-radius:4px;background:#eaf2fa;color:#0f4c81}
 html[data-ui="industrial"] .deck-slide.rp3d-fs-active #rp-3d-wrap{border-radius:6px!important}
 html[data-ui="industrial"] .maint-card{border-radius:6px;background:#f8fafc;border:1px solid #dce3ec;box-shadow:none}
 html[data-ui="industrial"] .maint-ico{border-radius:5px;background:#eaf2fa;border-color:#c6d9ec;color:#0f4c81}
@@ -3820,55 +3829,53 @@ html[data-ui="industrial"] .emo-pfx{display:none}
   .tlp-foot-mob .tlp-jump{width:100%;height:36px;font-size:13px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center}
   html[data-ui="industrial"] .tlp-foot-mob .tlp-jump{border-radius:5px}
 
-  /* 第 3 页选型：2D 官网海报 + 单机 3D 启动卡 + 3 机型等宽防截断 + 整齐 2x2 KPI + 紧凑参数表 */
-  .p3-poster{gap:10px;margin-bottom:14px}
-  .p3-hero{grid-template-columns:1fr;min-height:0;padding:18px 15px 16px;gap:14px;border-radius:14px}
-  .p3-hero-art{order:-1;min-height:200px}
-  .p3-hero-img{max-height:220px}
-  .p3-hero-orb{width:200px;height:200px}
-  .p3-hero-shadow{width:140px;bottom:4px}
-  .p3-tag{display:none}
-  .p3-title{font-size:23px}
-  .p3-sub{font-size:15.5px}
-  .p3-lead{font-size:12.5px;line-height:1.6}
-  .p3-stats{gap:8px;padding:10px 0}
-  .p3-stat strong{font-size:13.5px}
-  .p3-stat span{font-size:10px}
-  .p3-acts{width:100%}
-  .p3-cta-sub{display:none}
-  .p3-cta-primary,.p3-cta-demo,.p3-cta-ghost{flex:1 1 auto;justify-content:center;padding:9px 10px;font-size:12px;white-space:nowrap}
-  .p3-bento{grid-template-columns:1fr;gap:8px}
-  .p3-bento-c{padding:12px 13px;border-radius:12px}
-  .p3-bento-c h4{font-size:13.5px}
-  .p3-bento-c p{font-size:12px}
-  .p3-solo-sec{margin:14px 0 14px;padding-top:12px}
-  .p3-solo-head h3{font-size:17px}
-  .p3-solo-sub{font-size:12px}
+  /* 第 3 页选型（手机端极简官网风：居中巨幅产品 + 极简 3 行排版，零卡片拥挤） */
+  #slide-2{padding:0 0 20px!important;background:#ffffff!important}
+  .p3-nav{height:44px;padding:0 14px;position:sticky;top:0}
+  .p3-nav-brand{display:none}
+  .p3-nav-tabs{width:100%;justify-content:space-around;gap:8px}
+  .p3-nav-tabs button{padding:11px 4px;font-size:12.5px}
+  .p3-poster{min-height:calc(100vh - 144px)}
+  .p3-hero{grid-template-columns:1fr;padding:12px 20px 44px;gap:18px;text-align:center}
+  .p3-hero-art{min-height:0;padding-top:4px}
+  .p3-hero-img{max-height:46vh}
+  .p3-hero-shadow{width:160px;bottom:0}
+  .p3-hero-copy{align-items:center;padding-left:0}
+  .p3-title{font-size:30px;justify-content:center;gap:8px}
+  .p3-sub{font-size:16px;margin-top:8px}
+  .p3-acts{justify-content:center;gap:22px;margin-top:18px}
+  .p3-link-primary,.p3-link-sec{font-size:15px}
+  .p3-scroll-cue{bottom:10px;font-size:11.5px}
+  .p3-keynote{padding:36px 18px}
+  .p3-keynote-in{grid-template-columns:1fr;gap:24px}
+  .p3-kn-num{font-size:32px}
+  .p3-solo-sec{padding:28px 16px 40px}
+  .p3-solo-head{margin-bottom:16px;gap:6px}
+  .p3-solo-head h3{font-size:22px}
+  .p3-solo-sub{font-size:13px}
   .p3-solo-acts{display:none}
-  .rp3d-wrap{height:auto;min-height:178px;border-radius:12px}
-  .rp3d-cover{position:relative;padding:18px 14px;gap:7px}
-  .rp3d-cover-title{font-size:14.5px}
-  .rp3d-cover-sub{font-size:11.5px;line-height:1.5}
-  .rp3d-launch-btn,.rp3d-launch-sec{padding:8px 15px;font-size:12.5px}
+  .rp3d-wrap{height:auto;min-height:210px;border-radius:14px}
+  .rp3d-cover{position:relative;padding:22px 16px;gap:8px}
+  .rp3d-cover-title{font-size:15.5px}
+  .rp3d-cover-sub{font-size:12px}
+  .rp3d-launch-btn,.rp3d-launch-sec{padding:8px 16px;font-size:12.5px}
   .rp3d-wrap:not(.is-ready) .rp3d-frame{display:none}
   .deck-slide.rp3d-fs-active .rp3d-wrap.is-ready .rp3d-cover{display:none}
-  #model-seg{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
-  #model-seg button{padding:5px 2px;font-size:10.5px;letter-spacing:-.02em;text-align:center;overflow:hidden;text-overflow:ellipsis}
-  #model-seg .m-rec-tag{display:none}
-  .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px!important}
-  .kpi{padding:10px 10px;gap:6px;border-radius:10px;overflow:hidden;min-height:78px}
-  .kpi-top{flex-wrap:wrap;row-gap:3px;column-gap:4px;min-width:0}
-  .kpi .k{font-size:11px;white-space:nowrap}
-  .kpi-chip{font-size:9.5px;padding:1px 5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-  .kpi .v{font-size:15.5px}
-  .kpi .v small{font-size:11px}
-  .kpi .v.v-text{font-size:12px;line-height:1.35}
-  .spec-grid{grid-template-columns:1fr;gap:0;margin-top:10px;border:1px solid var(--bd);border-radius:10px;overflow:hidden;background:rgba(255,255,255,.78)}
-  html[data-ui="industrial"] .spec-grid{border-radius:6px;background:#ffffff;border-color:#d8dfe8}
-  .spec-c{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:baseline;gap:8px;padding:9px 11px;border:none!important;border-bottom:1px solid rgba(148,163,184,.20)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
-  .spec-c:last-child{border-bottom:none!important}
-  .spec-c span{font-size:11.5px;color:var(--muted)}
-  .spec-c strong{margin-top:0;font-size:12.5px;line-height:1.45}
+  .p3-details-band{padding:32px 18px 44px}
+  .p3-details-in{gap:32px}
+  .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 14px;padding-top:14px}
+  .kpi .v{font-size:17px}
+  .kpi .v.v-text{font-size:13px}
+  .p3-bento{grid-template-columns:1fr;gap:20px;padding-top:16px}
+  .p3-bento-c h4{font-size:15.5px}
+  .p3-bento-c p{font-size:13px}
+  .p3-spec-head h3{font-size:19px}
+  .spec-grid{grid-template-columns:1fr;margin-top:14px}
+  .spec-c{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:12px 0}
+  .spec-c strong{margin-top:0;font-size:13.5px;text-align:right}
+  .p3-alt-hero{min-height:0;padding:28px 18px 20px}
+  .p3-alt-hero h1{font-size:26px}
+  .p3-alt-hero p{font-size:14px}
 
   /* 第 4 页维护：去外框，4 卡片呼吸舒展 + 底部足量留白防遮挡 */
   .maint-grid{grid-template-columns:1fr;gap:10px}
@@ -4092,115 +4099,120 @@ html[data-ui="industrial"] .emo-pfx{display:none}
       </div>
     </div>
 
-    <!-- ==================== 第 3 页：设备选型与方案介绍（2D 官网海报 → 单机 3D 鉴赏 → 体验使用仿真） ==================== -->
+    <!-- ==================== 第 3 页：科技官网旗舰展厅（纯白首屏 2D 海报 → 关键数字 → 360° 单机 3D → 极简规格） ==================== -->
     <div class="deck-slide" id="slide-2">
-      <div class="slide-inner">
-        <section class="card" id="sec-model">
-          <div class="card-head">
-            <h2><span class="page-num-pill">03</span> 设备选型与方案介绍</h2>
-            <div class="seg" id="model-seg">${modelBtns}</div>
-          </div>
+      <div class="p3-shell" id="sec-model">
+        <header class="p3-nav">
+          <div class="p3-nav-brand"><strong>WTX</strong><span>METROLOGY</span></div>
+          <nav class="p3-nav-tabs" id="model-seg" aria-label="机型切换">${modelBtns}</nav>
+        </header>
 
-          <!-- Act 1：2D 科技官网旗舰海报（0ms 即开即看） -->
-          <div class="p3-poster" id="p3-poster">
-            <div class="p3-hero">
-              <div class="p3-hero-copy">
-                <span class="p3-eyebrow">WTX METROLOGY · 双视野光学旗舰</span>
-                <h1 class="p3-title">JX-SCC100X80-19X16</h1>
-                <div class="p3-sub">双视野一键式闪测仪</div>
-                <p class="p3-lead">100×80 mm 大视野一次全景捕捉，19×16 mm 高倍微米级精测。工件任意平放超白载物台，轻按 OPEN 键，2 秒自动完成全尺寸批量判定。</p>
-                <div class="p3-stats">
-                  <div class="p3-stat"><strong>100×80 / 19×16</strong><span>mm · 双视野远心光学</span></div>
-                  <div class="p3-stat"><strong>±0.001 mm</strong><span>微米级重复测量精度</span></div>
-                  <div class="p3-stat"><strong>≤ 2.5 s/件</strong><span>一键全项自动出数</span></div>
+        <!-- Act 1：满屏纯净旗舰海报（左巨幅实机 · 右三行极简排版，无贴纸无卡片噪音） -->
+        <section class="p3-poster" id="p3-poster">
+          <div class="p3-hero">
+            <div class="p3-hero-art">
+              <div class="p3-hero-shadow" aria-hidden="true"></div>
+              ${heroPosterSrc ? `<img class="p3-hero-img" src="${heroPosterSrc}" alt="WTX JX-SCC100 双视野一键式闪测仪"/>` : ""}
+            </div>
+            <div class="p3-hero-copy">
+              <h1 class="p3-title"><span class="p3-brand">WTX</span><span class="p3-model">JX-SCC100</span></h1>
+              <p class="p3-sub">双视野一键闪测，两秒出数</p>
+              ${has3dAsset ? `<div class="p3-acts">
+                <button type="button" class="p3-link-primary" id="p3-btn-try">体验使用 <span class="p3-link-arr">›</span></button>
+                <button type="button" class="p3-link-sec" id="p3-btn-demo">自动演示 <span class="p3-link-arr">›</span></button>
+              </div>` : ""}
+            </div>
+          </div>
+          ${has3dAsset ? `<button type="button" class="p3-scroll-cue" id="p3-btn-scroll-3d">向下滑动 · 探索 3D 单机 ↓</button>` : ""}
+        </section>
+
+        <!-- 非 SC 机型的纯净极简首屏抬头 -->
+        <section class="p3-alt-hero" id="p3-alt-hero" style="display:none;"></section>
+
+        <!-- Act 2A：三大核心指标留白声明（下滑可见，零卡片框） -->
+        <section class="p3-keynote" id="p3-keynote">
+          <div class="p3-keynote-in">
+            <div class="p3-kn-item"><span class="p3-kn-num">100×80<small>mm</small></span><span class="p3-kn-lbl">双视野大范围全景</span></div>
+            <div class="p3-kn-item"><span class="p3-kn-num">±0.001<small>mm</small></span><span class="p3-kn-lbl">微米级重复精度</span></div>
+            <div class="p3-kn-item"><span class="p3-kn-num">≤ 2.5<small>s</small></span><span class="p3-kn-lbl">一键全尺寸出数</span></div>
+          </div>
+        </section>
+
+        <!-- Act 2B：下滑进入 360° 单机 3D 实机鉴赏 -->
+        ${has3dAsset ? `<section class="p3-solo-sec" id="p3-solo-sec" style="display:none;">
+          <div class="p3-solo-head">
+            <h3>360° 近观机身工艺</h3>
+            <p class="p3-solo-sub">自由拖拽旋转机身，随时进入实机交互仿真工作台</p>
+            <div class="p3-solo-acts">
+              <button type="button" class="p3-link-primary" id="p3-btn-solo-try">体验使用 <span class="p3-link-arr">›</span></button>
+              <button type="button" class="p3-link-sec" id="p3-btn-solo-demo">自动演示 <span class="p3-link-arr">›</span></button>
+            </div>
+          </div>
+          <div class="rp3d-wrap" id="rp-3d-wrap">
+            <div class="rp3d-stage" id="rp-3d-stage">
+              <div class="rp3d-cover" id="rp-3d-cover">
+                <div class="rp3d-cover-badge"><span class="rp3d-dot"></span>3D 交互展厅</div>
+                <div class="rp3d-cover-title">WTX JX-SCC100 双视野闪测仪</div>
+                <div class="rp3d-cover-sub" id="rp-3d-cover-sub">支持单机 360° 旋转、光路剖视与一键进入全屏仿真操作</div>
+                <div class="rp3d-cover-acts">
+                  <button type="button" class="rp3d-launch-sec" id="rp-3d-launch">360° 鉴赏单机</button>
+                  <button type="button" class="rp3d-launch-sec" id="rp-3d-launch-demo">▶ 自动演示</button>
+                  <button type="button" class="rp3d-launch-btn" id="rp-3d-launch-trial">体验使用</button>
                 </div>
-                <div class="p3-acts">
-                  ${has3dAsset ? `<button type="button" class="p3-cta-primary" id="p3-btn-try"><span class="emo-pfx">⚡ </span>体验使用<span class="p3-cta-sub"> · 3D 仿真</span></button>
-                  <button type="button" class="p3-cta-demo" id="p3-btn-demo">▶ 自动演示</button>
-                  <button type="button" class="p3-cta-ghost" id="p3-btn-scroll-3d">探索 3D 单机 ↓</button>` : ""}
+              </div>
+              <iframe class="rp3d-frame" id="rp-3d-frame" title="WTX JX-SCC100 双视野闪测仪 3D 交互展厅" allow="fullscreen"></iframe>
+            </div>
+          </div>
+        </section>` : ""}
+
+        <!-- Act 3：下滑底部的极简编辑式实测匹配与完整技术规格 -->
+        <section class="p3-details-band">
+          <div class="p3-details-in">
+            <div>
+              <div class="p3-sec-hd">本案实测匹配</div>
+              <div class="kpi-strip">
+                <div class="kpi hl">
+                  <div class="kpi-top"><span class="k">推荐检测机型</span><span class="kpi-chip mono">节拍 ${esc(cycle)}</span></div>
+                  <div class="v">${esc(modelKey)}</div>
+                </div>
+                <div class="kpi">
+                  <div class="kpi-top"><span class="k">${esc(kpi2Label)}</span></div>
+                  <div class="v mono">${kpi2Val}</div>
+                </div>
+                <div class="kpi">
+                  <div class="kpi-top"><span class="k">全项检测结论</span><span class="kpi-chip neutral">共 ${exportItems.length} 项</span></div>
+                  <div class="v" style="color:${warnCount ? "var(--warn)" : "var(--ok)"}">${warnCount ? `${okCount} 合格 · ${warnCount} 关注` : `${okCount} 项全部合格`}</div>
+                </div>
+                <div class="kpi">
+                  <div class="kpi-top"><span class="k">工装与装夹</span>${exportViews.length > 1 ? `<span class="kpi-chip neutral">${exportViews.length} 个测量面</span>` : ""}</div>
+                  <div class="v v-text">${esc(fixture)}</div>
                 </div>
               </div>
-              <div class="p3-hero-art">
-                <div class="p3-hero-orb" aria-hidden="true"></div>
-                <div class="p3-hero-shadow" aria-hidden="true"></div>
-                ${heroPosterSrc ? `<img class="p3-hero-img" src="${heroPosterSrc}" alt="JX-SCC100X80-19X16 双视野闪测仪棚拍实机图"/>` : ""}
-                <span class="p3-tag t1"><i></i>四级双远心光路</span>
-                <span class="p3-tag t2"><i></i>100×80 / 19×16 双视野</span>
-                <span class="p3-tag t3"><i></i>47° CNC 一键 OPEN</span>
-              </div>
             </div>
-          </div>
 
-          <!-- 当前检测批次与选型匹配核心 KPI -->
-          <div class="kpi-strip" style="margin-bottom:14px;">
-            <div class="kpi hl">
-              <div class="kpi-top"><span class="k">推荐检测机型</span><span class="kpi-chip mono">节拍 ${esc(cycle)}</span></div>
-              <div class="v">${esc(modelKey)}</div>
-            </div>
-            <div class="kpi">
-              <div class="kpi-top"><span class="k">${esc(kpi2Label)}</span></div>
-              <div class="v mono">${kpi2Val}</div>
-            </div>
-            <div class="kpi">
-              <div class="kpi-top"><span class="k">全项检测结论</span><span class="kpi-chip neutral">共 ${exportItems.length} 项</span></div>
-              <div class="v" style="color:${warnCount ? "var(--warn)" : "var(--ok)"}">${warnCount ? `${okCount} 合格 · ${warnCount} 关注` : `${okCount} 项全部合格`}</div>
-            </div>
-            <div class="kpi">
-              <div class="kpi-top"><span class="k">工装与装夹</span>${exportViews.length > 1 ? `<span class="kpi-chip neutral">${exportViews.length} 个测量面</span>` : ""}</div>
-              <div class="v v-text">${esc(fixture)}</div>
-            </div>
-          </div>
-
-          <!-- 核心卖点三格 Bento 亮点（仅 WTX-SC 旗舰海报态显示） -->
-          <div class="p3-bento" id="p3-bento">
-            <div class="p3-bento-c">
-              <span class="p3-bento-num">01 · TELECENTRIC OPTICS</span>
-              <h4>同轴双视野双远心光学</h4>
-              <p>内置四级消色差双远心镜组，消除透视畸变，工件厚度或高度微变不影响成像倍率与尺寸稳定性。</p>
-            </div>
-            <div class="p3-bento-c">
-              <span class="p3-bento-num">02 · ULTRA-CLEAR STAGE</span>
-              <h4>金晶五线超白玻 + 平行背光</h4>
-              <p>120×120×8 mm 高透光学载物玻璃搭配 Ø115 mm 准直平行底光，轮廓边缘锐利清晰无重影。</p>
-            </div>
-            <div class="p3-bento-c">
-              <span class="p3-bento-num">03 · ONE-TOUCH BATCH</span>
-              <h4>一键全尺寸秒级批量判定</h4>
-              <p>支持任意角度摆放自动定位寻边，轻按机身不锈钢 OPEN 键 1–3 秒输出全项公差判定与 SPC 曲线。</p>
-            </div>
-          </div>
-
-          <!-- Act 2：下滑进入单机 3D 实机鉴赏（仅展示孤立单机，点击「体验使用」切入全屏仿真工作台） -->
-          ${has3dAsset ? `<div class="p3-solo-sec" id="p3-solo-sec" style="display:none;">
-            <div class="p3-solo-head">
-              <div>
-                <div class="p3-solo-eyebrow">INTERACTIVE 3D HARDWARE</div>
-                <h3>单机 360° 实机鉴赏</h3>
-                <p class="p3-solo-sub">左键拖动旋转 · 滚轮缩放 · 自由切换光路剖视、整机透视、结构拆解与后置接口，点击右侧进入实机仿真试用</p>
-              </div>
-              <div class="p3-solo-acts">
-                <button type="button" class="p3-cta-demo" id="p3-btn-solo-demo">▶ 自动演示使用流程</button>
-                <button type="button" class="p3-cta-primary" id="p3-btn-solo-try"><span class="emo-pfx">⚡ </span>体验使用（工作台仿真）</button>
-              </div>
-            </div>
-            <div class="rp3d-wrap" id="rp-3d-wrap">
-              <div class="rp3d-stage" id="rp-3d-stage">
-                <div class="rp3d-cover" id="rp-3d-cover">
-                  <div class="rp3d-cover-badge"><span class="rp3d-dot"></span>3D PBR 单机实机展示</div>
-                  <div class="rp3d-cover-title">JX-SCC100X80-19X16 双视野闪测仪 · 360° 交互鉴赏</div>
-                  <div class="rp3d-cover-sub" id="rp-3d-cover-sub">支持单机 360° 旋转剖视拆解，或直接点击「▶ 自动演示 / 体验使用」观看或亲自操作闪测仪</div>
-                  <div class="rp3d-cover-acts">
-                    <button type="button" class="rp3d-launch-sec" id="rp-3d-launch">360° 鉴赏单机</button>
-                    <button type="button" class="p3-cta-demo" id="rp-3d-launch-demo" style="padding:8px 16px;font-size:12.5px;">▶ 自动演示</button>
-                    <button type="button" class="rp3d-launch-btn" id="rp-3d-launch-trial"><span class="emo-pfx">⚡ </span>体验使用</button>
-                  </div>
+            <div id="p3-bento-wrap">
+              <div class="p3-sec-hd">核心光学架构</div>
+              <div class="p3-bento" id="p3-bento">
+                <div class="p3-bento-c">
+                  <span class="p3-bento-num">01</span>
+                  <h4>同轴双视野双远心光学</h4>
+                  <p>内置四级消色差双远心镜组，消除透视畸变，工件厚度微变不影响成像倍率与尺寸稳定性。</p>
                 </div>
-                <iframe class="rp3d-frame" id="rp-3d-frame" title="JX-SCC100X80-19X16 双视野闪测仪 3D 交互展厅" allow="fullscreen"></iframe>
+                <div class="p3-bento-c">
+                  <span class="p3-bento-num">02</span>
+                  <h4>金晶五线超白玻 + 平行背光</h4>
+                  <p>120×120×8 mm 高透光学载物玻璃搭配 Ø115 mm 准直平行底光，轮廓边缘锐利无重影。</p>
+                </div>
+                <div class="p3-bento-c">
+                  <span class="p3-bento-num">03</span>
+                  <h4>一键全尺寸秒级批量判定</h4>
+                  <p>工件任意角度平放自动定位寻边，轻按 OPEN 键 1–3 秒输出全项公差判定与 SPC 曲线。</p>
+                </div>
               </div>
             </div>
-          </div>` : ""}
 
-          <div id="model-body"></div>
+            <div id="model-body"></div>
+          </div>
         </section>
       </div>
     </div>
@@ -5784,11 +5796,13 @@ function toggleRp3dExpand(force) {
   }
 }
 function syncRp3dVisibility() {
-  const soloSec = $("#p3-solo-sec"), poster = $("#p3-poster"), bento = $("#p3-bento");
+  const soloSec = $("#p3-solo-sec"), poster = $("#p3-poster"), keynote = $("#p3-keynote"), bentoWrap = $("#p3-bento-wrap"), altHero = $("#p3-alt-hero");
   const m = D.models[curModelKey] || Object.values(D.models)[0];
   const isSc = !!(m && m.has3d);
   if (poster) poster.style.display = isSc ? "" : "none";
-  if (bento) bento.style.display = isSc ? "" : "none";
+  if (keynote) keynote.style.display = isSc ? "" : "none";
+  if (bentoWrap) bentoWrap.style.display = isSc ? "" : "none";
+  if (altHero) altHero.style.display = isSc ? "none" : "";
   const show3d = !!(D.has3dAsset && isSc);
   if (soloSec) soloSec.style.display = show3d ? "" : "none";
   if (!show3d && rp3dExpanded) toggleRp3dExpand(false);
@@ -5818,7 +5832,7 @@ function scrollSlide2ToSolo(smooth = true) {
   if (!s2 || !sec) return;
   const dvp = $("#deck-vp"); if (dvp) dvp.scrollLeft = 0;
   const s2r = s2.getBoundingClientRect(), secr = sec.getBoundingClientRect();
-  const top = Math.max(0, s2.scrollTop + (secr.top - s2r.top) - 12);
+  const top = Math.max(0, s2.scrollTop + (secr.top - s2r.top) - 56);
   s2.scrollTo({ top, behavior: smooth ? "smooth" : "instant" });
 }
 $("#p3-btn-scroll-3d")?.addEventListener("click", () => {
@@ -5869,11 +5883,13 @@ window.addEventListener("message", ev => {
 function renderModel(key) {
   curModelKey = D.models[key] ? key : (Object.keys(D.models)[0] || key);
   const m = D.models[curModelKey] || Object.values(D.models)[0]; if (!m) return;
-  const jump3dHtml = (!m.has3d && D.has3dAsset)
-    ? \`<button type="button" class="rp3d-jump-btn" id="rp-3d-jump-sc">查看 WTX-SC 2D 海报与 3D 展厅 →</button>\`
-    : "";
-  const headTitle = m.has3d ? "核心技术规格 · " + m.title : m.title;
-  $("#model-body").innerHTML = \`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><strong style="font-size:17px;">\${esc(headTitle)}</strong><div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">\${jump3dHtml}<span class="badge badge-blue">\${esc(m.badge)}</span></div></div><p style="margin:8px 0 0;font-size:14px;color:var(--text2);line-height:1.65;">\${esc(m.summary)}</p><div class="spec-grid">\${m.specs.map(([k,v]) => \`<div class="spec-c"><span>\${esc(k)}</span><strong>\${esc(v)}</strong></div>\`).join("")}</div>\`;
+  const altHero = $("#p3-alt-hero");
+  if (altHero && !m.has3d) {
+    const jumpBtn = D.has3dAsset ? '<div class="p3-acts" style="margin-top:8px;"><button type="button" class="p3-link-primary" id="rp-3d-jump-sc">查看 WTX-SC 旗舰闪测仪与 3D 展厅 <span class="p3-link-arr">›</span></button></div>' : "";
+    altHero.innerHTML = \`<h1>\${esc(m.title)}</h1><p>\${esc(m.summary)}</p>\${jumpBtn}\`;
+  }
+  const headTitle = m.has3d ? "技术规格 · " + m.title : "技术规格";
+  $("#model-body").innerHTML = \`<div class="p3-spec-head"><h3>\${esc(headTitle)}</h3><span class="badge badge-blue">\${esc(m.badge)}</span></div>\${m.has3d ? \`<p class="p3-spec-sum">\${esc(m.summary)}</p>\` : ""}<div class="spec-grid">\${m.specs.map(([k,v]) => \`<div class="spec-c"><span>\${esc(k)}</span><strong>\${esc(v)}</strong></div>\`).join("")}</div>\`;
   $("#rp-3d-jump-sc")?.addEventListener("click", () => {
     const scBtn = document.querySelector('#model-seg button[data-model="WTX-SC系列"]');
     if (scBtn) scBtn.click();
