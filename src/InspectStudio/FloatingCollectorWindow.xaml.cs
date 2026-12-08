@@ -129,22 +129,22 @@ public partial class FloatingCollectorWindow : Window
         ChipView.BorderBrush = BrushOf(_dark ? "#334155" : "#C4D8F2");
         ChipView.Foreground = BrushOf(_dark ? "#F1F5F9" : "#0F172A");
 
-        // 1. 当前面截图/原图胶囊
+        // 1. 当前面截图/原图胶囊（缺失时明确标橙「缺实测图」）
         int sc = Math.Max(_snap.ShotCount, shotOk ? 1 : 0);
-        TxtShot.Text = shotOk ? $"图片 ×{sc}" : "选图 0";
+        TxtShot.Text = shotOk ? $"图片 ×{sc} ✓" : "缺实测图";
         ChipShot.ToolTip = shotOk
             ? $"【{vName}】已有 {sc} 张实测图（最新：{_snap.ShotInfo}）· 左键选图/BMP，右键框选截屏"
-            : $"为【{vName}】收集实测图：左键选本地图片/原图 BMP，右键框选截屏；也可直接拖图进来";
+            : $"【{vName}】缺少必需文件：测量截图 / 原图 BMP · 左键选本地图，右键框选截屏，或直接拖图进来";
         StyleChip(ChipShot, DotShot, ready: shotOk, optional: false);
 
         // 2. 共享客户图纸（可为空）
-        TxtBlueprint.Text = bpOk ? "图纸 ✓" : "+图纸(可空)";
+        TxtBlueprint.Text = bpOk ? "图纸 ✓" : "+图纸(可选)";
         ChipBlueprint.ToolTip = bpOk
             ? $"共享客户图纸：{_snap.BlueprintInfo} · 左键更换，右键清空"
             : "可选（可为空 · 正/侧面共享）：点击从文件夹选择客户图纸 PDF/图片";
         StyleChip(ChipBlueprint, DotBlueprint, ready: bpOk, optional: true);
 
-        // 3. 当前面数据表胶囊
+        // 3. 当前面数据表胶囊（缺失时明确标橙「缺数据表」）
         if (tblOk)
         {
             TxtTable.Text = _snap.MaxTrials >= 2
@@ -153,11 +153,11 @@ public partial class FloatingCollectorWindow : Window
         }
         else
         {
-            TxtTable.Text = "粘贴/拖表";
+            TxtTable.Text = "缺数据表";
         }
         ChipTable.ToolTip = tblOk
             ? $"【{vName}】已导入：{_snap.TableInfo} · 左键粘贴替换，右键重选文件"
-            : $"为【{vName}】导入实测表：左键一键粘贴剪贴板数据（无数据时弹选文件），或直接拖 CSV/XLSX 到悬浮条";
+            : $"【{vName}】缺少必需文件：实测数据表（CSV/XLSX）· 左键粘贴剪贴板或选文件，也可直接拖表进来";
         StyleChip(ChipTable, DotTable, ready: tblOk, optional: false);
 
         // 3.5 当前面闪测程序 .jx 矢量层（可选）
@@ -200,10 +200,10 @@ public partial class FloatingCollectorWindow : Window
         }
         else
         {
-            chip.Background = BrushOf(_dark ? "#1E293B" : "#FFFFFF");
-            chip.BorderBrush = BrushOf(_dark ? "#334155" : "#CBDDF5");
-            chip.Foreground = BrushOf(_dark ? "#CBD5E1" : "#334155");
-            dot.Fill = BrushOf(_dark ? "#38BDF8" : "#2563EB");
+            chip.Background = BrushOf(_dark ? "#451A03" : "#FFFBEB");
+            chip.BorderBrush = BrushOf(_dark ? "#F59E0B" : "#FCD34D");
+            chip.Foreground = BrushOf(_dark ? "#FCD34D" : "#B45309");
+            dot.Fill = BrushOf(_dark ? "#FBBF24" : "#F59E0B");
         }
     }
 
@@ -538,11 +538,26 @@ public partial class FloatingCollectorWindow : Window
                 else if (ImageExts.Contains(ext)) { ShotFileSelected?.Invoke(f); imgCnt++; }
             }
             var parts = new List<string>();
-            if (imgCnt > 0) parts.Add($"{imgCnt}张图入库");
+            if (imgCnt > 0) parts.Add($"{imgCnt}张图");
             if (jxCnt > 0) parts.Add($"{jxCnt}份.jx");
             if (tblCnt > 0) parts.Add($"{tblCnt}份表");
             if (pdfCnt > 0) parts.Add($"{pdfCnt}份图纸");
-            FlashStatus(parts.Count > 0 ? $"【{_snap.ActiveViewName}】已收下 " + string.Join("+", parts) : "支持图片/BMP、.jx程序、PDF图纸、CSV/XLSX");
+            if (parts.Count > 0)
+            {
+                bool hasShot = _snap.ShotReady || _snap.ShotCount > 0 || imgCnt > 0;
+                bool hasTbl = _snap.TableReady || tblCnt > 0;
+                var stillMiss = new List<string>();
+                if (!hasShot) stillMiss.Add("实测截图");
+                if (!hasTbl) stillMiss.Add("数据表(CSV/XLSX)");
+                string suffix = stillMiss.Count > 0
+                    ? " · 还缺：" + string.Join("、", stillMiss)
+                    : " · 必需素材已齐，可出报告";
+                FlashStatus($"【{_snap.ActiveViewName}】已收 " + string.Join("+", parts) + suffix);
+            }
+            else
+            {
+                FlashStatus("支持拖入：实测图(BMP/PNG)、数据表(CSV/XLSX)、图纸(PDF)、.jx");
+            }
         }
         e.Handled = true;
     }

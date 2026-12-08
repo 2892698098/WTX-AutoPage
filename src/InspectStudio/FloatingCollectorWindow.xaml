@@ -152,8 +152,8 @@
                     MouseRightButtonUp="ChipShot_RightClick"
                     PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse x:Name="DotShot" Width="6" Height="6" Fill="#2563EB" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                    <TextBlock x:Name="TxtShot" Text="截图 0" VerticalAlignment="Center"/>
+                    <Ellipse x:Name="DotShot" Width="6" Height="6" Fill="#F59E0B" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                    <TextBlock x:Name="TxtShot" Text="缺实测图" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
 
@@ -165,7 +165,7 @@
                     PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse x:Name="DotBlueprint" Width="6" Height="6" Fill="#9A948A" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                    <TextBlock x:Name="TxtBlueprint" Text="+图纸(可空)" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxtBlueprint" Text="+图纸(可选)" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
 
@@ -176,8 +176,8 @@
                     MouseRightButtonUp="ChipTable_RightClick"
                     PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse x:Name="DotTable" Width="6" Height="6" Fill="#2563EB" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                    <TextBlock x:Name="TxtTable" Text="粘贴/拖表" VerticalAlignment="Center"/>
+                    <Ellipse x:Name="DotTable" Width="6" Height="6" Fill="#F59E0B" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                    <TextBlock x:Name="TxtTable" Text="缺数据表" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
 
@@ -189,7 +189,7 @@
                     PreviewMouseLeftButtonDown="Interactive_PreviewMouseDown">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse x:Name="DotJx" Width="6" Height="6" Fill="#9A948A" VerticalAlignment="Center" Margin="0,0,5,0"/>
-                    <TextBlock x:Name="TxtJx" Text="+.jx(可空)" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxtJx" Text="+.jx(可选)" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
 
@@ -206,7 +206,7 @@
             <Border x:Name="ToastPill" Visibility="Collapsed" Margin="6,0,0,0" CornerRadius="12"
                     Background="#EFF6FF" Padding="9,4" VerticalAlignment="Center">
                 <TextBlock x:Name="ToastText" FontSize="11" FontWeight="SemiBold" Foreground="#1D4ED8"
-                           MaxWidth="180" TextTrimming="CharacterEllipsis"/>
+                           MaxWidth="290" TextTrimming="CharacterEllipsis"/>
             </Border>
 
             <!-- 7. 核心素材齐全后亮出快捷出报告按钮 -->

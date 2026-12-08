@@ -69,6 +69,9 @@
         <button type="button" class="mini-btn" id="btnCancelPending">取消 (Esc)</button>
       </div>
 
+      <!-- 画布顶部实时缺件引导浮条（存在未补齐的必需文件或待标点时轻量提示，一键直达） -->
+      <div class="stage-guide-bar" id="stageGuideBar" role="status" aria-live="polite"></div>
+
       <!-- 左屏：共享客户图纸（为空时自动隐藏，释放 100% 宽度给单图标注） -->
       <div class="pane pane-left" id="paneLeft">
         <div class="pane-head">
@@ -124,17 +127,73 @@
         </div>
         <div class="viewport" id="rightViewport">
           <div class="empty-hint" id="rightEmpty">
-            <div class="empty-card">
-              <b>📷 收集「<span id="emptyFaceName">正面</span>」素材开始标注</b>
-              <p>点击顶部或桌面悬浮条 <b>「截图」</b>、拖入软件截图/CSV 表格，或直接按 <b>Ctrl+V</b> 粘贴。<br/>
-                 无客户图纸时直接进入 <b>全屏单图标注模式</b>，每标一个点自动弹出表格尺寸绑定框！</p>
-              <div class="empty-acts">
-                <button type="button" class="btn btn-primary btn-sm" id="btnEmptyCap">📷 立即截屏</button>
-                <button type="button" class="btn btn-outline btn-sm" id="btnEmptyPickShot">📁 选截图/原图BMP</button>
-                <button type="button" class="btn btn-outline btn-sm" id="btnEmptyPickJx">📐 导入 .jx程序</button>
-                <button type="button" class="btn btn-outline btn-sm" id="btnEmptyPickTbl">📊 导入 CSV / XLSX</button>
+            <div class="empty-card" id="emptyCard">
+              <div class="ec-head">
+                <div class="ec-title-wrap">
+                  <b id="emptyGuideTitle">收集「<span id="emptyFaceName">正面</span>」素材</b>
+                  <span class="ec-badge" id="emptyGuideBadge">还缺 2 个必需文件</span>
+                </div>
                 <button type="button" class="btn btn-ghost btn-sm" id="btnEmptyDemo">⚡ 载入样例</button>
               </div>
+              <p class="ec-sub" id="emptyGuideSub">将实测截图（BMP/PNG）、数据表（CSV/XLSX）、图纸（PDF）或 .jx 直接拖进画布，自动按格式归类；也可按下方清单逐项导入。</p>
+              <div class="guide-slots" id="emptySlots">
+                <div class="gslot is-req is-miss" id="gsShot">
+                  <div class="gslot-top">
+                    <span class="gslot-ico">📷</span>
+                    <div class="gslot-meta">
+                      <strong>实测截图 / 原图 BMP</strong>
+                      <span id="gsShotSub">缺少 · 支持 BMP / PNG / JPG 或截屏</span>
+                    </div>
+                    <span class="gslot-tag is-miss" id="gsShotTag">必需 · 缺少</span>
+                  </div>
+                  <div class="gslot-acts">
+                    <button type="button" class="mini-btn accent" id="btnEmptyCap">📷 立即截屏</button>
+                    <button type="button" class="mini-btn" id="btnEmptyPickShot">📁 选本地图</button>
+                  </div>
+                </div>
+                <div class="gslot is-req is-miss" id="gsTable">
+                  <div class="gslot-top">
+                    <span class="gslot-ico">📊</span>
+                    <div class="gslot-meta">
+                      <strong>实测数据表（CSV / XLSX）</strong>
+                      <span id="gsTableSub">缺少 · 支持拖入表格或直接 Ctrl+V 粘贴</span>
+                    </div>
+                    <span class="gslot-tag is-miss" id="gsTableTag">必需 · 缺少</span>
+                  </div>
+                  <div class="gslot-acts">
+                    <button type="button" class="mini-btn accent" id="btnEmptyPickTbl">📁 选表格文件</button>
+                    <button type="button" class="mini-btn" id="btnEmptyPasteTbl">📋 粘贴表格</button>
+                  </div>
+                </div>
+                <div class="gslot is-opt" id="gsBp">
+                  <div class="gslot-top">
+                    <span class="gslot-ico">📐</span>
+                    <div class="gslot-meta">
+                      <strong>客户图纸（PDF / 图片）</strong>
+                      <span id="gsBpSub">选填 · 全测量面共享，留空自动单图标注</span>
+                    </div>
+                    <span class="gslot-tag is-opt" id="gsBpTag">可选</span>
+                  </div>
+                  <div class="gslot-acts">
+                    <button type="button" class="mini-btn" id="btnEmptyPickBp">📁 选图纸</button>
+                    <button type="button" class="mini-btn" id="btnEmptyCapBp">📷 截屏图纸</button>
+                  </div>
+                </div>
+                <div class="gslot is-opt" id="gsJx">
+                  <div class="gslot-top">
+                    <span class="gslot-ico">🧩</span>
+                    <div class="gslot-meta">
+                      <strong>闪测程序（.jx）</strong>
+                      <span id="gsJxSub">选填 · 自动叠加矢量测量层，免手动标点</span>
+                    </div>
+                    <span class="gslot-tag is-opt" id="gsJxTag">可选</span>
+                  </div>
+                  <div class="gslot-acts">
+                    <button type="button" class="mini-btn" id="btnEmptyPickJx">📁 导入 .jx</button>
+                  </div>
+                </div>
+              </div>
+              <div class="ec-foot">💡 随时按 <b>Ctrl+V</b> 可直接粘贴截图或 Excel 数据，点击顶部「📌 后台悬浮」可在闪测软件旁随测随收</div>
             </div>
             <!-- 借鉴 PPT 向导的「最近编辑」卡片面板：打开即见历史项目，一键继续编辑 / 打开报告 -->
             <div class="recent-wrap" id="recentWrap" style="display:none;">
@@ -355,6 +414,7 @@
       <button type="button" class="btn btn-ghost btn-sm" id="metaClose">✕</button>
     </div>
     <div class="meta-export-sub" id="metaExportSummary">确认以下报告抬头信息后立即生成离线交互式 H5 报告</div>
+    <div class="meta-readiness" id="metaReadiness"></div>
     <div class="meta-grid">
       <div class="fld"><label>客户名称</label><input id="mCustomer" placeholder="客户名称"/></div>
       <div class="fld"><label>推荐机型</label>

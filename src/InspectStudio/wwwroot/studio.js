@@ -198,28 +198,221 @@
     })).catch(() => src);
   }
 
+  let dismissedGuideKey = "";
+
+  function getViewReadiness(v) {
+    const shotOk = !!(v && v.right && v.right.src && v.right.w);
+    const tblOk = !!(v && v.items && v.items.length > 0);
+    const jxOk = !!(v && v.jx && v.jx.elements && v.jx.elements.length > 0);
+    const missing = [];
+    if (!shotOk) missing.push({ kind: "shot", short: "实测截图", label: "实测截图 / 原图 BMP（BMP/PNG/JPG）" });
+    if (!tblOk) missing.push({ kind: "table", short: "数据表", label: "实测数据表（CSV / XLSX / 粘贴）" });
+    return {
+      shotOk,
+      tblOk,
+      jxOk,
+      jxCnt: jxOk ? v.jx.elements.length : 0,
+      shotCount: v ? Math.max((v.shots || []).length, shotOk ? 1 : 0) : 0,
+      ready: shotOk && tblOk,
+      missing
+    };
+  }
+
+  function getProjectReadiness() {
+    const bpOk = hasBlueprint();
+    const all = allItemsWithView();
+    const boundCnt = all.filter(({ item }) => item.rightPin || item.leftPin).length;
+    const viewReports = cs.views.map(v => ({ view: v, ...getViewReadiness(v) }));
+    const missingReq = [];
+    viewReports.forEach(vr => {
+      vr.missing.forEach(m => missingReq.push({ viewId: vr.view.id, viewName: vr.view.name, ...m }));
+    });
+    return {
+      bpOk,
+      allCount: all.length,
+      boundCnt,
+      unboundCnt: Math.max(0, all.length - boundCnt),
+      viewReports,
+      missingReq,
+      allReqReady: missingReq.length === 0
+    };
+  }
+
+  function triggerMissingFix(viewId, kind) {
+    if (viewId && viewId !== cs.activeViewId) switchActiveView(viewId);
+    closeAllPopovers(false);
+    if (kind === "shot") {
+      $("inShot")?.click();
+    } else if (kind === "shotCap") {
+      if (bridge) bridgeRequest({ type: "startShot", slot: "shot" });
+      else $("inShot")?.click();
+    } else if (kind === "table") {
+      $("inTable")?.click();
+    } else if (kind === "tablePaste") {
+      cs.drawerOpen = true;
+      renderControls();
+      setTimeout(() => $("tablePaste")?.focus(), 40);
+    } else if (kind === "bp") {
+      $("inBp")?.click();
+    } else if (kind === "jx") {
+      $("inJx")?.click();
+    } else if (kind === "jxGen") {
+      generateItemsFromJx(activeView());
+    } else if (kind === "jxBind") {
+      autoMatchJxToItems(activeView(), true);
+      renderAll();
+      recordHistory("自动关联 .jx 矢量层");
+      scheduleAutoSave();
+    } else if (kind === "pin") {
+      cs.interactMode = "pin";
+      renderControls();
+      toast("已切换到标点模式：直接点击图片即可标点并绑定表格尺寸");
+    }
+  }
+
+  function renderGuidanceUi() {
+    const v = activeView();
+    const vr = getViewReadiness(v);
+    const pr = getProjectReadiness();
+    const bpOk = pr.bpOk;
+
+    // 1. 空屏 4 格实时素材缺件清单（始终反映当前测量面真实文件状态）
+    const missCnt = vr.missing.length;
+    const badge = $("emptyGuideBadge");
+    if (badge) {
+      badge.classList.toggle("is-ok", missCnt === 0);
+      badge.textContent = missCnt === 0
+        ? "必需文件已齐 ✓"
+        : `还缺 ${missCnt} 个必需文件：${vr.missing.map(m => m.short).join("、")}`;
+    }
+    const sub = $("emptyGuideSub");
+    if (sub) {
+      sub.textContent = missCnt === 0
+        ? `【${v.name}】必需素材已就绪，可直接开始标点或导出离线 H5 报告。`
+        : (missCnt === 1
+          ? `【${v.name}】已完成 1/2 必需文件，补齐下方标橙的「${vr.missing[0].short}」即可进入标注与导出；也可直接拖拽文件进画布。`
+          : `将实测图（BMP/PNG）、数据表（CSV/XLSX）、图纸（PDF）或 .jx 一次性拖进画布自动归类，或按下方清单补齐必需文件。`);
+    }
+
+    const setSlot = (cardId, tagId, subId, state, tagTxt, subTxt) => {
+      const card = $(cardId), tag = $(tagId), subEl = $(subId);
+      if (card) {
+        card.classList.toggle("is-done", state === "done");
+        card.classList.toggle("is-miss", state === "miss");
+      }
+      if (tag) {
+        tag.className = "gslot-tag " + (state === "done" ? "is-done" : (state === "miss" ? "is-miss" : "is-opt"));
+        tag.textContent = tagTxt;
+      }
+      if (subEl) subEl.textContent = subTxt;
+    };
+
+    setSlot("gsShot", "gsShotTag", "gsShotSub",
+      vr.shotOk ? "done" : "miss",
+      vr.shotOk ? "已就绪 ✓" : "必需 · 缺少",
+      vr.shotOk ? `已载入：${v.right.name || "实测截图"}（${v.right.w}×${v.right.h}）` : "拖入 BMP / PNG / JPG 或点下方截屏");
+    setSlot("gsTable", "gsTableTag", "gsTableSub",
+      vr.tblOk ? "done" : "miss",
+      vr.tblOk ? "已就绪 ✓" : "必需 · 缺少",
+      vr.tblOk ? `已载入：${v.tableName || "实测表"}（${v.items.length}项${v.maxTrials >= 2 ? `×${v.maxTrials}次` : ""}）` : "拖入 CSV / XLSX 或直接粘贴表格");
+    setSlot("gsBp", "gsBpTag", "gsBpSub",
+      bpOk ? "done" : "opt",
+      bpOk ? "已就绪 ✓" : "可选",
+      bpOk ? `已载入：${cs.left.name || "客户图纸"}${cs.left.pdfPages > 1 ? ` · ${cs.left.pdfPages}页` : ""}` : "PDF / 图片 · 各面共享，留空自动单图");
+    setSlot("gsJx", "gsJxTag", "gsJxSub",
+      vr.jxOk ? "done" : "opt",
+      vr.jxOk ? "已就绪 ✓" : "可选",
+      vr.jxOk ? `已载入：${v.jx.name || "program.jx"}（${vr.jxCnt} 个矢量元素）` : "导入闪测仪 .jx，自动叠加矢量层");
+
+    // 2. 画布顶部轻量缺件引导条（仅在当前面已有底图、空屏清单已隐藏，且未与双屏等待标点条冲突时显示）
+    const bar = $("stageGuideBar");
+    if (!bar) return;
+    const waitRight = !!(bpOk && cs.pendingPin && cs.pendingPin.leftPin && !cs.pendingPin.rightPin);
+    if (!vr.shotOk || waitRight) {
+      bar.classList.remove("on", "is-ready");
+      return;
+    }
+
+    let gKey = "", isReadyStyle = false, txtHtml = "", actsHtml = "";
+    if (!vr.tblOk) {
+      gKey = `miss-tbl:${v.id}:${vr.jxOk ? 1 : 0}`;
+      if (vr.jxOk) {
+        txtHtml = `【${esc(v.name)}】还缺 <strong>实测数据表（CSV/XLSX）</strong>，或直接按已载入的 .jx 生成`;
+        actsHtml = `<button type="button" class="mini-btn accent" data-gact="table">📁 选表格</button><button type="button" class="mini-btn ok" data-gact="jxGen">⚡ 按 .jx 生成项</button>`;
+      } else {
+        txtHtml = `【${esc(v.name)}】缺少必需文件：<strong>实测数据表（CSV / XLSX）</strong>`;
+        actsHtml = `<button type="button" class="mini-btn accent" data-gact="table">📁 选表格文件</button><button type="button" class="mini-btn" data-gact="tablePaste">📋 粘贴表格</button>`;
+      }
+    } else {
+      const otherIncomplete = pr.viewReports.find(r => r.view.id !== v.id && !r.ready);
+      if (otherIncomplete) {
+        const missNames = otherIncomplete.missing.map(m => m.short).join("、");
+        gKey = `other-miss:${otherIncomplete.view.id}:${missNames}`;
+        txtHtml = `另一测量面【${esc(otherIncomplete.view.name)}】还缺：<strong>${esc(missNames)}</strong>`;
+        actsHtml = `<button type="button" class="mini-btn accent" data-gview="${esc(otherIncomplete.view.id)}">切到「${esc(otherIncomplete.view.name)}」补齐 →</button>`;
+      } else if (pr.allCount > 0 && pr.boundCnt === 0) {
+        gKey = `ready-pin:${v.id}:${vr.jxOk ? 1 : 0}`;
+        isReadyStyle = true;
+        if (vr.jxOk) {
+          txtHtml = `<strong>素材已齐</strong> · 检测到 .jx 矢量层，可一键关联表格尺寸或直接导出`;
+          actsHtml = `<button type="button" class="mini-btn ok" data-gact="jxBind">⚡ 自动关联 .jx</button><button type="button" class="mini-btn" data-gact="export">⬇ 导出 H5</button>`;
+        } else {
+          txtHtml = `<strong>素材已齐</strong> · 点击图片即可标点绑定尺寸（0/${pr.allCount} 已绑，右键画布切工具）`;
+          actsHtml = `<button type="button" class="mini-btn" data-gact="export">⬇ 直接导出 H5</button>`;
+        }
+      }
+    }
+
+    if (!gKey || dismissedGuideKey === gKey) {
+      bar.classList.remove("on", "is-ready");
+      return;
+    }
+    bar.dataset.gkey = gKey;
+    bar.classList.toggle("is-ready", isReadyStyle);
+    bar.innerHTML = `<span class="sg-dot"></span><span class="sg-txt">${txtHtml}</span><div class="sg-acts">${actsHtml}</div><button type="button" class="sg-close" data-gclose="1" title="暂时隐藏提示">✕</button>`;
+    bar.classList.add("on");
+  }
+
   function pushCollectorSync() {
     const v = activeView();
-    const shotOk = !!(v.right.src && v.right.w);
+    const vr = getViewReadiness(v);
+    const shotOk = vr.shotOk;
     const bpOk = hasBlueprint();
-    const tblOk = v.items.length > 0;
-    const jxOk = !!(v.jx && v.jx.elements && v.jx.elements.length > 0);
-    const jxCnt = jxOk ? v.jx.elements.length : 0;
-    const sc = Math.max(v.shots.length, shotOk ? 1 : 0);
+    const tblOk = vr.tblOk;
+    const jxOk = vr.jxOk;
+    const jxCnt = vr.jxCnt;
+    const sc = vr.shotCount;
 
-    // 顶部 4 胶囊实时状态
+    // 顶部 4 胶囊实时状态（清晰区分：必需缺失标橙 / 已就绪标绿 / 可选保持柔和）
     const cpShot = $("cpShot"), cpBp = $("cpBp"), cpTable = $("cpTable"), cpJx = $("cpJx");
     cpShot.classList.toggle("done", shotOk);
-    cpShot.querySelector("span").textContent = shotOk ? `① 截图 ×${sc} ✓` : "① 截图 0";
+    cpShot.classList.toggle("missing", !shotOk);
+    cpShot.querySelector("span").textContent = shotOk ? `① 截图 ×${sc} ✓` : "① 缺截图";
+    cpShot.title = shotOk
+      ? `【${v.name}】已有 ${sc} 张实测图（${v.right.name}）· 点击管理或继续添加`
+      : `【${v.name}】缺少必需文件：测量截图 / 原图 BMP · 点击截屏或从文件夹选图`;
+
     cpBp.classList.toggle("done", bpOk);
     cpBp.querySelector("span").textContent = bpOk ? "② 图纸 ✓" : "② 图纸";
+    cpBp.title = bpOk
+      ? `共享客户图纸已就绪：${cs.left.name} · 点击更换或 OCR 识图`
+      : "可选（可留空 · 各面共享）：点击导入客户图纸 PDF / 图片，留空自动单图标注";
+
     cpTable.classList.toggle("done", tblOk);
+    cpTable.classList.toggle("missing", !tblOk);
     cpTable.querySelector("span").textContent = tblOk
       ? (v.maxTrials >= 2 ? `③ ${v.items.length}项×${v.maxTrials}次 ✓` : `③ ${v.items.length}项 ✓`)
-      : "③ 数据表";
+      : "③ 缺数据表";
+    cpTable.title = tblOk
+      ? `【${v.name}】已导入数据表（${v.items.length}项${v.maxTrials >= 2 ? `×${v.maxTrials}次` : ""}）· 点击展开管理`
+      : `【${v.name}】缺少必需文件：实测数据表（CSV / XLSX）· 点击导入或粘贴`;
+
     if (cpJx) {
       cpJx.classList.toggle("done", jxOk);
       cpJx.querySelector("span").textContent = jxOk ? `④ .jx ${jxCnt} ✓` : "④ .jx";
+      cpJx.title = jxOk
+        ? `【${v.name}】已载入 .jx 程序（${jxCnt} 个矢量元素）· 点击管理或自动关联表格`
+        : `可选：为【${v.name}】导入闪测仪 .jx 程序文件，自动叠加矢量测量层`;
     }
 
     // 全局统计与绑定进度
@@ -229,6 +422,8 @@
 
     const anyViewReady = cs.views.some(x => (x.right.src && x.right.w) && (x.items.length > 0 || (x.jx && x.jx.elements?.length > 0)));
     $("btnExportH5").classList.toggle("ready", anyViewReady);
+
+    renderGuidanceUi();
 
     // 同步桌面超薄悬浮进度条
     if (bridge) {
@@ -759,11 +954,14 @@
     host.innerHTML = "";
     cs.views.forEach(v => {
       const isOn = v.id === cs.activeViewId;
-      const ready = !!(v.right.src && v.items.length > 0);
+      const vr = getViewReadiness(v);
+      const ready = vr.ready;
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "ftab" + (isOn ? " on" : "") + (ready ? " ready" : "");
-      btn.title = `点击切到【${v.name}】· 双击重命名`;
+      btn.className = "ftab" + (isOn ? " on" : "") + (ready ? " ready" : " incomplete");
+      btn.title = ready
+        ? `【${v.name}】必需素材已齐 · 点击切换，双击重命名`
+        : `【${v.name}】还缺：${vr.missing.map(m => m.short).join("、")} · 点击切换，双击重命名`;
       btn.innerHTML = `<i class="fdot"></i><span class="fname">${esc(v.name)}</span><span class="fcnt">${v.items.length}项</span>${cs.views.length > 1 ? `<span class="fdel" title="删除此测量面">×</span>` : ""}`;
       btn.addEventListener("click", e => {
         if (e.target.closest(".fdel")) { e.stopPropagation(); deleteView(v.id); return; }
@@ -2493,6 +2691,7 @@
         ? `已选左图锚点 · 右侧已预测落点（点击准星或实测位置即可弹出绑定框）`
         : `已选左图锚点 · 请点击右侧【${v.name}】截图对应位置以弹出绑定尺寸框`;
     }
+    renderGuidanceUi();
 
     $("compareStage").classList.toggle("hidden", cs.subTab !== "stage");
     $("previewStage").classList.toggle("on", cs.subTab === "preview");
@@ -6392,7 +6591,18 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
 
   function openExportMetaModal() {
     const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length || v.jx?.elements?.length);
-    if (!anyData) { toast("请先收集软件截图、.jx 程序或数据表格（或点标题栏下拉「⚡ 双面样例」体验）"); return; }
+    if (!anyData) {
+      const v = activeView();
+      toast(`还缺必需文件：【${v.name}】测量截图（BMP/PNG）与实测数据表（CSV/XLSX）`);
+      const ec = $("emptyCard");
+      if (ec) {
+        ec.classList.remove("pulse-miss");
+        void ec.offsetWidth;
+        ec.classList.add("pulse-miss");
+        setTimeout(() => ec.classList.remove("pulse-miss"), 1600);
+      }
+      return;
+    }
     closeAllPopovers(false);
     renderMeta();
     const all = allItemsWithView();
@@ -6401,6 +6611,36 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     if (sub) {
       sub.textContent = `即将导出：${cs.views.length} 个测量面 · ${all.length} 项检测${maxT >= 2 ? `（${maxT} 次重复性）` : ""} · 离线单文件 H5`;
     }
+
+    // 导出前全项目素材完整性体检（明确列出缺了什么文件，并支持一键去补齐）
+    const rd = $("metaReadiness");
+    if (rd) {
+      const pr = getProjectReadiness();
+      const rows = [];
+      pr.missingReq.forEach(m => {
+        const btnTxt = m.kind === "shot" ? "去选图 →" : "去导表 →";
+        rows.push(`<div class="mr-row"><span class="mr-row-l"><span class="mr-pill miss">缺失</span><span>【${esc(m.viewName)}】${esc(m.label)}</span></span><button type="button" class="mr-fix" data-mview="${esc(m.viewId)}" data-mkind="${esc(m.kind)}">${btnTxt}</button></div>`);
+      });
+      if (pr.allCount > 0 && pr.unboundCnt > 0) {
+        rows.push(`<div class="mr-row"><span class="mr-row-l"><span class="mr-pill opt">建议</span><span>还有 ${pr.unboundCnt}/${pr.allCount} 项尺寸未标点定位（报告中无图纸高亮锚点）</span></span><button type="button" class="mr-fix" data-mview="${esc(activeView().id)}" data-mkind="pin">去标点 →</button></div>`);
+      }
+      if (!pr.bpOk) {
+        rows.push(`<div class="mr-row"><span class="mr-row-l"><span class="mr-pill opt">可选</span><span>未导入客户图纸（PDF/图片），将导出单图对照报告</span></span><button type="button" class="mr-fix" data-mview="${esc(activeView().id)}" data-mkind="bp">补图纸</button></div>`);
+      }
+
+      if (pr.missingReq.length === 0) {
+        rd.className = "meta-readiness is-ok";
+        rd.innerHTML = `<div class="mr-head"><span>✅ 全部必需文件已齐备（${cs.views.map(x => esc(x.name)).join("、")}）</span></div>${rows.length ? `<div class="mr-list">${rows.join("")}</div>` : ""}`;
+      } else {
+        rd.className = "meta-readiness is-warn";
+        rd.innerHTML = `<div class="mr-head"><span>⚠ 检测到 ${pr.missingReq.length} 处必需文件缺失（可点右侧一键补齐，或仍继续导出）</span></div><div class="mr-list">${rows.join("")}</div>`;
+      }
+      rd.querySelectorAll(".mr-fix").forEach(b => b.addEventListener("click", () => {
+        $("metaModal").classList.remove("on");
+        triggerMissingFix(b.dataset.mview, b.dataset.mkind);
+      }));
+    }
+
     $("metaModal").classList.add("on");
     setTimeout(() => {
       if (!cs.meta.customer) $("mCustomer")?.focus();
@@ -7135,11 +7375,29 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     $("btnExportH5").addEventListener("click", () => openExportMetaModal());
     $("btnPreviewExport").addEventListener("click", () => openExportMetaModal());
 
-    // 截屏 / 选图 / 选图纸 / 选表
+    // 截屏 / 选图 / 选图纸 / 选表 / 空屏与顶部引导动作
     const triggerShotCap = () => { closeAllPopovers(false); if (bridge) bridgeRequest({ type: "startShot", slot: "shot" }); else toast("截屏需在桌面端运行，当前可直接 Ctrl+V 粘贴截图"); };
     const triggerBpCap = () => { closeAllPopovers(false); if (bridge) bridgeRequest({ type: "startShot", slot: "blueprint" }); else toast("截屏需在桌面端运行"); };
     ["btnEmptyCap", "smCap"].forEach(id => $(id)?.addEventListener("click", triggerShotCap));
-    ["btnRightPick", "btnEmptyPickShot", "smPick"].forEach(id => $(id).addEventListener("click", () => { closeAllPopovers(false); $("inShot").click(); }));
+    ["btnRightPick", "btnEmptyPickShot", "smPick"].forEach(id => $(id)?.addEventListener("click", () => { closeAllPopovers(false); $("inShot").click(); }));
+    $("btnEmptyPasteTbl")?.addEventListener("click", () => triggerMissingFix(cs.activeViewId, "tablePaste"));
+    $("btnEmptyPickBp")?.addEventListener("click", () => { closeAllPopovers(false); $("inBp")?.click(); });
+    $("btnEmptyCapBp")?.addEventListener("click", triggerBpCap);
+    $("stageGuideBar")?.addEventListener("click", e => {
+      const closeBtn = e.target.closest("[data-gclose]");
+      if (closeBtn) {
+        dismissedGuideKey = $("stageGuideBar")?.dataset.gkey || "";
+        $("stageGuideBar")?.classList.remove("on");
+        return;
+      }
+      const sw = e.target.closest("[data-gview]");
+      if (sw) { switchActiveView(sw.dataset.gview); return; }
+      const act = e.target.closest("[data-gact]");
+      if (act) {
+        if (act.dataset.gact === "export") openExportMetaModal();
+        else triggerMissingFix(cs.activeViewId, act.dataset.gact);
+      }
+    });
     $("smClear").addEventListener("click", () => {
       const v = activeView(); v.shots = []; v.activeShotId = "";
       v.right = { src: "", name: "", w: 0, h: 0, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
