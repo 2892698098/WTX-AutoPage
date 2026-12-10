@@ -55,6 +55,7 @@
       <button type="button" class="ib upd-ib" id="btnUpdate" title="检查软件自动更新（GitHub Releases）"><span id="btnUpdateIco">↻</span><i class="upd-dot" id="btnUpdateDot"></i></button>
       <button type="button" class="ib" id="btnTheme" title="切换深色 / 浅色模式">◐</button>
       <span class="vsep"></span>
+      <button type="button" class="btn btn-outline btn-sm" id="btnExportPdf" title="确认报告抬头并导出 A4 横向印刷级 PDF 报告（自动静态化图纸标点、SPC 图表与产品彩页）">📄 PDF</button>
       <button type="button" class="btn btn-primary btn-sm" id="btnExportH5" title="确认报告抬头参数并导出离线交互式 H5 报告">⬇ 导出 H5</button>
     </div>
   </header>
@@ -226,6 +227,7 @@
           <button type="button" data-dev="landscape">📲 手机横屏 844px</button>
         </div>
         <button type="button" class="btn btn-primary btn-sm" id="btnPreviewExport">⬇ 导出合并版离线 H5</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnPreviewExportPdf" title="导出专为打印与归档排版的 A4 横向矢量 PDF 报告">📄 导出 A4 PDF</button>
       </div>
       <div class="preview-shell" id="previewShell">
         <iframe class="preview-frame" id="previewFrame" title="交互式检测报告实时预览"></iframe>
@@ -523,7 +525,7 @@
 <div class="modal" id="metaModal">
   <div class="dialog" style="width:min(92vw,490px);">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-      <h3 style="margin:0;font-size:15px;">确认报告抬头与导出参数</h3>
+      <h3 style="margin:0;font-size:15px;" id="metaModalTitle">确认报告抬头与导出参数</h3>
       <button type="button" class="btn btn-ghost btn-sm" id="metaClose">✕</button>
     </div>
     <div class="meta-export-sub" id="metaExportSummary">确认以下报告抬头信息后立即生成离线交互式 H5 报告</div>
@@ -554,11 +556,12 @@
         </label>
       </div>
     </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap;">
       <button type="button" class="btn btn-ghost btn-sm" id="metaCancelBtn">取消</button>
-      <div style="display:flex;gap:8px;">
-        <button type="button" class="btn btn-outline btn-sm" id="metaExportOpen" title="导出离线 H5 并自动用浏览器打开">🌐 导出并打开</button>
-        <button type="button" class="btn btn-primary btn-sm" id="metaExportConfirm">⬇ 确认并导出 H5</button>
+      <div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;">
+        <button type="button" class="btn btn-outline btn-sm" id="metaExportPdf" title="生成专为打印与客户归档优化的 A4 横向印刷级 PDF（自动转换互动 3D/表格为静态矢量页面）">📄 导出 A4 PDF</button>
+        <button type="button" class="btn btn-outline btn-sm" id="metaExportOpen" title="导出离线 H5 并自动用浏览器打开">🌐 导出 H5 并打开</button>
+        <button type="button" class="btn btn-primary btn-sm" id="metaExportConfirm">⬇ 导出离线 H5</button>
       </div>
     </div>
   </div>

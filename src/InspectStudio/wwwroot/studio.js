@@ -6604,7 +6604,10 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
 </html>`;
   }
 
-  function openExportMetaModal() {
+  let metaExportMode = "h5";
+
+  function openExportMetaModal(mode = "h5") {
+    metaExportMode = mode === "pdf" ? "pdf" : "h5";
     const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length || v.jx?.elements?.length);
     if (!anyData) {
       const v = activeView();
@@ -6622,9 +6625,23 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     renderMeta();
     const all = allItemsWithView();
     const maxT = all.reduce((m, { item }) => Math.max(m, (item.trials || []).length), 0);
+    const titleEl = $("metaModalTitle");
+    if (titleEl) {
+      titleEl.textContent = metaExportMode === "pdf"
+        ? "确认报告抬头并导出 A4 PDF"
+        : "确认报告抬头与导出参数（H5 / PDF）";
+    }
     const sub = $("metaExportSummary");
     if (sub) {
-      sub.textContent = `即将导出：${cs.views.length} 个测量面 · ${all.length} 项检测${maxT >= 2 ? `（${maxT} 次重复性）` : ""} · 离线单文件 H5`;
+      sub.textContent = metaExportMode === "pdf"
+        ? `即将生成：${cs.views.length} 个测量面 · ${all.length} 项检测${maxT >= 2 ? `（${maxT} 次重复性）` : ""} · A4 横向印刷级矢量 PDF（自动静态化图纸标点、SPC 与产品彩页）`
+        : `即将导出：${cs.views.length} 个测量面 · ${all.length} 项检测${maxT >= 2 ? `（${maxT} 次重复性）` : ""} · 离线单文件 H5 / A4 PDF`;
+    }
+    const btnPdf = $("metaExportPdf"), btnH5 = $("metaExportConfirm");
+    if (btnPdf && btnH5) {
+      const isPdf = metaExportMode === "pdf";
+      btnPdf.className = "btn btn-sm " + (isPdf ? "btn-primary" : "btn-outline");
+      btnH5.className = "btn btn-sm " + (isPdf ? "btn-outline" : "btn-primary");
     }
 
     // 导出前全项目素材完整性体检（明确列出缺了什么文件，并支持一键去补齐）
@@ -6659,7 +6676,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     $("metaModal").classList.add("on");
     setTimeout(() => {
       if (!cs.meta.customer) $("mCustomer")?.focus();
-      else $("metaExportConfirm")?.focus();
+      else (metaExportMode === "pdf" ? $("metaExportPdf") : $("metaExportConfirm"))?.focus();
     }, 20);
   }
 
@@ -6804,6 +6821,856 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileName; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1500);
     toast("已下载离线 H5 报告：" + fileName);
+  }
+
+  /* ========================================================================
+     10B. A4 横向印刷级 PDF 报告生成（自动静态化图纸标点、SPC 图表、2D 彩页与签核栏）
+     ======================================================================== */
+  function bakeAnnotatedImageForPdf({ src, rot = 0, flipX = false, pins = [], jx = null, bg = "#f8fafc" }) {
+    return new Promise(resolve => {
+      if (!src) return resolve("");
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        try {
+          const nw = Math.max(1, img.naturalWidth || img.width || 1);
+          const nh = Math.max(1, img.naturalHeight || img.height || 1);
+          const rad = ((Number(rot) || 0) * Math.PI) / 180;
+          const cos = Math.cos(rad), sin = Math.sin(rad);
+          const rotW = Math.abs(nw * cos) + Math.abs(nh * sin);
+          const rotH = Math.abs(nw * sin) + Math.abs(nh * cos);
+          const maxSide = 1500;
+          const s = Math.min(1, maxSide / Math.max(1, rotW, rotH));
+          const cw = Math.max(1, Math.round(rotW * s));
+          const ch = Math.max(1, Math.round(rotH * s));
+
+          const cv = document.createElement("canvas");
+          cv.width = cw; cv.height = ch;
+          const ctx = cv.getContext("2d");
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, cw, ch);
+
+          // 1. 绘制原图与 .jx 矢量测量层（随原图旋转与镜像严格同步）
+          ctx.save();
+          ctx.translate(cw / 2, ch / 2);
+          ctx.rotate(rad);
+          ctx.scale(flipX ? -s : s, s);
+          ctx.translate(-nw / 2, -nh / 2);
+          ctx.drawImage(img, 0, 0, nw, nh);
+
+          if (jx && jx.showLayer !== false && Array.isArray(jx.elements) && jx.elements.length) {
+            const sx = nw / Math.max(1, jx.refW || nw);
+            const sy = nh / Math.max(1, jx.refH || nh);
+            const lw = Math.max(1.8 / Math.max(0.25, s), Math.min(nw, nh) / 380);
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            jx.elements.forEach(el => {
+              ctx.save();
+              ctx.strokeStyle = el.color || "#10b981";
+              ctx.lineWidth = lw;
+              ctx.beginPath();
+              if (el.type === "circle" && el.radius > 0) {
+                ctx.arc(el.cx * sx, el.cy * sy, el.radius * ((sx + sy) / 2), 0, Math.PI * 2);
+                ctx.stroke();
+              } else if (Array.isArray(el.points) && el.points.length >= 2) {
+                ctx.moveTo(el.points[0][0] * sx, el.points[0][1] * sy);
+                for (let k = 1; k < el.points.length; k++) ctx.lineTo(el.points[k][0] * sx, el.points[k][1] * sy);
+                if (el.type === "polygon" || el.type === "rect") ctx.closePath();
+                ctx.stroke();
+              }
+              ctx.restore();
+            });
+          }
+          ctx.restore();
+
+          // 2. 在正向屏幕坐标系中绘制编号气泡与线段（即使图片旋转 -90° 编号仍保持正立清晰）
+          const mapPt = (u, v) => {
+            const dx = (u - 0.5) * nw * (flipX ? -1 : 1);
+            const dy = (v - 0.5) * nh;
+            return {
+              x: cw / 2 + (dx * cos - dy * sin) * s,
+              y: ch / 2 + (dx * sin + dy * cos) * s
+            };
+          };
+          const pinR = clamp(Math.round(Math.min(cw, ch) * 0.025), 11, 18);
+          const fontPx = Math.max(10, Math.round(pinR * 0.92));
+
+          (pins || []).forEach(p => {
+            const color = (STATUS_META[p.status] || {}).color || "#2563eb";
+            const pin = p.pin;
+            if (!pin) return;
+            let bx = 0, by = 0;
+
+            if (pin.type === "line" && pin.u1 != null && pin.v1 != null && pin.u2 != null && pin.v2 != null) {
+              const p1 = mapPt(pin.u1, pin.v1);
+              const p2 = mapPt(pin.u2, pin.v2);
+              ctx.save();
+              ctx.strokeStyle = "#ffffff";
+              ctx.lineWidth = Math.max(4, pinR * 0.34);
+              ctx.lineCap = "round";
+              ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+              ctx.strokeStyle = color;
+              ctx.lineWidth = Math.max(2.4, pinR * 0.19);
+              ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+              [p1, p2].forEach(ep => {
+                ctx.beginPath(); ctx.arc(ep.x, ep.y, Math.max(3.5, pinR * 0.28), 0, Math.PI * 2);
+                ctx.fillStyle = color; ctx.fill();
+                ctx.lineWidth = 1.6; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+              });
+              ctx.restore();
+              bx = (p1.x + p2.x) / 2;
+              by = (p1.y + p2.y) / 2;
+            } else if (pin.u != null && pin.v != null) {
+              const pt = mapPt(pin.u, pin.v);
+              bx = pt.x; by = pt.y;
+            } else {
+              return;
+            }
+
+            // 编号圆点气泡（高对比白边 + 柔和投影）
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(bx, by, pinR + 3, 0, Math.PI * 2);
+            ctx.fillStyle = color + "33";
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(bx, by, pinR, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.shadowColor = "rgba(15,23,42,0.32)";
+            ctx.shadowBlur = 6;
+            ctx.shadowOffsetY = 2;
+            ctx.fill();
+            ctx.shadowColor = "transparent";
+            ctx.lineWidth = Math.max(2, pinR * 0.16);
+            ctx.strokeStyle = "#ffffff";
+            ctx.stroke();
+
+            ctx.fillStyle = "#ffffff";
+            ctx.font = `800 ${fontPx}px "Segoe UI","Microsoft YaHei",sans-serif`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(String(p.index), bx, by + 0.5);
+            ctx.restore();
+          });
+
+          resolve(cv.toDataURL("image/jpeg", 0.92));
+        } catch {
+          resolve(src);
+        }
+      };
+      img.onerror = () => resolve(src);
+      img.src = src;
+    });
+  }
+
+  function buildPdfBulletSvg(it) {
+    if (it.nom == null || it.actual == null || it.up == null || it.low == null || (it.up - it.low) <= 0) {
+      return `<span class="pdf-muted">—</span>`;
+    }
+    const W = 132, H = 22, pad = 10;
+    const usl = it.nom + it.up, lsl = it.nom + it.low, band = usl - lsl;
+    const minDomain = lsl - band * 0.35;
+    const maxDomain = usl + band * 0.35;
+    const toX = v => clamp(pad + ((v - minDomain) / (maxDomain - minDomain)) * (W - pad * 2), 3, W - 3);
+    const xL = toX(lsl), xU = toX(usl), xN = toX(it.nom), xA = toX(it.actual);
+    const xMin = it.min != null ? toX(it.min) : xA;
+    const xMax = it.max != null ? toX(it.max) : xA;
+    const dotCol = it.status === "NG" ? "#dc2626" : (it.status === "RISK" ? "#d97706" : "#059669");
+    return `<svg class="pdf-bullet" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+      <rect x="${pad}" y="8" width="${W - pad * 2}" height="6" rx="3" fill="#e2e8f0"/>
+      <rect x="${xL.toFixed(1)}" y="6" width="${Math.max(2, xU - xL).toFixed(1)}" height="10" rx="2.5" fill="#dcfce7" stroke="#86efac" stroke-width="0.9"/>
+      <line x1="${xN.toFixed(1)}" y1="4" x2="${xN.toFixed(1)}" y2="18" stroke="#64748b" stroke-width="1" stroke-dasharray="2,1.5"/>
+      <line x1="${xL.toFixed(1)}" y1="4" x2="${xL.toFixed(1)}" y2="18" stroke="#ef4444" stroke-width="1.1"/>
+      <line x1="${xU.toFixed(1)}" y1="4" x2="${xU.toFixed(1)}" y2="18" stroke="#ef4444" stroke-width="1.1"/>
+      ${xMax - xMin > 1.2 ? `<rect x="${xMin.toFixed(1)}" y="8.5" width="${(xMax - xMin).toFixed(1)}" height="5" rx="2.5" fill="${dotCol}" opacity="0.45"/>` : ""}
+      <circle cx="${xA.toFixed(1)}" cy="11" r="3.6" fill="${dotCol}" stroke="#ffffff" stroke-width="1.2"/>
+    </svg>`;
+  }
+
+  function buildPdfSpcSvg(it, height = 98) {
+    const trials = Array.isArray(it.trials) ? it.trials.filter(v => Number.isFinite(v)) : [];
+    if (trials.length < 2) return "";
+    const W = height > 120 ? 380 : 280, H = height, pl = 44, pr = 12, pt = 12, pb = 20;
+    const pw = W - pl - pr, ph = H - pt - pb;
+    const hasTol = it.nom != null && it.up != null && it.low != null && (it.up - it.low) > 0;
+    const usl = hasTol ? it.nom + it.up : null;
+    const lsl = hasTol ? it.nom + it.low : null;
+    const vals = trials.slice();
+    if (hasTol) vals.push(usl, lsl, it.nom);
+    let yMin = Math.min(...vals), yMax = Math.max(...vals);
+    const padY = Math.max((yMax - yMin) * 0.16, hasTol ? (usl - lsl) * 0.12 : 0.002);
+    yMin -= padY; yMax += padY;
+    const toX = idx => pl + (trials.length <= 1 ? pw / 2 : (idx / (trials.length - 1)) * pw);
+    const toY = v => pt + (1 - (v - yMin) / Math.max(1e-9, yMax - yMin)) * ph;
+
+    const pts = trials.map((v, i) => `${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(" ");
+    const dots = trials.map((v, i) => {
+      const oot = hasTol && (v > usl + 1e-9 || v < lsl - 1e-9);
+      return `<circle cx="${toX(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="${oot ? 3.5 : 2.3}" fill="${oot ? "#dc2626" : "#2563eb"}" stroke="#fff" stroke-width="0.9"/>`;
+    }).join("");
+
+    return `<svg class="pdf-spc-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
+      ${hasTol ? `<rect x="${pl}" y="${toY(usl).toFixed(1)}" width="${pw}" height="${Math.max(1, toY(lsl) - toY(usl)).toFixed(1)}" fill="#ecfdf5" opacity="0.72"/>` : ""}
+      <line x1="${pl}" y1="${pt}" x2="${pl}" y2="${H - pb}" stroke="#cbd5e1" stroke-width="1"/>
+      <line x1="${pl}" y1="${H - pb}" x2="${W - pr}" y2="${H - pb}" stroke="#cbd5e1" stroke-width="1"/>
+      ${hasTol ? `
+        <line x1="${pl}" y1="${toY(usl).toFixed(1)}" x2="${W - pr}" y2="${toY(usl).toFixed(1)}" stroke="#dc2626" stroke-width="1" stroke-dasharray="3,2"/>
+        <line x1="${pl}" y1="${toY(lsl).toFixed(1)}" x2="${W - pr}" y2="${toY(lsl).toFixed(1)}" stroke="#dc2626" stroke-width="1" stroke-dasharray="3,2"/>
+        <line x1="${pl}" y1="${toY(it.nom).toFixed(1)}" x2="${W - pr}" y2="${toY(it.nom).toFixed(1)}" stroke="#64748b" stroke-width="0.9" stroke-dasharray="2,2"/>
+        <text x="${pl - 4}" y="${(toY(usl) + 3).toFixed(1)}" text-anchor="end" font-size="8.5" fill="#dc2626" font-family="Consolas,monospace">${usl.toFixed(3)}</text>
+        <text x="${pl - 4}" y="${(toY(lsl) + 3).toFixed(1)}" text-anchor="end" font-size="8.5" fill="#dc2626" font-family="Consolas,monospace">${lsl.toFixed(3)}</text>
+      ` : `
+        <text x="${pl - 4}" y="${pt + 7}" text-anchor="end" font-size="8.5" fill="#64748b" font-family="Consolas,monospace">${Math.max(...trials).toFixed(3)}</text>
+        <text x="${pl - 4}" y="${H - pb}" text-anchor="end" font-size="8.5" fill="#64748b" font-family="Consolas,monospace">${Math.min(...trials).toFixed(3)}</text>
+      `}
+      <polyline fill="none" stroke="#2563eb" stroke-width="1.6" points="${pts}"/>
+      ${dots}
+      <text x="${pl}" y="${H - 5}" font-size="8.5" fill="#64748b" font-family="Consolas,monospace">#1</text>
+      <text x="${W - pr}" y="${H - 5}" text-anchor="end" font-size="8.5" fill="#64748b" font-family="Consolas,monospace">#${trials.length} 次实测</text>
+    </svg>`;
+  }
+
+  async function buildPrintablePdfHtmlAsync() {
+    const customer = cs.meta.customer || "客户";
+    const sample = cs.meta.sample || "精密待测零件";
+    const modelKey = cs.meta.model || "WTX-SC系列";
+    const modelInfo = MODELS_DB[modelKey] || MODELS_DB["WTX-SC系列"];
+    const engineer = cs.meta.engineer || "应用工程师";
+    const dateStr = cs.meta.date || new Date().toISOString().slice(0, 10);
+    const cycle = cs.meta.cycle || "≤ 2.5 s / 件";
+    const fixture = cs.meta.fixture || "免定制工装，直接平放载物玻璃";
+    const uiStyle = cs.meta.uiStyle === "industrial" ? "industrial" : "glass";
+    const isInd = uiStyle === "industrial";
+
+    const bpSrc = await toDataUrl(cs.left.src);
+    const heroPosterSrc = await loadHeroPosterDataUrlAsync();
+
+    // 整理全部测量面与编号后的检测项，并将每个面的图纸与实测图静态烘焙（含旋转/镜像/.jx矢量层/正立标点编号）
+    const pdfItems = [];
+    const facePages = [];
+    let gIdx = 0;
+
+    for (let vi = 0; vi < cs.views.length; vi++) {
+      const v = cs.views[vi];
+      const faceItems = [];
+      for (const it of v.items) {
+        gIdx++;
+        const rec = {
+          index: gIdx, viewId: v.id, viewName: v.name,
+          name: it.name, unit: it.unit || detectUnit(it.name),
+          nom: it.nom, up: it.up, low: it.low, actual: it.actual, mean: it.mean,
+          min: it.min, max: it.max, range: it.range, sigma6: it.sigma6,
+          tolUsagePct: it.tolUsagePct, outOfTolCount: it.outOfTolCount || 0,
+          trials: it.trials || [], status: it.status || "PENDING", note: it.note || "",
+          leftPin: it.leftPin || null, rightPin: it.rightPin || null
+        };
+        pdfItems.push(rec);
+        faceItems.push(rec);
+      }
+
+      const shotRaw = await toDataUrl(v.right?.src || (v.shots?.[0]?.src || ""));
+      const leftPins = faceItems.filter(x => x.leftPin).map(x => ({ index: x.index, status: x.status, pin: x.leftPin }));
+      const rightPins = faceItems.filter(x => x.rightPin).map(x => ({ index: x.index, status: x.status, pin: x.rightPin }));
+
+      const bakedLeft = bpSrc
+        ? await bakeAnnotatedImageForPdf({ src: bpSrc, rot: 0, flipX: false, pins: leftPins, bg: "#ffffff" })
+        : "";
+      const bakedRight = shotRaw
+        ? await bakeAnnotatedImageForPdf({
+            src: shotRaw, rot: v.right?.rot || 0, flipX: !!v.right?.flipX,
+            pins: rightPins, jx: v.jx || null, bg: "#0f172a"
+          })
+        : "";
+
+      facePages.push({
+        idx: vi + 1, total: cs.views.length, name: v.name,
+        shotName: v.right?.name || (v.shots?.[0]?.name || ""),
+        bpName: cs.left?.name || "客户图纸",
+        bakedLeft, bakedRight, items: faceItems, maxTrials: v.maxTrials || 0,
+        jxCount: v.jx?.elements?.length || 0
+      });
+    }
+
+    const totalItems = pdfItems.length;
+    const okCount = pdfItems.filter(i => i.status === "OK").length;
+    const ngCount = pdfItems.filter(i => i.status === "NG").length;
+    const riskCount = pdfItems.filter(i => i.status === "RISK").length;
+    const unmeasItems = pdfItems.filter(i => i.status === "UNMEAS");
+    const warnCount = ngCount + riskCount + unmeasItems.length;
+    const maxTrials = pdfItems.reduce((m, i) => Math.max(m, (i.trials || []).length), 0);
+    const mmRanges = pdfItems.filter(i => (i.trials || []).length >= 2 && i.unit === "mm").map(i => i.range);
+    const allRanges = pdfItems.filter(i => (i.trials || []).length >= 2).map(i => i.range);
+    const useR = mmRanges.length ? mmRanges : allRanges;
+    const rangeTxt = useR.length
+      ? `${Math.min(...useR).toFixed(4)} ~ ${Math.max(...useR).toFixed(4)} ${mmRanges.length ? "mm" : "°"}`
+      : "单次实测";
+    const passRate = totalItems > 0 ? Math.round((okCount / totalItems) * 100) : 0;
+
+    const verdictCls = ngCount > 0 ? "is-ng" : (warnCount > 0 ? "is-warn" : "is-ok");
+    const verdictTitle = ngCount > 0
+      ? `检测发现 ${ngCount} 项超差（NG）${riskCount ? ` · ${riskCount} 项风险/偶超` : ""}`
+      : (warnCount > 0
+        ? `主体合格（${okCount}/${totalItems}），另有 ${warnCount} 项需关注/边界复核`
+        : (totalItems > 0 ? `全项合格 PASS（${okCount}/${totalItems} 项全部稳定落于公差带内）` : "待补齐实测数据表"));
+
+    // 挑选重点 SPC 趋势图（优先 NG / RISK / 超差项，不足则补波动最大的前 3 项，最多展示 6 张）
+    const spcCandidates = pdfItems
+      .filter(it => (it.trials || []).length >= 2)
+      .sort((a, b) => {
+        const rank = s => s === "NG" ? 0 : (s === "RISK" ? 1 : 2);
+        if (rank(a.status) !== rank(b.status)) return rank(a.status) - rank(b.status);
+        return (b.tolUsagePct || 0) - (a.tolUsagePct || 0);
+      });
+    const highlightSpc = spcCandidates.filter(it => it.status === "NG" || it.status === "RISK" || it.outOfTolCount > 0);
+    const spcToShow = (highlightSpc.length ? highlightSpc : spcCandidates).slice(0, 6);
+
+    const accent = isInd ? "#1e3a5f" : "#2563eb";
+    const accent2 = isInd ? "#0f172a" : "#0ea5e9";
+    const accentSoft = isInd ? "#f1f5f9" : "#eff6ff";
+
+    const pageHeader = (secNum, secTitle, rightTag) => `
+      <header class="pdf-hdr">
+        <div class="pdf-hdr-l">
+          <span class="pdf-sec-pill">${secNum}</span>
+          <div class="pdf-hdr-titles">
+            <strong>${esc(secTitle)}</strong>
+            <span>${esc(customer)} · ${esc(sample)}</span>
+          </div>
+        </div>
+        <div class="pdf-hdr-r">
+          <span>${esc(rightTag)}</span>
+          <span class="mono">${esc(dateStr)}</span>
+        </div>
+      </header>`;
+
+    const pageFooter = (secHint) => `
+      <footer class="pdf-ftr">
+        <span>InspectStudio 精密光学检测报告 · ${esc(modelKey)}</span>
+        <span>工装结论：${esc(fixture)}</span>
+        <span class="mono">${esc(secHint)}</span>
+      </footer>`;
+
+    const badgeOf = (st) => {
+      const m = STATUS_META[st] || { label: st, cls: "badge-blue" };
+      const c = st === "OK" ? "ok" : (st === "NG" ? "ng" : (st === "RISK" ? "warn" : "muted"));
+      return `<span class="pdf-badge ${c}">${esc(m.label)}</span>`;
+    };
+
+    // 第 1 节：每个测量面独立占 1 页 A4 横版（双图对照 / 单图全景 + 底部编号图例条）
+    const facePagesHtml = facePages.map(fp => {
+      const hasBoth = !!(fp.bakedLeft && fp.bakedRight);
+      const imgArea = hasBoth
+        ? `<div class="pdf-dual">
+            <div class="pdf-img-card">
+              <div class="pdf-img-cap"><span>📐 客户工程图纸（已烘焙定位标点）</span><span class="mono">${esc(fp.bpName)}</span></div>
+              <div class="pdf-img-box light"><img src="${fp.bakedLeft}" alt="客户图纸"/></div>
+            </div>
+            <div class="pdf-img-card">
+              <div class="pdf-img-cap"><span>📷 ${esc(fp.name)}实测截图${fp.jxCount ? ` · 含 .jx ${fp.jxCount} 矢量层` : ""}</span><span class="mono">${esc(fp.shotName)}</span></div>
+              <div class="pdf-img-box dark"><img src="${fp.bakedRight}" alt="实测截图"/></div>
+            </div>
+          </div>`
+        : `<div class="pdf-single">
+            <div class="pdf-img-card">
+              <div class="pdf-img-cap"><span>${fp.bakedRight ? `📷 ${esc(fp.name)}实测截图（已烘焙测量编号）` : "📐 客户工程图纸"}</span><span class="mono">${esc(fp.bakedRight ? fp.shotName : fp.bpName)}</span></div>
+              <div class="pdf-img-box ${fp.bakedRight ? "dark" : "light"}">
+                ${(fp.bakedRight || fp.bakedLeft) ? `<img src="${fp.bakedRight || fp.bakedLeft}" alt="检测图像"/>` : `<div class="pdf-img-empty">本测量面尚未导入截图或图纸</div>`}
+              </div>
+            </div>
+          </div>`;
+
+      const legendHtml = fp.items.length
+        ? `<div class="pdf-legend">
+            ${fp.items.slice(0, 18).map(it => {
+              const col = (STATUS_META[it.status] || {}).color || "#2563eb";
+              const valStr = it.actual != null ? `${Number(it.actual).toFixed(3)} ${it.unit}` : "待测";
+              return `<div class="pdf-leg-chip">
+                <i style="background:${col}">${it.index}</i>
+                <span class="leg-name">${esc(it.name)}</span>
+                <b class="mono">${esc(valStr)}</b>
+              </div>`;
+            }).join("")}
+            ${fp.items.length > 18 ? `<div class="pdf-leg-more">其余 ${fp.items.length - 18} 项见下页明细表</div>` : ""}
+          </div>`
+        : "";
+
+      return `
+        <section class="pdf-page">
+          ${pageHeader("01", `图纸与实测对照 · ${fp.name}（${fp.idx}/${fp.total}）`, `${modelKey} · 共 ${fp.items.length} 项${fp.maxTrials >= 2 ? ` · ${fp.maxTrials}次重复` : ""}`)}
+          <div class="pdf-face-body">
+            ${imgArea}
+            ${legendHtml}
+          </div>
+          ${pageFooter(`第 1 节 · 图纸实测对照（${fp.name}）`)}
+        </section>`;
+    }).join("");
+
+    // 第 2 节：全项检测数据评估（自动分页不截断行 + 矢量公差带标尺 + 关键项 SPC 曲线）
+    const tableRowsHtml = pdfItems.map(it => {
+      const unit = it.unit || "mm";
+      const nomStr = it.nom != null ? `${Number(it.nom).toFixed(3)}` : "—";
+      const tolStr = (it.up != null && it.low != null) ? `+${Number(it.up).toFixed(3)} / ${Number(it.low).toFixed(3)}` : "—";
+      const actStr = it.actual != null ? `${Number(it.actual).toFixed(4)}` : "—";
+      const rngStr = it.range != null ? Number(it.range).toFixed(4) : "—";
+      const s6Str = it.sigma6 != null ? Number(it.sigma6).toFixed(4) : "—";
+      const usageStr = it.tolUsagePct != null ? `${Math.round(it.tolUsagePct)}%` : "";
+      const rowCls = it.status === "NG" ? "row-ng" : (it.status === "RISK" ? "row-warn" : "");
+      return `<tr class="${rowCls}">
+        <td><div class="td-feat"><span class="td-num">#${it.index}</span><div><strong>${esc(it.name)}</strong><div class="td-sub">${esc(it.viewName)}${it.outOfTolCount ? ` · <span class="txt-ng">${it.outOfTolCount}次超差</span>` : ""}</div></div></div></td>
+        <td class="mono"><div>${nomStr} <small>${esc(unit)}</small></div><div class="td-sub">${tolStr}</div></td>
+        <td class="mono td-act ${it.status === "NG" ? "txt-ng" : ""}">${actStr}</td>
+        <td class="mono"><div>R ${rngStr}</div><div class="td-sub">6σ ${s6Str}${usageStr ? ` · ${usageStr}` : ""}</div></td>
+        <td class="td-gauge">${buildPdfBulletSvg(it)}</td>
+        <td style="text-align:center;">${badgeOf(it.status)}</td>
+        <td class="td-note">${esc(it.note || "—")}</td>
+      </tr>`;
+    }).join("");
+
+    const spcCols = spcToShow.length <= 2 ? 2 : 3;
+    const spcSvgH = spcToShow.length <= 2 ? 175 : (spcToShow.length <= 3 ? 165 : 108);
+    const spcPageHtml = spcToShow.length ? `
+      <section class="pdf-page">
+        ${pageHeader("02", highlightSpc.length ? "异常 / 风险项重复性 SPC 趋势分析" : "关键波动项重复性 SPC 趋势分析", `共展示 ${spcToShow.length} 项 · ${maxTrials} 次连续实测`)}
+        <div class="pdf-spc-page-body">
+          <div class="pdf-spc-banner">
+            <span><strong>图例说明：</strong>绿色底带为公差合格区（LSL ~ USL），红色虚线为上下公差限，蓝色折线为逐次实测轨迹，红色圆点标记超差样本。</span>
+            <span class="mono">最大极差：${esc(rangeTxt)}</span>
+          </div>
+          <div class="pdf-spc-grid cols-${spcCols}">
+            ${spcToShow.map(it => {
+              const unit = esc(it.unit || "mm");
+              const minS = it.min != null ? Number(it.min).toFixed(4) : "—";
+              const maxS = it.max != null ? Number(it.max).toFixed(4) : "—";
+              const meanS = it.actual != null ? Number(it.actual).toFixed(4) : "—";
+              const rngS = it.range != null ? Number(it.range).toFixed(4) : "—";
+              const s6S = it.sigma6 != null ? Number(it.sigma6).toFixed(4) : "—";
+              const useS = it.tolUsagePct != null ? `${Math.round(it.tolUsagePct)}%` : "—";
+              return `<div class="pdf-spc-card">
+                <div class="pdf-spc-top">
+                  <div class="pdf-spc-title"><span class="td-num">#${it.index}</span><strong>${esc(it.name)}</strong><span class="td-sub">（${esc(it.viewName)}）</span></div>
+                  ${badgeOf(it.status)}
+                </div>
+                <div class="pdf-spc-stats mono">
+                  <span>标称 ${it.nom ?? "—"} ${unit}</span>
+                  <span>均值 ${meanS}</span>
+                  <span>最小 ${minS}</span>
+                  <span>最大 ${maxS}</span>
+                  <span>极差 R ${rngS}</span>
+                  <span>6σ ${s6S} · 占公差 ${useS}</span>
+                </div>
+                ${buildPdfSpcSvg(it, spcSvgH)}
+                ${it.note ? `<div class="pdf-spc-note">${esc(it.note)}</div>` : ""}
+              </div>`;
+            }).join("")}
+          </div>
+        </div>
+        ${pageFooter("第 2 节（附页） · 重复性 SPC 趋势矢量图")}
+      </section>` : "";
+
+    const dataSectionHtml = `
+      <section class="pdf-flow-page">
+        <div class="pdf-flow-main">
+          ${pageHeader("02", "全项检测数据与统计公差评估", `${totalItems} 项 · ${maxTrials >= 2 ? `${maxTrials} 次重复性统计` : "实测评估"}`)}
+          <div class="pdf-verdict ${verdictCls}">
+            <div class="pv-main">
+              <span class="pv-dot"></span>
+              <div>
+                <strong>${esc(verdictTitle)}</strong>
+                <p>覆盖测量面：${facePages.map(f => esc(f.name)).join("、")} · 推荐机型：${esc(modelKey)} · 评估节拍：${esc(cycle)}</p>
+              </div>
+            </div>
+            <div class="pv-kpis">
+              <div class="pv-kpi"><span>合格 / 总项</span><strong class="mono">${okCount} / ${totalItems}</strong></div>
+              <div class="pv-kpi"><span>一次合格率</span><strong class="mono">${passRate}%</strong></div>
+              <div class="pv-kpi"><span>重复性极差范围</span><strong class="mono">${esc(rangeTxt)}</strong></div>
+              <div class="pv-kpi"><span>实测节拍</span><strong class="mono">${esc(cycle)}</strong></div>
+            </div>
+          </div>
+          <table class="pdf-tbl">
+            <thead>
+              <tr>
+                <th style="width:21%;">序号 / 检测特征</th>
+                <th style="width:15%;">标准与公差</th>
+                <th style="width:10%;">实测均值</th>
+                <th style="width:14%;">极差 R / 6σ</th>
+                <th style="width:17%;">公差带分布（矢量）</th>
+                <th style="width:8%;text-align:center;">判定</th>
+                <th style="width:15%;">现场说明</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tableRowsHtml || `<tr><td colspan="7" style="text-align:center;padding:18px;color:#64748b;">暂无实测数据表</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        ${pageFooter("第 2 节 · 全项检测数据与统计公差评估")}
+      </section>
+      ${spcPageHtml}`;
+
+    // 第 3 节：推荐检测机型彩页（纯静态 2D 旗舰排版，替代交互式 3D WebGL）
+    const isScSeries = modelKey === "WTX-SC系列";
+    const pdfBadgeClean = (modelInfo.badge || "推荐主力机型").replace(/\s*·\s*3D\s*可交互/g, "");
+    const p3HeadingHtml = isScSeries
+      ? `<h2>JX-SCC100X80-19X16</h2><div class="pdf-p3-subhead">双视野一键式闪测仪 · WTX-SC 旗舰系列</div>`
+      : `<h2>${esc(modelInfo.title)}</h2>`;
+    const heroArtHtml = (isScSeries && heroPosterSrc)
+      ? `<div class="pdf-p3-art"><img src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/><div class="pdf-p3-shadow"></div></div>`
+      : `<div class="pdf-p3-art pdf-p3-card-art">
+          <div class="pdf-p3-emblem">${esc(modelKey)}</div>
+          <div class="pdf-p3-emblem-sub">${esc(modelInfo.short)}</div>
+          <div class="pdf-p3-emblem-tag">${esc(pdfBadgeClean)}</div>
+        </div>`;
+
+    const productPageHtml = `
+      <section class="pdf-page pdf-p3">
+        ${pageHeader("03", "推荐检测机型与方案介绍", `${modelKey} · 旗舰光学配置`)}
+        <div class="pdf-p3-body">
+          ${heroArtHtml}
+          <div class="pdf-p3-copy">
+            <span class="pdf-kicker">WTX METROLOGY · ${esc(pdfBadgeClean)}</span>
+            ${p3HeadingHtml}
+            <p class="pdf-p3-summary">${esc(modelInfo.summary)}</p>
+            <div class="pdf-p3-stats">
+              <div><strong class="mono">${isScSeries ? "100×80 / 19×16" : (modelKey === "WTX-EC3020" ? "300×200×200" : "2D + 3D 共焦")}</strong><span>${isScSeries ? "mm · 双视野远心光学" : (modelKey === "WTX-EC3020" ? "mm · 精密 CNC 行程" : "复合光学与激光传感")}</span></div>
+              <div><strong class="mono">${isScSeries ? "±0.001 mm" : (modelKey === "WTX-EC3020" ? "2.5+L/150 μm" : "≤ 0.001 mm")}</strong><span>${isScSeries ? "微米级重复测量精度" : (modelKey === "WTX-EC3020" ? "高精度示值误差" : "Z 轴共焦重复精度")}</span></div>
+              <div><strong class="mono">${esc(cycle)}</strong><span>本案实测评估节拍</span></div>
+            </div>
+            <div class="pdf-spec-grid">
+              ${(modelInfo.specs || []).map(([k, val]) => `<div class="pdf-spec-row"><span>${esc(k)}</span><strong>${esc(val)}</strong></div>`).join("")}
+            </div>
+            <div class="pdf-p3-fit">
+              <b>本案工装与节拍落地结论：</b>${esc(fixture)}；预估单件全尺寸检测节拍 <b>${esc(cycle)}</b>。
+            </div>
+          </div>
+        </div>
+        ${pageFooter("第 3 节 · 推荐机型与光学方案（PDF 静态彩页版）")}
+      </section>`;
+
+    // 第 4 节：检测边界、维护规范与正式签核确认栏
+    const unmeasNote = unmeasItems.length
+      ? `本案共标记 <strong>${unmeasItems.length} 项 2D 不可测特征</strong>（${unmeasItems.slice(0, 5).map(x => `#${x.index} ${esc(x.name)}`).join("、")}${unmeasItems.length > 5 ? "等" : ""}），建议配合 3D 激光/共焦或翻面专用治具复测。`
+      : `本案全部检测特征均在 2D 光学平面清晰可测范围内，无需额外引入复杂 3D 传感器。`;
+
+    const boundaryPageHtml = `
+      <section class="pdf-page pdf-p4">
+        ${pageHeader("04", "现场检测边界、维护规范与交付签核", `${modelKey} · 客户交付归档`)}
+        <div class="pdf-p4-body">
+          <div class="pdf-maint-grid">
+            <div class="pdf-maint-card">
+              <div class="pm-h"><span>01</span><h3>工装装夹与多面定位</h3></div>
+              <p><strong>装夹结论：</strong>${esc(fixture)}。</p>
+              <p>本方案覆盖 <strong>${facePages.map(f => esc(f.name)).join("、")}</strong> 共 ${facePages.length} 个测量面；批量上料或翻面测量时，建议沿基准边轻靠贴平，避免工件微倾引起余弦误差与局部离焦。</p>
+            </div>
+            <div class="pdf-maint-card">
+              <div class="pm-h"><span>02</span><h3>公差边界与光学复核</h3></div>
+              <p>${warnCount ? `当前共有 <strong>${warnCount} 项</strong> 标记为超差/风险/边界复核（详见第 2 节数据表及 SPC 趋势图）。` : `当前 <strong>${okCount} 项</strong> 全部稳定落于公差带内，过程能力良好。`}</p>
+              <p>${unmeasNote}</p>
+            </div>
+            <div class="pdf-maint-card">
+              <div class="pm-h"><span>03</span><h3>日常清洁与光学保养</h3></div>
+              <p>上下料保持垂直轻拿轻放，防止硬质金属毛刺划伤高透载物玻璃；每日班前用无尘布配合专用镜头清洁液轻拭载物玻璃与远心物镜前端，严禁使用丙酮或强腐蚀性溶剂。</p>
+            </div>
+            <div class="pdf-maint-card">
+              <div class="pm-h"><span>04</span><h3>周期校准与运行环境</h3></div>
+              <p>建议按企业计量周期使用标准玻璃线纹尺复核像素当量与全视野畸变；设备推荐运行于 20℃ ± 2℃ 恒温、无强震动及强侧向杂散光的计量环境，定期检查光源亮度一致性与散热风道。</p>
+            </div>
+          </div>
+
+          <div class="pdf-sign-box">
+            <div class="pdf-sign-head">交付确认与签核栏 · REPORT SIGN-OFF</div>
+            <div class="pdf-sign-grid">
+              <div class="pdf-sign-cell"><span>客户单位 / 样品</span><strong>${esc(customer)} · ${esc(sample)}</strong></div>
+              <div class="pdf-sign-cell"><span>应用工程师</span><strong>${esc(engineer)}</strong></div>
+              <div class="pdf-sign-cell"><span>报告日期</span><strong class="mono">${esc(dateStr)}</strong></div>
+              <div class="pdf-sign-cell"><span>客户复核 / 签章</span><strong class="sign-line"></strong></div>
+            </div>
+          </div>
+        </div>
+        ${pageFooter("第 4 节 · 现场检测边界、维护规范与交付签核")}
+      </section>`;
+
+    return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>${esc(customer)} · ${esc(sample)} 检测报告 (A4 PDF)</title>
+<style>
+@page { size: 297mm 210mm; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+html, body { width: 297mm; background: #ffffff; color: #0f172a; font-family: "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif; font-size: 11px; line-height: 1.48; }
+.mono { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+.pdf-page {
+  width: 297mm; height: 210mm; padding: 9.5mm 12mm 8.5mm;
+  display: flex; flex-direction: column; justify-content: space-between;
+  background: #ffffff; overflow: hidden;
+  page-break-after: always; break-after: page;
+}
+.pdf-page:last-child { page-break-after: auto; break-after: auto; }
+.pdf-flow-page {
+  width: 297mm; min-height: 210mm; padding: 9.5mm 12mm 8.5mm;
+  display: flex; flex-direction: column; justify-content: space-between;
+  background: #ffffff;
+  page-break-after: always; break-after: page;
+}
+.pdf-flow-main { flex: 1; }
+
+.pdf-hdr {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding-bottom: 6.5px; margin-bottom: 9px;
+  border-bottom: 1.5px solid ${accent}; flex: none;
+}
+.pdf-hdr-l { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.pdf-sec-pill {
+  display: inline-grid; place-items: center; min-width: 28px; height: 22px; padding: 0 7px; border-radius: 6px;
+  background: linear-gradient(135deg, ${accent}, ${accent2}); color: #ffffff;
+  font-family: Consolas, monospace; font-size: 11.5px; font-weight: 800;
+}
+.pdf-hdr-titles { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.pdf-hdr-titles strong { font-size: 15px; font-weight: 800; color: #0f172a; letter-spacing: -.01em; }
+.pdf-hdr-titles span { font-size: 11px; color: #475569; font-weight: 600; }
+.pdf-hdr-r { display: flex; align-items: center; gap: 12px; font-size: 10.5px; color: #475569; font-weight: 700; flex: none; }
+
+.pdf-ftr {
+  margin-top: 8px; padding-top: 5px; border-top: 1px solid #e2e8f0;
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  font-size: 9.5px; color: #64748b; flex: none;
+}
+
+/* 第 1 节：图纸与实测对照 */
+.pdf-face-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.pdf-dual { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.pdf-single { flex: 1; min-height: 0; display: flex; }
+.pdf-img-card {
+  flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column;
+  border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; background: #ffffff;
+}
+.pdf-img-cap {
+  padding: 5px 10px; background: ${accentSoft}; border-bottom: 1px solid #e2e8f0;
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  font-size: 10.5px; font-weight: 700; color: #1e293b; flex: none;
+}
+.pdf-img-box {
+  flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 6px; overflow: hidden;
+}
+.pdf-img-box.light { background: #ffffff; }
+.pdf-img-box.dark { background: #0f172a; }
+.pdf-img-box img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; border-radius: 4px; }
+.pdf-img-empty { color: #94a3b8; font-size: 12px; }
+
+.pdf-legend {
+  flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px;
+  padding: 6px 8px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;
+}
+.pdf-leg-chip {
+  display: flex; align-items: center; gap: 5px; font-size: 9.5px; min-width: 0;
+  padding: 2.5px 5px; border-radius: 6px; background: #ffffff; border: 1px solid #e2e8f0;
+}
+.pdf-leg-chip i {
+  font-style: normal; width: 16px; height: 16px; border-radius: 50%; flex: none;
+  display: inline-grid; place-items: center; color: #fff; font-weight: 800; font-size: 9px;
+}
+.pdf-leg-chip .leg-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #334155; font-weight: 600; }
+.pdf-leg-chip b { flex: none; font-size: 9.5px; color: #0f172a; }
+.pdf-leg-more { grid-column: 1/-1; text-align: center; font-size: 9.5px; color: #64748b; }
+
+/* 第 2 节：数据总表 + 矢量标尺 + SPC 趋势图 */
+.pdf-verdict {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 9px 13px; border-radius: 10px; margin-bottom: 10px;
+  border: 1px solid #cbd5e1; background: #f8fafc;
+}
+.pdf-verdict.is-ok { background: #f0fdf4; border-color: #86efac; }
+.pdf-verdict.is-warn { background: #fffbeb; border-color: #fcd34d; }
+.pdf-verdict.is-ng { background: #fef2f2; border-color: #fca5a5; }
+.pv-main { display: flex; align-items: center; gap: 10px; }
+.pv-dot { width: 10px; height: 10px; border-radius: 50%; background: #059669; flex: none; }
+.pdf-verdict.is-warn .pv-dot { background: #d97706; }
+.pdf-verdict.is-ng .pv-dot { background: #dc2626; }
+.pv-main strong { font-size: 13.5px; font-weight: 800; color: #0f172a; display: block; }
+.pv-main p { font-size: 10px; color: #475569; margin-top: 2px; }
+.pv-kpis { display: flex; gap: 14px; flex: none; }
+.pv-kpi { text-align: right; border-left: 1px solid rgba(148,163,184,.35); padding-left: 12px; }
+.pv-kpi span { display: block; font-size: 9.5px; color: #64748b; font-weight: 600; }
+.pv-kpi strong { font-size: 13px; font-weight: 800; color: #0f172a; }
+
+.pdf-tbl { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+.pdf-tbl thead { display: table-header-group; }
+.pdf-tbl tr { break-inside: avoid; page-break-inside: avoid; }
+.pdf-tbl th {
+  background: #f1f5f9; color: #334155; font-weight: 800; text-align: left;
+  padding: 6px 7px; border-top: 1.5px solid #94a3b8; border-bottom: 1.5px solid #94a3b8;
+  white-space: nowrap; font-size: 10px;
+}
+.pdf-tbl td {
+  padding: 6px 7px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; color: #0f172a;
+}
+.pdf-tbl tbody tr:nth-child(even) { background: #fafcff; }
+.pdf-tbl tbody tr.row-ng { background: #fef2f2; }
+.pdf-tbl tbody tr.row-warn { background: #fffbeb; }
+.td-feat { display: flex; align-items: center; gap: 7px; }
+.td-num {
+  display: inline-grid; place-items: center; min-width: 24px; height: 20px; padding: 0 4px; border-radius: 5px;
+  background: ${accentSoft}; color: ${accent}; font-family: Consolas, monospace; font-size: 10px; font-weight: 800; flex: none;
+}
+.td-sub { font-size: 9.5px; color: #64748b; margin-top: 1px; }
+.td-act { font-size: 11.5px; font-weight: 800; }
+.txt-ng { color: #dc2626 !important; font-weight: 800; }
+.td-gauge { padding: 3px 6px !important; }
+.pdf-bullet { display: block; }
+.td-note { font-size: 10px; color: #475569; line-height: 1.38; }
+.pdf-muted { color: #94a3b8; }
+
+.pdf-badge {
+  display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 9.5px; font-weight: 800; white-space: nowrap;
+}
+.pdf-badge.ok { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.pdf-badge.ng { background: #fef2f2; color: #dc2626; border: 1px solid #fca5a5; }
+.pdf-badge.warn { background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; }
+.pdf-badge.muted { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+.pdf-spc-page-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.pdf-spc-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 7px 12px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;
+  font-size: 10px; color: #475569; flex: none;
+}
+.pdf-spc-grid { display: grid; gap: 11px; flex: 1; align-content: start; }
+.pdf-spc-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pdf-spc-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pdf-spc-card {
+  border: 1px solid #cbd5e1; border-radius: 11px; padding: 10px 12px; background: #ffffff;
+  display: flex; flex-direction: column; gap: 6px;
+  break-inside: avoid; page-break-inside: avoid;
+}
+.pdf-spc-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11.5px; }
+.pdf-spc-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.pdf-spc-title strong { font-weight: 800; color: #0f172a; }
+.pdf-spc-stats {
+  display: flex; flex-wrap: wrap; gap: 5px 10px; padding: 5px 8px; border-radius: 7px;
+  background: #f8fafc; border: 1px solid #e2e8f0; font-size: 9.5px; color: #334155;
+}
+.pdf-spc-svg { display: block; }
+.pdf-spc-note { font-size: 10px; color: #475569; padding-top: 4px; border-top: 1px dashed #e2e8f0; line-height: 1.42; }
+
+/* 第 3 节：旗舰产品彩页 */
+.pdf-p3-body {
+  flex: 1; min-height: 0; display: grid; grid-template-columns: 42% 58%; gap: 22px; align-items: center;
+  padding: 6px 8px;
+}
+.pdf-p3-art {
+  position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 45%, ${accentSoft}, #ffffff 74%); border-radius: 16px; padding: 14px;
+}
+.pdf-p3-art img { max-width: 96%; max-height: 146mm; object-fit: contain; position: relative; z-index: 2; }
+.pdf-p3-shadow { width: 58%; height: 14px; border-radius: 50%; background: radial-gradient(ellipse, rgba(15,23,42,.18), transparent 72%); margin-top: -4px; }
+.pdf-p3-card-art { border: 1.5px solid #cbd5e1; text-align: center; gap: 8px; }
+.pdf-p3-emblem { font-size: 32px; font-weight: 900; color: ${accent}; letter-spacing: -.02em; }
+.pdf-p3-emblem-sub { font-size: 15px; font-weight: 700; color: #334155; }
+.pdf-p3-emblem-tag { padding: 4px 12px; border-radius: 999px; background: ${accentSoft}; color: ${accent}; font-weight: 700; font-size: 11px; }
+
+.pdf-p3-copy { display: flex; flex-direction: column; gap: 11px; }
+.pdf-kicker { font-size: 10px; font-weight: 800; letter-spacing: .12em; color: ${accent}; text-transform: uppercase; }
+.pdf-p3-copy h2 { font-size: 27px; font-weight: 900; color: #0f172a; line-height: 1.15; letter-spacing: -.02em; }
+.pdf-p3-subhead { font-size: 15px; font-weight: 700; color: #334155; margin-top: -6px; }
+.pdf-p3-summary { font-size: 11.5px; color: #334155; line-height: 1.62; }
+.pdf-p3-stats {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+  padding: 10px 0; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;
+}
+.pdf-p3-stats strong { display: block; font-size: 15.5px; font-weight: 900; color: #0f172a; }
+.pdf-p3-stats span { font-size: 9.5px; color: #64748b; font-weight: 600; }
+.pdf-spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 14px; }
+.pdf-spec-row { display: flex; flex-direction: column; gap: 1.5px; padding-bottom: 5px; border-bottom: 1px dashed #e2e8f0; }
+.pdf-spec-row span { font-size: 9.5px; color: #64748b; font-weight: 700; }
+.pdf-spec-row strong { font-size: 10.8px; color: #0f172a; font-weight: 700; }
+.pdf-p3-fit {
+  padding: 9px 12px; border-radius: 9px; background: ${accentSoft}; border-left: 3.5px solid ${accent};
+  font-size: 11px; color: #1e293b;
+}
+
+/* 第 4 节：维护边界与签核栏 */
+.pdf-p4-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding-top: 4px; }
+.pdf-maint-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: 1; }
+.pdf-maint-card {
+  border: 1px solid #cbd5e1; border-radius: 12px; padding: 13px 15px; background: #fafcff;
+  display: flex; flex-direction: column; gap: 7px;
+}
+.pm-h { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; }
+.pm-h span {
+  font-family: Consolas, monospace; font-size: 11px; font-weight: 800; color: #fff;
+  background: ${accent}; padding: 1px 7px; border-radius: 5px;
+}
+.pm-h h3 { font-size: 13.5px; font-weight: 800; color: #0f172a; }
+.pdf-maint-card p { font-size: 11px; color: #334155; line-height: 1.65; }
+
+.pdf-sign-box {
+  border: 1.2px solid #94a3b8; border-radius: 10px; overflow: hidden; background: #ffffff; flex: none;
+}
+.pdf-sign-head {
+  padding: 5px 12px; background: #f1f5f9; border-bottom: 1px solid #cbd5e1;
+  font-size: 10px; font-weight: 800; letter-spacing: .08em; color: #334155;
+}
+.pdf-sign-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1.4fr; }
+.pdf-sign-cell { padding: 10px 12px; border-right: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 6px; }
+.pdf-sign-cell:last-child { border-right: none; }
+.pdf-sign-cell span { font-size: 9.5px; color: #64748b; font-weight: 700; }
+.pdf-sign-cell strong { font-size: 12px; color: #0f172a; font-weight: 800; min-height: 18px; }
+.pdf-sign-cell .sign-line { border-bottom: 1px dashed #94a3b8; margin-top: 6px; }
+</style>
+</head>
+<body>
+${facePagesHtml}
+${dataSectionHtml}
+${productPageHtml}
+${boundaryPageHtml}
+<script>
+(async () => {
+  try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch {}
+  const imgs = Array.from(document.images || []);
+  await Promise.all(imgs.map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; setTimeout(r, 3500); })));
+  window.__pdfReady = true;
+})();
+</script>
+</body>
+</html>`;
+  }
+
+  async function exportPdfReport(openAfter = true) {
+    const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length || v.jx?.elements?.length);
+    if (!anyData) {
+      toast("请先收集软件截图、.jx 程序或数据表格（或点标题栏下拉「⚡ 双面样例」体验）");
+      return;
+    }
+    toast("正在排版 A4 印刷级 PDF（烘焙图纸标点、矢量 SPC 与产品彩页）…");
+    const html = await buildPrintablePdfHtmlAsync();
+    const fileName = `${cs.meta.customer || cs.title || "JONVIS"}-${cs.meta.sample || "检测报告"}_A4.pdf`;
+    await saveProjectNow(true);
+
+    if (bridge) {
+      const res = await bridgeRequest({ type: "exportPdf", html, fileName, openAfter }, 90000);
+      if (res && res.ok) {
+        const kb = res.sizeBytes ? ` (${(res.sizeBytes / 1024).toFixed(0)} KB)` : "";
+        toast((openAfter ? "已导出并打开 A4 PDF：" : "已导出 A4 PDF：") + res.path + kb);
+      } else if (res && !res.cancelled) {
+        toast("PDF 导出失败：" + (res.message || "未知错误"));
+      }
+      return;
+    }
+
+    // 浏览器预览模式兜底：新标签页打开 A4 排版并拉起系统打印另存为 PDF
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const w = window.open(url, "_blank");
+    if (w) {
+      w.addEventListener("load", () => setTimeout(() => { try { w.print(); } catch {} }, 350));
+      toast("已打开 A4 PDF 打印预览（在打印目标中选择「另存为 PDF」）");
+    } else {
+      const a = document.createElement("a"); a.href = url; a.download = fileName.replace(/\.pdf$/i, ".print.html"); a.click();
+      toast("浏览器拦截了打印窗口，已下载 A4 打印版 HTML");
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
   }
 
   function schedulePreviewRefresh() {
@@ -7306,6 +8173,10 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
 
     $("metaClose").addEventListener("click", () => $("metaModal").classList.remove("on"));
     $("metaCancelBtn")?.addEventListener("click", () => $("metaModal").classList.remove("on"));
+    $("metaExportPdf")?.addEventListener("click", async () => {
+      $("metaModal").classList.remove("on");
+      await exportPdfReport(true);
+    });
     $("metaExportConfirm")?.addEventListener("click", async () => {
       $("metaModal").classList.remove("on");
       schedulePreviewRefresh();
@@ -7319,7 +8190,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     $("metaModal")?.addEventListener("keydown", e => {
       if (e.key === "Enter" && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) {
         e.preventDefault();
-        $("metaExportConfirm")?.click();
+        (metaExportMode === "pdf" ? $("metaExportPdf") : $("metaExportConfirm"))?.click();
       }
     });
     $("projLoadDemo")?.addEventListener("click", () => { closeAllPopovers(false); loadTwoFaceDemo(); });
@@ -7394,8 +8265,10 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       document.documentElement.setAttribute("data-mode", next);
       if (bridge) bridgeRequest({ type: "theme", mode: next });
     });
-    $("btnExportH5").addEventListener("click", () => openExportMetaModal());
-    $("btnPreviewExport").addEventListener("click", () => openExportMetaModal());
+    $("btnExportH5").addEventListener("click", () => openExportMetaModal("h5"));
+    $("btnExportPdf")?.addEventListener("click", () => openExportMetaModal("pdf"));
+    $("btnPreviewExport").addEventListener("click", () => openExportMetaModal("h5"));
+    $("btnPreviewExportPdf")?.addEventListener("click", () => openExportMetaModal("pdf"));
 
     // 截屏 / 选图 / 选图纸 / 选表 / 空屏与顶部引导动作
     const triggerShotCap = () => { closeAllPopovers(false); if (bridge) bridgeRequest({ type: "startShot", slot: "shot" }); else toast("截屏需在桌面端运行，当前可直接 Ctrl+V 粘贴截图"); };
@@ -8671,7 +9544,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     await loadAiConfig();
     setOcrBusy(false);
     refreshRecentProjects();
-    window.InspectStudio = { cs, loadTwoFaceDemo, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, exportHtmlReport, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
+    window.InspectStudio = { cs, loadTwoFaceDemo, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, exportHtmlReport, exportPdfReport, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
   }
 
   boot();

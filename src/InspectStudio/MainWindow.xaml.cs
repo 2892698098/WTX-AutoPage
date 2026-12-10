@@ -44,6 +44,7 @@ public partial class MainWindow : Window
     private FloatingCollectorWindow? _floating;
     private readonly UpdateService _updater = new();
     private readonly AiChatService _ai = new();
+    private CoreWebView2Environment? _webEnv;
     private string _inboxDir = "";
     private readonly HashSet<string> _allowedPaths = new(StringComparer.OrdinalIgnoreCase);
     private bool _webReady;
@@ -225,6 +226,12 @@ public partial class MainWindow : Window
             Application.Current.Shutdown(code);
             return;
         }
+        if (cli.Length >= 4 && cli[1] == "--print-pdf")
+        {
+            int code = await RunPrintPdfCliAsync(cli[2], cli[3]);
+            Application.Current.Shutdown(code);
+            return;
+        }
 
         _inboxDir = Path.Combine(App.DataDirectory, "Inbox");
         Directory.CreateDirectory(_inboxDir);
@@ -235,6 +242,7 @@ public partial class MainWindow : Window
         try
         {
             var env = await CoreWebView2Environment.CreateAsync(null, userData);
+            _webEnv = env;
             await WebView.EnsureCoreWebView2Async(env);
             var wv = WebView.CoreWebView2;
             wv.Settings.AreDefaultContextMenusEnabled = false;
@@ -615,6 +623,9 @@ public partial class MainWindow : Window
                 case "exportHtml":
                     reply = HandleExportHtml(root);
                     break;
+                case "exportPdf":
+                    _ = HandleExportPdfAsync(reqId, Str(root, "html"), Str(root, "fileName", "A4检测报告.pdf"), Flag(root, "openAfter"));
+                    return;
                 case "startShot":
                 {
                     string slot = Str(root, "slot", "shot");
@@ -995,6 +1006,82 @@ public partial class MainWindow : Window
         }
         _floating?.FlashStatus("已导出离线 H5：" + Path.GetFileName(dlg.FileName));
         return Serialize(new { ok = true, path = dlg.FileName, opened = openAfter });
+    }
+
+    private async Task HandleExportPdfAsync(string reqId, string html, string defaultName, bool openAfter)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(html))
+            {
+                PostWebReply(reqId, Serialize(new { ok = false, message = "PDF 报告内容为空" }));
+                return;
+            }
+            if (_webEnv == null)
+            {
+                PostWebReply(reqId, Serialize(new { ok = false, message = "WebView2 打印引擎尚未就绪，请稍后重试" }));
+                return;
+            }
+
+            string safeName = string.Concat(defaultName.Split(Path.GetInvalidFileNameChars()));
+            if (!safeName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) safeName += ".pdf";
+
+            var dlg = new SaveFileDialog
+            {
+                Filter = "A4 印刷级 PDF 检测报告 (*.pdf)|*.pdf",
+                FileName = safeName,
+                Title = "导出 A4 横向印刷级 PDF 报告"
+            };
+            if (dlg.ShowDialog(this) != true)
+            {
+                PostWebReply(reqId, Serialize(new { ok = false, cancelled = true, message = "已取消" }));
+                return;
+            }
+
+            var (ok, msg, sizeBytes) = await PdfExportService.RenderHtmlToPdfAsync(_webEnv, html, dlg.FileName, landscape: true);
+            if (!ok)
+            {
+                PostWebReply(reqId, Serialize(new { ok = false, message = msg }));
+                return;
+            }
+
+            if (openAfter)
+            {
+                try { Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true }); }
+                catch { }
+            }
+            _floating?.FlashStatus("已导出 A4 PDF：" + Path.GetFileName(dlg.FileName));
+            PostWebReply(reqId, Serialize(new { ok = true, path = dlg.FileName, opened = openAfter, sizeBytes }));
+        }
+        catch (Exception ex)
+        {
+            PostWebReply(reqId, Serialize(new { ok = false, message = "PDF 导出失败：" + ex.Message }));
+        }
+    }
+
+    private async Task<int> RunPrintPdfCliAsync(string inputHtmlPath, string outputPdfPath)
+    {
+        try
+        {
+            Left = -32000; Top = -32000; ShowInTaskbar = false;
+            if (!File.Exists(inputHtmlPath)) return 2;
+            string userData = Path.Combine(App.DataDirectory, "WebView2PdfCli");
+            Directory.CreateDirectory(userData);
+            var env = await CoreWebView2Environment.CreateAsync(null, userData);
+            string html = await File.ReadAllTextAsync(inputHtmlPath, Encoding.UTF8);
+            var (ok, msg, _) = await PdfExportService.RenderHtmlToPdfAsync(env, html, outputPdfPath, landscape: true);
+            if (!ok)
+            {
+                try { File.WriteAllText(outputPdfPath + ".err.txt", msg, Encoding.UTF8); } catch { }
+                return 2;
+            }
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            try { File.WriteAllText(outputPdfPath + ".err.txt", ex.ToString(), Encoding.UTF8); } catch { }
+            return 2;
+        }
     }
 
     private string? ResolveLocalPath(string src)
