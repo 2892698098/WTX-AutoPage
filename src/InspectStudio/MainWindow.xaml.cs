@@ -43,6 +43,7 @@ public partial class MainWindow : Window
 
     private FloatingCollectorWindow? _floating;
     private readonly UpdateService _updater = new();
+    private readonly AiChatService _ai = new();
     private string _inboxDir = "";
     private readonly HashSet<string> _allowedPaths = new(StringComparer.OrdinalIgnoreCase);
     private bool _webReady;
@@ -75,6 +76,7 @@ public partial class MainWindow : Window
             try { _floatSyncTimer?.Stop(); } catch { }
             try { _floating?.Close(); } catch { }
             try { _updater.Dispose(); } catch { }
+            try { _ai.Dispose(); } catch { }
         };
     }
 
@@ -813,6 +815,54 @@ public partial class MainWindow : Window
                     reply = Serialize(new { ok = true, url });
                     break;
                 }
+                case "aiConfigGet":
+                {
+                    reply = Serialize(new { ok = true, config = _ai.GetConfig() });
+                    break;
+                }
+                case "aiConfigSave":
+                {
+                    var cfg = ParseAiConfig(root, _ai.GetConfig());
+                    var saved = _ai.SaveConfig(cfg);
+                    reply = Serialize(new { ok = true, config = saved });
+                    break;
+                }
+                case "aiTest":
+                {
+                    var cfg = root.TryGetProperty("config", out _) ? ParseAiConfig(root, _ai.GetConfig()) : null;
+                    _ = HandleAiTestAsync(reqId, cfg);
+                    return;
+                }
+                case "aiListModels":
+                {
+                    var cfg = root.TryGetProperty("config", out _) ? ParseAiConfig(root, _ai.GetConfig()) : null;
+                    _ = HandleAiListModelsAsync(reqId, cfg);
+                    return;
+                }
+                case "aiChatStart":
+                {
+                    string chatId = Str(root, "chatId", "c_" + Guid.NewGuid().ToString("N")[..8]);
+                    var cfg = root.TryGetProperty("config", out _) ? ParseAiConfig(root, _ai.GetConfig()) : null;
+                    string msgsRaw = root.TryGetProperty("messages", out var mEl) && mEl.ValueKind == JsonValueKind.Array
+                        ? mEl.GetRawText()
+                        : "[]";
+                    _ai.StartStream(
+                        chatId,
+                        cfg,
+                        msgsRaw,
+                        onDelta: (id, content, reasoning) => PushHostEvent(new { @event = "aiDelta", chatId = id, content, reasoning }),
+                        onDone: (id, stopped) => PushHostEvent(new { @event = "aiDone", chatId = id, stopped }),
+                        onError: (id, message) => PushHostEvent(new { @event = "aiError", chatId = id, message })
+                    );
+                    reply = Serialize(new { ok = true, chatId });
+                    break;
+                }
+                case "aiChatStop":
+                {
+                    _ai.StopStream(Str(root, "chatId"));
+                    reply = Serialize(new { ok = true });
+                    break;
+                }
                 default:
                     reply = Serialize(new { ok = false, message = "未知指令 " + type });
                     break;
@@ -830,6 +880,32 @@ public partial class MainWindow : Window
     {
         var snap = await _updater.CheckForUpdateAsync(silent: false);
         PostWebReply(reqId, Serialize(new { ok = snap.Phase != "error", state = snap, message = snap.Message }));
+    }
+
+    private static AiConfigDto ParseAiConfig(JsonElement root, AiConfigDto fallback)
+    {
+        var src = root.TryGetProperty("config", out var cEl) && cEl.ValueKind == JsonValueKind.Object ? cEl : root;
+        string provider = src.TryGetProperty("provider", out var pEl) && pEl.ValueKind == JsonValueKind.String ? (pEl.GetString() ?? fallback.Provider) : fallback.Provider;
+        string baseUrl = src.TryGetProperty("baseUrl", out var uEl) && uEl.ValueKind == JsonValueKind.String ? (uEl.GetString() ?? fallback.BaseUrl) : fallback.BaseUrl;
+        string apiKey = src.TryGetProperty("apiKey", out var kEl) && kEl.ValueKind == JsonValueKind.String ? (kEl.GetString() ?? fallback.ApiKey) : fallback.ApiKey;
+        string model = src.TryGetProperty("model", out var mEl) && mEl.ValueKind == JsonValueKind.String ? (mEl.GetString() ?? fallback.Model) : fallback.Model;
+        string sysPrompt = src.TryGetProperty("systemPrompt", out var sEl) && sEl.ValueKind == JsonValueKind.String ? (sEl.GetString() ?? fallback.SystemPrompt) : fallback.SystemPrompt;
+        double temp = src.TryGetProperty("temperature", out var tEl) && tEl.ValueKind == JsonValueKind.Number && tEl.TryGetDouble(out double tv) ? tv : fallback.Temperature;
+        bool attachCtx = src.TryGetProperty("attachContext", out var acEl) && acEl.ValueKind is JsonValueKind.True or JsonValueKind.False ? acEl.GetBoolean() : fallback.AttachContext;
+        bool attachImg = src.TryGetProperty("attachImage", out var aiEl) && aiEl.ValueKind is JsonValueKind.True or JsonValueKind.False ? aiEl.GetBoolean() : fallback.AttachImage;
+        return new AiConfigDto(provider, baseUrl, apiKey, model, sysPrompt, temp, attachCtx, attachImg, !string.IsNullOrWhiteSpace(apiKey));
+    }
+
+    private async Task HandleAiTestAsync(string reqId, AiConfigDto? cfg)
+    {
+        var res = await _ai.TestConnectionAsync(cfg);
+        PostWebReply(reqId, Serialize(new { ok = res.Ok, latencyMs = res.LatencyMs, endpoint = res.Endpoint, model = res.Model, message = res.Message }));
+    }
+
+    private async Task HandleAiListModelsAsync(string reqId, AiConfigDto? cfg)
+    {
+        var res = await _ai.ListModelsAsync(cfg);
+        PostWebReply(reqId, Serialize(new { ok = res.Ok, models = res.Models, endpoint = res.Endpoint, message = res.Message }));
     }
 
     private async Task<int> RunCheckUpdateCliAsync(string logPath)

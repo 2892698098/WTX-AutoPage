@@ -50,6 +50,7 @@
       <span class="ocr-pill" id="ocrPill">检测离线 OCR…</span>
       <button type="button" class="save-pill" id="savePill" title="自动保存状态（点击立即手动保存当前项目）"><i class="save-dot" id="saveDot"></i><span id="saveState">就绪</span></button>
       <button type="button" class="btn btn-outline btn-sm" id="btnDrawer" title="展开/收起尺寸总清单与表格粘贴抽屉">📋 清单 <b id="bindProgressTxt">0/0</b></button>
+      <button type="button" class="btn btn-outline btn-sm ai-top-btn" id="btnAiChat" title="打开 AI 对话助手（填入自定义 API Key，支持 DeepSeek / 通义千问 / 智谱 / Kimi / OpenAI / Ollama 等）"><span class="ai-spark">✦</span><span>AI 对话</span><i class="ai-dot" id="aiCfgDot"></i></button>
       <button type="button" class="btn btn-outline btn-sm" id="btnFloating" title="后台自动悬浮收集条：本软件在前台时自动隐藏，切出到其它软件或最小化时自动显示（点击开关）">📌 后台悬浮</button>
       <button type="button" class="ib upd-ib" id="btnUpdate" title="检查软件自动更新（GitHub Releases）"><span id="btnUpdateIco">↻</span><i class="upd-dot" id="btnUpdateDot"></i></button>
       <button type="button" class="ib" id="btnTheme" title="切换深色 / 浅色模式">◐</button>
@@ -267,6 +268,118 @@
         <button type="button" class="mini-btn accent" id="btnDrawerAddItem">＋ 手动加一项</button>
       </div>
       <div class="drawer-body" id="drawerList"></div>
+    </aside>
+
+    <!-- 右侧按需滑出抽屉：AI API 对话助手（自带 API 配置 + 流式多轮对话 + 当前检测数据上下文） -->
+    <aside class="drawer ai-drawer" id="aiDrawer" aria-label="AI 对话助手">
+      <div class="drawer-head ai-head">
+        <div class="ai-head-l">
+          <div class="ai-title-row">
+            <span class="ai-brand-ico" aria-hidden="true">✦</span>
+            <strong>AI 检测助手</strong>
+          </div>
+          <button type="button" class="ai-model-pill" id="aiModelPill" title="点击展开或收起 API 配置">
+            <i class="ai-mp-dot" id="aiMpDot"></i>
+            <span id="aiModelPillTxt">未配置 API · 点此填写</span>
+            <span class="ai-mp-caret">▾</span>
+          </button>
+        </div>
+        <div class="ai-head-r">
+          <button type="button" class="mini-btn" id="btnAiCfgToggle" title="配置 API 地址、Key 与模型">⚙ API设置</button>
+          <button type="button" class="ib" id="btnAiClear" title="清空当前对话记录">🗑</button>
+          <button type="button" class="ib" id="btnAiClose" title="收起 AI 对话抽屉">✕</button>
+        </div>
+      </div>
+
+      <!-- 可折叠 API 配置面板 -->
+      <div class="ai-cfg-panel" id="aiCfgPanel">
+        <div class="ai-cfg-inner">
+          <div class="ai-presets-label">快捷服务商预设（均兼容 OpenAI Chat Completions 协议）</div>
+          <div class="ai-presets" id="aiPresets">
+            <button type="button" class="ai-preset" data-p="deepseek">DeepSeek</button>
+            <button type="button" class="ai-preset" data-p="qwen">通义千问</button>
+            <button type="button" class="ai-preset" data-p="zhipu">智谱 GLM</button>
+            <button type="button" class="ai-preset" data-p="kimi">Kimi</button>
+            <button type="button" class="ai-preset" data-p="siliconflow">硅基流动</button>
+            <button type="button" class="ai-preset" data-p="openai">OpenAI</button>
+            <button type="button" class="ai-preset" data-p="ollama">本地 Ollama</button>
+            <button type="button" class="ai-preset" data-p="custom">自定义</button>
+          </div>
+
+          <div class="ai-cfg-grid">
+            <div class="ai-fld">
+              <div class="ai-fld-head">
+                <label for="aiBaseUrl">API 地址（Base URL）</label>
+                <span class="ai-fld-hint" id="aiEndpointHint">自动补全 /chat/completions</span>
+              </div>
+              <input type="text" id="aiBaseUrl" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false"/>
+            </div>
+
+            <div class="ai-fld">
+              <div class="ai-fld-head">
+                <label for="aiApiKey">API Key</label>
+                <span class="ai-fld-hint" id="aiKeyHint">本机加密保存 · 本地模型可留空</span>
+              </div>
+              <div class="ai-key-wrap">
+                <input type="password" id="aiApiKey" placeholder="sk-..." autocomplete="off" spellcheck="false"/>
+                <button type="button" class="ai-eye-btn" id="aiKeyEye" title="显示 / 隐藏 API Key">👁</button>
+              </div>
+            </div>
+
+            <div class="ai-fld">
+              <div class="ai-fld-head">
+                <label for="aiModel">模型名称（Model）</label>
+                <button type="button" class="ai-inline-act" id="aiFetchModelsBtn" title="从当前 API 的 /models 接口拉取可用模型">↻ 拉取模型列表</button>
+              </div>
+              <input type="text" id="aiModel" list="aiModelDatalist" placeholder="deepseek-chat / qwen-plus / gpt-4o-mini" autocomplete="off" spellcheck="false"/>
+              <datalist id="aiModelDatalist"></datalist>
+            </div>
+
+            <details class="ai-adv" id="aiAdvDetails">
+              <summary>高级参数（温度 / 自定义系统提示词）</summary>
+              <div class="ai-adv-body">
+                <label class="ai-temp-row">
+                  <span>温度 Temperature</span>
+                  <input type="range" id="aiTemp" min="0" max="1.2" step="0.1" value="0.4"/>
+                  <span class="mono-val" id="aiTempVal">0.4</span>
+                </label>
+                <textarea id="aiSysPrompt" rows="2" placeholder="可选：留空则使用内置精密计量分析助手提示词…"></textarea>
+              </div>
+            </details>
+          </div>
+
+          <div class="ai-cfg-foot">
+            <div class="ai-cfg-status" id="aiCfgStatus"></div>
+            <div class="ai-cfg-btns">
+              <button type="button" class="mini-btn" id="aiTestBtn">🔌 测试连接</button>
+              <button type="button" class="mini-btn accent" id="aiSaveCfgBtn">💾 保存配置</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 对话消息流 -->
+      <div class="ai-messages" id="aiMsgList"></div>
+
+      <!-- 底部输入区与检测上下文开关 -->
+      <div class="ai-composer" id="aiComposer">
+        <div class="ai-opts-bar">
+          <label class="ai-opt-pill" title="勾选后，AI 会自动读取当前项目的全部测量面、名义值、公差、极差与 NG/风险项">
+            <input type="checkbox" id="aiCtxChk" checked/>
+            <span>📎 携带检测数据</span>
+            <em class="ai-ctx-badge" id="aiCtxBadge">0面·0项</em>
+          </label>
+          <label class="ai-opt-pill" title="勾选后将附带当前测量面实测截图发送（需使用支持图片识别的多模态模型，如 GPT-4o / Qwen-VL / GLM-4V）">
+            <input type="checkbox" id="aiImgChk"/>
+            <span>📷 附带实测图</span>
+          </label>
+        </div>
+        <div class="ai-input-shell">
+          <textarea id="aiInput" rows="1" placeholder="向 AI 提问（Enter 发送 · Shift+Enter 换行）…"></textarea>
+          <button type="button" class="ai-send-btn" id="aiSendBtn" title="发送消息 (Enter)">发送 ↑</button>
+          <button type="button" class="ai-stop-btn" id="aiStopBtn" style="display:none;" title="停止生成">⏹ 停止</button>
+        </div>
+      </div>
     </aside>
   </main>
 </div>

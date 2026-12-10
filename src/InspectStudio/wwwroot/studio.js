@@ -97,6 +97,7 @@
     previewDevice: "desktop",
     drawerOpen: false,
     drawerScope: "cur",       // "cur" | "all"
+    aiDrawerOpen: false,
     ocrStatus: { available: false, bundled: false, engineLabel: "检测中…", message: "" },
     ocrBusy: false,
     meta: {
@@ -249,9 +250,10 @@
     } else if (kind === "table") {
       $("inTable")?.click();
     } else if (kind === "tablePaste") {
+      cs.aiDrawerOpen = false;
       cs.drawerOpen = true;
       renderControls();
-      setTimeout(() => $("tablePaste")?.focus(), 40);
+      setTimeout(() => $("tablePaste")?.focus({ preventScroll: true }), 260);
     } else if (kind === "bp") {
       $("inBp")?.click();
     } else if (kind === "jx") {
@@ -891,6 +893,12 @@
         renderUpdateState(m.state);
       } else if (m.event === "openUpdateModal") {
         openUpdateModal(m.state || null);
+      } else if (m.event === "aiDelta") {
+        handleAiStreamDelta(m.chatId, m.content || "", m.reasoning || "");
+      } else if (m.event === "aiDone") {
+        handleAiStreamDone(m.chatId, !!m.stopped);
+      } else if (m.event === "aiError") {
+        handleAiStreamError(m.chatId, m.message || "AI 请求失败");
       }
     });
   }
@@ -2696,6 +2704,13 @@
     $("compareStage").classList.toggle("hidden", cs.subTab !== "stage");
     $("previewStage").classList.toggle("on", cs.subTab === "preview");
     $("drawer").classList.toggle("on", cs.drawerOpen);
+    $("aiDrawer")?.classList.toggle("on", cs.aiDrawerOpen);
+    const aiBtn = $("btnAiChat");
+    if (aiBtn) {
+      aiBtn.classList.toggle("btn-primary", cs.aiDrawerOpen);
+      aiBtn.classList.toggle("btn-outline", !cs.aiDrawerOpen);
+    }
+    updateAiContextBadge();
     document.querySelectorAll("#subTabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === cs.subTab));
     document.querySelectorAll("#drawerScopeSeg button").forEach(b => b.classList.toggle("on", b.dataset.sc === cs.drawerScope));
     document.querySelectorAll("#previewDevices button").forEach(b => b.classList.toggle("on", b.dataset.dev === cs.previewDevice));
@@ -7265,7 +7280,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     $("ehClose")?.addEventListener("click", () => closeAllPopovers(false));
     $("cpShot").addEventListener("click", e => { e.stopPropagation(); openShotMenu($("cpShot")); });
     $("cpBp").addEventListener("click", e => { e.stopPropagation(); openBpMenu($("cpBp")); });
-    $("cpTable").addEventListener("click", () => { cs.drawerOpen = true; renderControls(); $("tablePaste").focus(); });
+    $("cpTable").addEventListener("click", () => { cs.aiDrawerOpen = false; cs.drawerOpen = true; renderControls(); $("tablePaste").focus(); });
     $("cpJx")?.addEventListener("click", e => { e.stopPropagation(); openJxMenu($("cpJx")); });
     $("jmClose")?.addEventListener("click", () => closeAllPopovers(false));
     ["jmPick", "btnEmptyPickJx"].forEach(id => $(id)?.addEventListener("click", () => { closeAllPopovers(false); $("inJx")?.click(); }));
@@ -7278,8 +7293,15 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     $("jmShowLabels")?.addEventListener("change", e => { const v = activeView(); if (v.jx) { v.jx.showLabels = e.target.checked; updateTransforms(); recordHistory("切换 .jx 标签显隐", "jx-opt"); schedulePreviewRefresh(); scheduleAutoSave(); } });
     $("jmScaleInp")?.addEventListener("input", e => { const v = activeView(); if (v.jx) { v.jx.mmPerPx = Number(e.target.value) || 0; renderJxMenuBody(); updateTransforms(); recordHistory("调整 .jx 像素标定", "jx-scale"); schedulePreviewRefresh(); scheduleAutoSave(); } });
 
-    $("btnDrawer").addEventListener("click", () => { cs.drawerOpen = !cs.drawerOpen; renderControls(); });
+    $("btnDrawer").addEventListener("click", () => {
+      cs.drawerOpen = !cs.drawerOpen;
+      if (cs.drawerOpen) cs.aiDrawerOpen = false;
+      renderControls();
+    });
     $("btnDrawerClose").addEventListener("click", () => { cs.drawerOpen = false; renderControls(); });
+    $("btnAiChat")?.addEventListener("click", () => toggleAiDrawer());
+    $("btnAiClose")?.addEventListener("click", () => setAiDrawerOpen(false));
+    wireAiPanelEvents();
     $("drawerScopeSeg").addEventListener("click", e => { const b = e.target.closest("button[data-sc]"); if (!b) return; cs.drawerScope = b.dataset.sc; renderControls(); renderDrawer(); });
 
     $("metaClose").addEventListener("click", () => $("metaModal").classList.remove("on"));
@@ -7484,6 +7506,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     });
     $("bpImportTbl").addEventListener("click", () => {
       closeAllPopovers(true);
+      cs.aiDrawerOpen = false;
       cs.drawerOpen = true; renderControls(); $("tablePaste").focus();
     });
 
@@ -7669,6 +7692,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       if (e.key === "Escape") {
         closeAllPopovers(true);
         ["metaModal", "reviewModal", "updateModal"].forEach(mid => $(mid)?.classList.remove("on"));
+        if (aiState.cfgOpen) setAiCfgOpen(false);
       }
       const keyLow = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (keyLow === "z" || keyLow === "y")) {
@@ -7711,6 +7735,928 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     window.addEventListener("beforeunload", () => { if (saveTimer) saveProjectNow(true); });
   }
 
+  /* ========================================================================
+     10. AI API 对话助手（BYOK 多服务商预设 + 流式 SSE + 实时检测数据上下文）
+     ======================================================================== */
+  const AI_LS_KEY = "inspect_studio_ai_cfg_v1";
+  const AI_PRESETS = {
+    deepseek:    { label: "DeepSeek",    baseUrl: "https://api.deepseek.com/v1",                       model: "deepseek-chat",            models: ["deepseek-chat", "deepseek-reasoner"], needsKey: true },
+    qwen:        { label: "通义千问",     baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus",                models: ["qwen-plus", "qwen-max", "qwen-turbo", "qwen-vl-max", "qwq-plus"], needsKey: true },
+    zhipu:       { label: "智谱 GLM",     baseUrl: "https://open.bigmodel.cn/api/paas/v4",              model: "glm-4-plus",               models: ["glm-4-plus", "glm-4-flash", "glm-4v-plus"], needsKey: true },
+    kimi:        { label: "Kimi",        baseUrl: "https://api.moonshot.cn/v1",                        model: "moonshot-v1-8k",           models: ["moonshot-v1-8k", "moonshot-v1-32k", "kimi-k2-0711-preview"], needsKey: true },
+    siliconflow: { label: "硅基流动",     baseUrl: "https://api.siliconflow.cn/v1",                     model: "deepseek-ai/DeepSeek-V3",  models: ["deepseek-ai/DeepSeek-V3", "deepseek-ai/DeepSeek-R1", "Qwen/Qwen2.5-72B-Instruct"], needsKey: true },
+    openai:      { label: "OpenAI",      baseUrl: "https://api.openai.com/v1",                         model: "gpt-4o-mini",              models: ["gpt-4o-mini", "gpt-4o", "o3-mini"], needsKey: true },
+    ollama:      { label: "本地 Ollama",  baseUrl: "http://localhost:11434/v1",                         model: "qwen2.5:7b",               models: ["qwen2.5:7b", "deepseek-r1:8b", "llama3.2:latest"], needsKey: false },
+    custom:      { label: "自定义",       baseUrl: "",                                                  model: "",                         models: [], needsKey: false }
+  };
+
+  const AI_QUICK_PROMPTS = [
+    {
+      title: "📊 诊断超差与波动原因",
+      sub: "排查 NG / 风险项与重复性极差根因",
+      prompt: "请逐项分析当前检测数据中的 NG / 风险项和波动较大的尺寸，指出可能的原因（如边缘对比度、装夹姿态、光路景深、公差设定），并给出可落地的排查与改善建议。"
+    },
+    {
+      title: "📝 生成客户交付总结",
+      sub: "可直接发给客户的简明结论与建议",
+      prompt: "请基于当前项目的全部测量面与实测数据，生成一份可直接发给客户的简洁中文检测总结（包含总体判定、关键风险提示、节拍与落地建议），控制在 250 字以内。"
+    },
+    {
+      title: "🎯 推荐检测机型与工装",
+      sub: "对比闪测仪 / 二次元 / 3D 与治具方案",
+      prompt: "请结合本项目的零件特征、公差要求与 2D 不可测项，对比 WTX-SC 双视野闪测仪、WTX-EC3020 二次元与 WTX-SPT 3D 平台的适配性，给出最优机型组合与工装治具建议。"
+    },
+    {
+      title: "✨ 精炼工装结论短句",
+      sub: "生成可直接填入报告抬头的简洁文案",
+      prompt: "请根据当前测量面与检测特征，帮我写一句专业、客观、28 字以内的「工装与装夹结论」（仅输出这一句话即可，便于直接填入报告抬头）。"
+    }
+  ];
+
+  const DEFAULT_AI_SYSTEM_PROMPT =
+    "你是 InspectStudio 精密光学尺寸检测与工业计量专家助手，熟悉 WTX-SC 双视野一键式闪测仪、WTX-EC3020 二次元影像仪、WTX-SPT 3D 测量平台、SPC 统计公差分析（极差 R / 6σ / 公差占比）与装夹工装设计。" +
+    "请使用简洁、专业、结构化的中文回复。若上下文附带了当前检测项目的实测数据，请直接引用真实的序号（如 #1、#2）和数值进行分析，不要编造未测数据。";
+
+  const aiState = {
+    cfgLoaded: false,
+    cfgOpen: false,
+    streaming: false,
+    activeChatId: "",
+    webAbort: null,
+    fetchedModels: [],
+    config: {
+      provider: "deepseek",
+      baseUrl: "https://api.deepseek.com/v1",
+      apiKey: "",
+      model: "deepseek-chat",
+      systemPrompt: "",
+      temperature: 0.4,
+      attachContext: true,
+      attachImage: false
+    },
+    messages: [] // [{ id, role: "user"|"assistant", content, reasoning, model, withImg, streaming, stopped, error, ts }]
+  };
+
+  function aiNormalizeChatEndpoint(baseUrl) {
+    let raw = String(baseUrl || "").trim();
+    if (!raw) return "";
+    if (!/^https?:\/\//i.test(raw)) raw = "https://" + raw;
+    try {
+      const u = new URL(raw);
+      let p = u.pathname.replace(/\/+$/, "");
+      if (!/\/chat\/completions$/i.test(p)) {
+        if (/\/(?:v\d+(?:beta\d*)?(?:\/openai)?|openai)$/i.test(p)) p += "/chat/completions";
+        else p += "/v1/chat/completions";
+      }
+      u.pathname = p;
+      return u.toString();
+    } catch {
+      return "";
+    }
+  }
+
+  function aiNormalizeModelsEndpoint(baseUrl) {
+    const ep = aiNormalizeChatEndpoint(baseUrl);
+    if (!ep) return "";
+    try {
+      const u = new URL(ep);
+      u.pathname = u.pathname.replace(/\/chat\/completions$/i, "/models");
+      return u.toString();
+    } catch {
+      return "";
+    }
+  }
+
+  function aiIsConfigured(cfg = aiState.config) {
+    if (!cfg || !String(cfg.baseUrl || "").trim() || !String(cfg.model || "").trim()) return false;
+    const isLocal = /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?/i.test(String(cfg.baseUrl).trim()) || cfg.provider === "ollama";
+    if (isLocal) return true;
+    return !!String(cfg.apiKey || "").trim();
+  }
+
+  function aiSyncConfigFromInputs() {
+    if (!$("aiBaseUrl")) return aiState.config;
+    aiState.config = {
+      ...aiState.config,
+      baseUrl: ($("aiBaseUrl").value || "").trim(),
+      apiKey: ($("aiApiKey").value || "").trim(),
+      model: ($("aiModel").value || "").trim(),
+      temperature: clamp(Number($("aiTemp")?.value ?? 0.4) || 0, 0, 2),
+      systemPrompt: ($("aiSysPrompt")?.value || "").trim(),
+      attachContext: $("aiCtxChk") ? !!$("aiCtxChk").checked : true,
+      attachImage: $("aiImgChk") ? !!$("aiImgChk").checked : false
+    };
+    return aiState.config;
+  }
+
+  function aiApplyConfigToInputs() {
+    const c = aiState.config;
+    if ($("aiBaseUrl")) $("aiBaseUrl").value = c.baseUrl || "";
+    if ($("aiApiKey")) $("aiApiKey").value = c.apiKey || "";
+    if ($("aiModel")) $("aiModel").value = c.model || "";
+    if ($("aiTemp")) $("aiTemp").value = String(c.temperature ?? 0.4);
+    if ($("aiTempVal")) $("aiTempVal").textContent = Number(c.temperature ?? 0.4).toFixed(1);
+    if ($("aiSysPrompt")) $("aiSysPrompt").value = c.systemPrompt || "";
+    if ($("aiCtxChk")) $("aiCtxChk").checked = c.attachContext !== false;
+    if ($("aiImgChk")) $("aiImgChk").checked = !!c.attachImage;
+    renderAiModelDatalist();
+    renderAiHeaderStatus();
+  }
+
+  function renderAiModelDatalist() {
+    const dl = $("aiModelDatalist");
+    if (!dl) return;
+    const presetModels = (AI_PRESETS[aiState.config.provider]?.models || []);
+    const all = [...new Set([...aiState.fetchedModels, ...presetModels])];
+    dl.innerHTML = all.map(m => `<option value="${esc(m)}"></option>`).join("");
+  }
+
+  function renderAiHeaderStatus() {
+    const c = aiState.config;
+    const ready = aiIsConfigured(c);
+    const preset = AI_PRESETS[c.provider];
+    $("btnAiChat")?.classList.toggle("is-ready", ready);
+    $("aiModelPill")?.classList.toggle("is-ready", ready);
+    const pillTxt = $("aiModelPillTxt");
+    if (pillTxt) {
+      pillTxt.textContent = ready
+        ? `${preset && c.provider !== "custom" ? preset.label + " · " : ""}${c.model}`
+        : "未配置 API · 点此填写";
+    }
+    document.querySelectorAll("#aiPresets .ai-preset").forEach(b => {
+      b.classList.toggle("on", b.dataset.p === c.provider);
+    });
+    const ep = aiNormalizeChatEndpoint(c.baseUrl);
+    const hint = $("aiEndpointHint");
+    if (hint) {
+      hint.textContent = ep ? ("→ " + ep.replace(/^https?:\/\//i, "")) : "自动补全 /chat/completions";
+      hint.title = ep || "";
+    }
+    const keyHint = $("aiKeyHint");
+    if (keyHint) {
+      keyHint.textContent = c.provider === "ollama"
+        ? "本地 Ollama 无需填写 Key"
+        : (bridge ? "Windows DPAPI 加密保存于本机" : "仅保存在当前浏览器本地");
+    }
+  }
+
+  function setAiCfgStatus(kind, msg) {
+    const el = $("aiCfgStatus");
+    if (!el) return;
+    el.className = "ai-cfg-status" + (kind ? " " + kind : "");
+    el.textContent = msg || "";
+  }
+
+  function setAiCfgOpen(open) {
+    aiState.cfgOpen = !!open;
+    $("aiCfgPanel")?.classList.toggle("open", aiState.cfgOpen);
+    $("btnAiCfgToggle")?.classList.toggle("on", aiState.cfgOpen);
+  }
+
+  function updateAiContextBadge() {
+    const badge = $("aiCtxBadge");
+    if (!badge) return;
+    const all = allItemsWithView();
+    badge.textContent = `${cs.views.length}面·${all.length}项`;
+  }
+
+  async function loadAiConfig() {
+    if (aiState.cfgLoaded) return;
+    aiState.cfgLoaded = true;
+    try {
+      if (bridge) {
+        const r = await bridgeRequest({ type: "aiConfigGet" });
+        if (r && r.ok && r.config) aiState.config = { ...aiState.config, ...r.config };
+      } else {
+        const raw = localStorage.getItem(AI_LS_KEY);
+        if (raw) aiState.config = { ...aiState.config, ...JSON.parse(raw) };
+      }
+    } catch {}
+    aiApplyConfigToInputs();
+  }
+
+  async function persistAiConfig(silent = false) {
+    const cfg = aiSyncConfigFromInputs();
+    try {
+      if (bridge) {
+        const r = await bridgeRequest({ type: "aiConfigSave", config: cfg });
+        if (r && r.ok && r.config) aiState.config = { ...aiState.config, ...r.config };
+      } else {
+        localStorage.setItem(AI_LS_KEY, JSON.stringify(cfg));
+      }
+      renderAiHeaderStatus();
+      if (!silent) {
+        setAiCfgStatus("ok", "✓ 配置已安全保存到本机");
+        toast("已保存 AI API 配置");
+      }
+      return true;
+    } catch (err) {
+      if (!silent) setAiCfgStatus("err", "保存失败：" + (err?.message || err));
+      return false;
+    }
+  }
+
+  async function setAiDrawerOpen(open) {
+    cs.aiDrawerOpen = !!open;
+    if (cs.aiDrawerOpen) {
+      cs.drawerOpen = false;
+      closeAllPopovers(false);
+      await loadAiConfig();
+      if (!aiIsConfigured()) setAiCfgOpen(true);
+      renderAiMessages();
+    }
+    renderControls();
+    if (cs.aiDrawerOpen) {
+      setTimeout(() => {
+        if (aiState.cfgOpen && !aiIsConfigured()) $("aiApiKey")?.focus({ preventScroll: true });
+        else $("aiInput")?.focus({ preventScroll: true });
+      }, 260);
+    }
+  }
+
+  function toggleAiDrawer() {
+    setAiDrawerOpen(!cs.aiDrawerOpen);
+  }
+
+  function buildProjectAiContext() {
+    const all = allItemsWithView();
+    const pr = getProjectReadiness();
+    const lines = [];
+    lines.push(`# 当前 InspectStudio 检测项目上下文`);
+    lines.push(`- 报告名称：${cs.title || "未命名检测报告"}`);
+    if (cs.meta.customer) lines.push(`- 客户名称：${cs.meta.customer}`);
+    if (cs.meta.sample) lines.push(`- 样品名称：${cs.meta.sample}`);
+    lines.push(`- 推荐机型：${cs.meta.model || "WTX-SC系列"} · 节拍：${cs.meta.cycle || "-"} · 工装结论：${cs.meta.fixture || "-"}`);
+    lines.push(`- 客户图纸：${hasBlueprint() ? `已载入（${cs.left.name}）` : "未载入（单图标注模式）"}`);
+    lines.push(`- 测量面数：${cs.views.length} 个 · 总检测项：${all.length} 项（已标点 ${pr.boundCnt}/${pr.allCount}）`);
+    if (pr.missingReq.length) {
+      lines.push(`- 当前缺少必需文件：${pr.missingReq.map(m => `${m.viewName}缺${m.short}`).join("、")}`);
+    }
+
+    let okN = 0, ngN = 0, riskN = 0, unmeasN = 0;
+    all.forEach(({ item }) => {
+      if (item.status === "OK") okN++;
+      else if (item.status === "NG") ngN++;
+      else if (item.status === "RISK") riskN++;
+      else if (item.status === "UNMEAS") unmeasN++;
+    });
+    if (all.length) {
+      lines.push(`- 总体状态统计：合格 ${okN} 项 / 超差 NG ${ngN} 项 / 风险或偶超 ${riskN} 项 / 2D不可测 ${unmeasN} 项`);
+    }
+
+    let emitted = 0;
+    const MAX_ITEMS = 80;
+    cs.views.forEach(v => {
+      lines.push("");
+      lines.push(`## 测量面【${v.name}】（截图 ${Math.max(v.shots.length, v.right.src ? 1 : 0)} 张 · 重复测量 ${v.maxTrials || 1} 次${v.jx?.elements?.length ? ` · .jx ${v.jx.elements.length}元素` : ""}）`);
+      if (!v.items.length) {
+        lines.push("（本面尚未导入检测数据表）");
+        return;
+      }
+      lines.push("| 序号 | 名称 | 标准值 | 上/下公差 | 实测均值 | 极差R | 6σ | 公差占比 | 状态 | 备注 |");
+      lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+      for (const it of v.items) {
+        if (emitted >= MAX_ITEMS) break;
+        emitted++;
+        const unit = it.unit || "mm";
+        const tolBand = (it.up != null && it.low != null) ? (it.up - it.low) : 0;
+        const mean = it.actual;
+        const rng = it.range;
+        const sig6 = it.std != null ? round(it.std * 6, 4) : null;
+        const usage = (tolBand > 0 && rng != null) ? `${Math.round((rng / tolBand) * 100)}%` : "-";
+        const stLbl = (STATUS_META[it.status] || {}).label || it.status;
+        const tolStr = `+${it.up ?? 0}/${it.low ?? 0}`;
+        const noteStr = String(it.note || "").replace(/\|/g, "/").replace(/\s+/g, " ").trim();
+        lines.push(`| #${it.globalIndex} | ${String(it.name || "").replace(/\|/g, "/")} | ${it.nom ?? "-"}${unit} | ${tolStr} | ${mean ?? "-"} | ${rng ?? "-"} | ${sig6 ?? "-"} | ${usage} | ${stLbl}${it.ootCount ? `(${it.ootCount}次超差)` : ""} | ${noteStr || "-"} |`);
+      }
+    });
+    if (all.length > MAX_ITEMS) {
+      lines.push(`\n（注：为节省上下文，已展示前 ${MAX_ITEMS} 项，共 ${all.length} 项）`);
+    }
+    return lines.join("\n");
+  }
+
+  function captureActiveShotForAi() {
+    return new Promise(resolve => {
+      const v = activeView();
+      const src = (v?.right?.src) || (cs.left?.src) || "";
+      if (!src) return resolve("");
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const nw = img.naturalWidth || img.width || 1;
+          const nh = img.naturalHeight || img.height || 1;
+          const maxSide = 1024;
+          const s = Math.min(1, maxSide / Math.max(nw, nh));
+          const w = Math.max(1, Math.round(nw * s));
+          const h = Math.max(1, Math.round(nh * s));
+          const cv = document.createElement("canvas");
+          cv.width = w; cv.height = h;
+          const ctx = cv.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(cv.toDataURL("image/jpeg", 0.82));
+        } catch { resolve(""); }
+      };
+      img.onerror = () => resolve("");
+      img.src = src;
+    });
+  }
+
+  function renderAiInlineMd(text) {
+    let s = esc(text || "");
+    const codes = [];
+    s = s.replace(/`([^`\n]+)`/g, (_, code) => {
+      const idx = codes.length;
+      codes.push(`<code>${code}</code>`);
+      return `\u0001C${idx}\u0002`;
+    });
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+    s = s.replace(/\u0001C(\d+)\u0002/g, (_, i) => codes[Number(i)] || "");
+    return s;
+  }
+
+  function renderAiMarkdown(md) {
+    const raw = String(md || "").replace(/\r\n?/g, "\n");
+    if (!raw.trim()) return "";
+
+    const fences = [];
+    const safe = raw.replace(/```([\w-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = fences.length;
+      fences.push(`<pre><code${lang ? ` data-lang="${esc(lang)}"` : ""}>${esc(code.replace(/\n$/, ""))}</code></pre>`);
+      return `\n\u0001F${idx}\u0002\n`;
+    });
+
+    const lines = safe.split("\n");
+    const out = [];
+    let i = 0;
+
+    while (i < lines.length) {
+      const line = lines[i];
+      const trim = line.trim();
+      if (!trim) { i++; continue; }
+
+      const fMatch = trim.match(/^\u0001F(\d+)\u0002$/);
+      if (fMatch) {
+        out.push(fences[Number(fMatch[1])] || "");
+        i++; continue;
+      }
+
+      if (/^---+$|^\*\*\*+$/.test(trim)) {
+        out.push("<hr/>");
+        i++; continue;
+      }
+
+      const hMatch = trim.match(/^(#{1,4})\s+(.+)$/);
+      if (hMatch) {
+        const lvl = hMatch[1].length;
+        out.push(`<h${lvl}>${renderAiInlineMd(hMatch[2])}</h${lvl}>`);
+        i++; continue;
+      }
+
+      if (/^>\s?/.test(trim)) {
+        const bq = [];
+        while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+          bq.push(renderAiInlineMd(lines[i].trim().replace(/^>\s?/, "")));
+          i++;
+        }
+        out.push(`<blockquote>${bq.join("<br/>")}</blockquote>`);
+        continue;
+      }
+
+      // Markdown table
+      if (trim.includes("|") && i + 1 < lines.length && /^\|?[\s:-]+\|[\s|:-]+$/.test(lines[i + 1].trim())) {
+        const parseRow = r => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+        const headers = parseRow(trim);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim().includes("|")) {
+          rows.push(parseRow(lines[i]));
+          i++;
+        }
+        out.push(
+          `<table><thead><tr>${headers.map(h => `<th>${renderAiInlineMd(h)}</th>`).join("")}</tr></thead><tbody>` +
+          rows.map(r => `<tr>${headers.map((_, ci) => `<td>${renderAiInlineMd(r[ci] ?? "")}</td>`).join("")}</tr>`).join("") +
+          `</tbody></table>`
+        );
+        continue;
+      }
+
+      // Unordered list
+      if (/^[-*•]\s+/.test(trim)) {
+        const items = [];
+        while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+          items.push(`<li>${renderAiInlineMd(lines[i].trim().replace(/^[-*•]\s+/, ""))}</li>`);
+          i++;
+        }
+        out.push(`<ul>${items.join("")}</ul>`);
+        continue;
+      }
+
+      // Ordered list
+      if (/^\d+[.)]\s+/.test(trim)) {
+        const items = [];
+        while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+          items.push(`<li>${renderAiInlineMd(lines[i].trim().replace(/^\d+[.)]\s+/, ""))}</li>`);
+          i++;
+        }
+        out.push(`<ol>${items.join("")}</ol>`);
+        continue;
+      }
+
+      // Paragraph
+      const pLines = [];
+      while (i < lines.length) {
+        const t = lines[i].trim();
+        if (!t || /^\u0001F\d+\u0002$/.test(t) || /^(#{1,4})\s+/.test(t) || /^[-*•]\s+/.test(t) || /^\d+[.)]\s+/.test(t) || /^>\s?/.test(t) || /^---+$/.test(t)) break;
+        pLines.push(renderAiInlineMd(lines[i]));
+        i++;
+      }
+      if (pLines.length) out.push(`<p>${pLines.join("<br/>")}</p>`);
+    }
+    return out.join("");
+  }
+
+  function renderAiComposerState() {
+    const sendBtn = $("aiSendBtn"), stopBtn = $("aiStopBtn"), inp = $("aiInput");
+    if (sendBtn) sendBtn.style.display = aiState.streaming ? "none" : "inline-flex";
+    if (stopBtn) stopBtn.style.display = aiState.streaming ? "inline-flex" : "none";
+    if (inp) inp.placeholder = aiState.streaming ? "AI 正在回复中…" : "向 AI 提问（Enter 发送 · Shift+Enter 换行）…";
+  }
+
+  function renderAiMessages(keepScrollBottom = true) {
+    const list = $("aiMsgList");
+    if (!list) return;
+
+    if (!aiState.messages.length) {
+      list.innerHTML = `
+        <div class="ai-welcome" id="aiWelcome">
+          <div class="ai-welcome-hero">
+            <h4>✦ 填入你的 API，随时分析检测数据</h4>
+            <p>支持 DeepSeek、通义千问、智谱 GLM、Kimi、硅基流动、OpenAI、本地 Ollama 及任意 OpenAI 兼容接口。开启下方「携带检测数据」后，AI 会自动读取当前项目所有测量面的实测值与超差状态。</p>
+          </div>
+          <div class="ai-quick-grid">
+            ${AI_QUICK_PROMPTS.map((q, idx) => `
+              <button type="button" class="ai-quick-card" data-qidx="${idx}">
+                <strong>${esc(q.title)}</strong>
+                <span>${esc(q.sub)}</span>
+              </button>`).join("")}
+          </div>
+        </div>`;
+      renderAiComposerState();
+      return;
+    }
+
+    const lastAssistantIdx = aiState.messages.map(m => m.role).lastIndexOf("assistant");
+    list.innerHTML = aiState.messages.map((m, idx) => {
+      if (m.role === "user") {
+        return `
+          <div class="ai-msg user" data-mid="${esc(m.id)}">
+            <div class="ai-msg-meta">
+              ${m.withCtx ? `<span class="ai-msg-tag">📎 含检测数据</span>` : ""}
+              ${m.withImg ? `<span class="ai-msg-tag">📷 含实测图</span>` : ""}
+              <span>${esc(m.ts || "")}</span>
+            </div>
+            <div class="ai-bubble">${esc(m.content)}</div>
+          </div>`;
+      }
+      const hasThink = !!(m.reasoning && m.reasoning.trim());
+      const hasContent = !!(m.content && m.content.trim());
+      const thinkHtml = hasThink
+        ? `<details class="ai-think"${m.streaming && !hasContent ? " open" : ""}><summary>💭 ${m.streaming && !hasContent ? "深度思考中…" : "查看深度思考过程"}</summary><div class="ai-think-body">${esc(m.reasoning)}</div></details>`
+        : "";
+      const bodyHtml = m.error
+        ? `<div class="ai-md">${esc(m.content || "请求失败")}</div>`
+        : (hasContent
+          ? `<div class="ai-md">${renderAiMarkdown(m.content)}</div>`
+          : (m.streaming ? `<div class="ai-typing"><i></i><span>正在生成回复…</span></div>` : `<div class="ai-md" style="color:var(--ink-3);">（无回复内容）</div>`));
+      const actsHtml = !m.streaming ? `
+        <div class="ai-msg-acts">
+          ${hasContent && !m.error ? `<button type="button" class="ai-act-btn" data-ai-act="copy" data-mid="${esc(m.id)}">📋 复制</button>` : ""}
+          ${hasContent && !m.error ? `<button type="button" class="ai-act-btn" data-ai-act="fixture" data-mid="${esc(m.id)}" title="提取首句精炼文本填入报告抬头的「工装结论」">📝 填入工装结论</button>` : ""}
+          ${idx === lastAssistantIdx ? `<button type="button" class="ai-act-btn" data-ai-act="retry" data-mid="${esc(m.id)}">🔄 重新生成</button>` : ""}
+        </div>` : "";
+      return `
+        <div class="ai-msg assistant${m.error ? " is-error" : ""}" data-mid="${esc(m.id)}">
+          <div class="ai-msg-meta">
+            <span class="ai-msg-tag">${esc(m.model || aiState.config.model || "AI")}</span>
+            <span>${esc(m.ts || "")}</span>
+          </div>
+          <div class="ai-bubble">
+            ${thinkHtml}
+            ${bodyHtml}
+            ${m.streaming && hasContent ? `<div class="ai-typing" style="margin-top:6px;"><i></i><span>流式输出中…</span></div>` : ""}
+            ${m.stopped ? `<div class="ai-stopped-tag">已手动停止生成</div>` : ""}
+          </div>
+          ${actsHtml}
+        </div>`;
+    }).join("");
+
+    renderAiComposerState();
+    if (keepScrollBottom) list.scrollTop = list.scrollHeight;
+  }
+
+  let aiRenderRaf = 0;
+  function scheduleAiRender() {
+    if (aiRenderRaf) return;
+    aiRenderRaf = requestAnimationFrame(() => {
+      aiRenderRaf = 0;
+      renderAiMessages(true);
+    });
+  }
+
+  function handleAiStreamDelta(chatId, contentDelta, reasonDelta) {
+    if (!chatId || chatId !== aiState.activeChatId) return;
+    const msg = aiState.messages.find(m => m.id === chatId);
+    if (!msg) return;
+    if (reasonDelta) msg.reasoning = (msg.reasoning || "") + reasonDelta;
+    if (contentDelta) msg.content = (msg.content || "") + contentDelta;
+    scheduleAiRender();
+  }
+
+  function handleAiStreamDone(chatId, stopped) {
+    if (!chatId || chatId !== aiState.activeChatId) return;
+    const msg = aiState.messages.find(m => m.id === chatId);
+    if (msg) {
+      msg.streaming = false;
+      msg.stopped = !!stopped;
+    }
+    aiState.streaming = false;
+    aiState.activeChatId = "";
+    aiState.webAbort = null;
+    renderAiMessages(true);
+  }
+
+  function handleAiStreamError(chatId, message) {
+    if (chatId && aiState.activeChatId && chatId !== aiState.activeChatId) return;
+    const msg = aiState.messages.find(m => m.id === (chatId || aiState.activeChatId));
+    if (msg) {
+      msg.streaming = false;
+      msg.error = true;
+      msg.content = message || "AI 请求失败，请检查 API 地址、Key 与模型名称";
+    }
+    aiState.streaming = false;
+    aiState.activeChatId = "";
+    aiState.webAbort = null;
+    renderAiMessages(true);
+  }
+
+  function stopAiStream() {
+    if (!aiState.streaming) return;
+    const cid = aiState.activeChatId;
+    if (bridge) {
+      bridgeRequest({ type: "aiChatStop", chatId: cid }, 5000);
+    } else if (aiState.webAbort) {
+      try { aiState.webAbort.abort(); } catch {}
+    }
+  }
+
+  async function runWebAiStream(chatId, cfg, apiMessages) {
+    const endpoint = aiNormalizeChatEndpoint(cfg.baseUrl);
+    if (!endpoint) { handleAiStreamError(chatId, "API 地址格式无效，请检查 Base URL"); return; }
+    const ctrl = new AbortController();
+    aiState.webAbort = ctrl;
+    try {
+      const headers = { "Content-Type": "application/json", "Accept": "text/event-stream" };
+      if (cfg.apiKey) headers["Authorization"] = "Bearer " + cfg.apiKey;
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          model: cfg.model,
+          temperature: clamp(Number(cfg.temperature ?? 0.4) || 0, 0, 2),
+          stream: true,
+          messages: apiMessages
+        })
+      });
+      if (!resp.ok) {
+        const txt = await resp.text().catch(() => "");
+        let detail = txt;
+        try {
+          const j = JSON.parse(txt);
+          detail = j?.error?.message || j?.message || txt;
+        } catch {}
+        handleAiStreamError(chatId, `HTTP ${resp.status}：${String(detail || resp.statusText).slice(0, 220)}`);
+        return;
+      }
+      const ctype = (resp.headers.get("content-type") || "").toLowerCase();
+      if (ctype.includes("application/json")) {
+        const j = await resp.json();
+        const ch = j?.choices?.[0]?.message || {};
+        if (ch.content || ch.reasoning_content) handleAiStreamDelta(chatId, ch.content || "", ch.reasoning_content || "");
+        handleAiStreamDone(chatId, false);
+        return;
+      }
+      const reader = resp.body.getReader();
+      const dec = new TextDecoder("utf-8");
+      let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line || line.startsWith(":") || !line.startsWith("data:")) continue;
+          const data = line.slice(5).trim();
+          if (data === "[DONE]") { handleAiStreamDone(chatId, false); return; }
+          try {
+            const j = JSON.parse(data);
+            if (j.error) { handleAiStreamError(chatId, j.error.message || String(j.error)); return; }
+            const d = j?.choices?.[0]?.delta || {};
+            const c = d.content || "";
+            const r = d.reasoning_content || d.reasoning || "";
+            if (c || r) handleAiStreamDelta(chatId, c, r);
+          } catch {}
+        }
+      }
+      handleAiStreamDone(chatId, false);
+    } catch (err) {
+      if (err?.name === "AbortError") handleAiStreamDone(chatId, true);
+      else handleAiStreamError(chatId, "请求失败（浏览器端可能受跨域 CORS 限制，桌面端已内置直连代理）：" + (err?.message || err));
+    }
+  }
+
+  async function sendAiMessage(textOverride = null) {
+    if (aiState.streaming) return;
+    await loadAiConfig();
+    const cfg = aiSyncConfigFromInputs();
+    if (!aiIsConfigured(cfg)) {
+      setAiCfgOpen(true);
+      setAiCfgStatus("err", "请先填写 API 地址、API Key（本地 Ollama 可留空）与模型名称");
+      toast("请先完成 AI API 配置");
+      return;
+    }
+
+    const inp = $("aiInput");
+    const userText = (textOverride != null ? String(textOverride) : (inp?.value || "")).trim();
+    if (!userText) return;
+
+    await persistAiConfig(true);
+    if (aiState.cfgOpen) setAiCfgOpen(false);
+    if (inp && textOverride == null) { inp.value = ""; inp.style.height = "auto"; }
+
+    const withCtx = cfg.attachContext !== false;
+    const imgDataUrl = cfg.attachImage ? await captureActiveShotForAi() : "";
+    const withImg = !!imgDataUrl;
+    const nowHm = new Date().toTimeString().slice(0, 5);
+
+    aiState.messages.push({
+      id: "u_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+      role: "user",
+      content: userText,
+      withCtx,
+      withImg,
+      ts: nowHm
+    });
+
+    const chatId = "a_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+    aiState.messages.push({
+      id: chatId,
+      role: "assistant",
+      content: "",
+      reasoning: "",
+      model: cfg.model,
+      streaming: true,
+      stopped: false,
+      error: false,
+      ts: nowHm
+    });
+    aiState.streaming = true;
+    aiState.activeChatId = chatId;
+    renderAiMessages(true);
+
+    // 组装 OpenAI messages 数组（系统提示词 + 实时检测上下文 + 最近 12 轮对话）
+    const sysParts = [cfg.systemPrompt || DEFAULT_AI_SYSTEM_PROMPT];
+    if (withCtx) sysParts.push(buildProjectAiContext());
+
+    const apiMessages = [{ role: "system", content: sysParts.join("\n\n") }];
+    const history = aiState.messages.slice(0, -1).filter(m => !m.error && (m.content || "").trim()).slice(-14);
+    history.forEach((m, idx) => {
+      const isLatestUser = idx === history.length - 1 && m.role === "user";
+      if (isLatestUser && withImg) {
+        apiMessages.push({
+          role: "user",
+          content: [
+            { type: "text", text: m.content },
+            { type: "image_url", image_url: { url: imgDataUrl } }
+          ]
+        });
+      } else {
+        apiMessages.push({ role: m.role, content: m.content });
+      }
+    });
+
+    if (bridge) {
+      const r = await bridgeRequest({ type: "aiChatStart", chatId, config: cfg, messages: apiMessages }, 15000);
+      if (!r || !r.ok) handleAiStreamError(chatId, (r && r.message) || "启动桌面端 AI 对话失败");
+    } else {
+      runWebAiStream(chatId, cfg, apiMessages);
+    }
+  }
+
+  async function testAiConnection() {
+    const cfg = aiSyncConfigFromInputs();
+    if (!cfg.baseUrl || !cfg.model) {
+      setAiCfgStatus("err", "请先填写 API 地址与模型名称");
+      return;
+    }
+    const btn = $("aiTestBtn");
+    if (btn) btn.disabled = true;
+    setAiCfgStatus("", "正在测试连接…");
+    try {
+      if (bridge) {
+        const r = await bridgeRequest({ type: "aiTest", config: cfg }, 30000);
+        if (r && r.ok) {
+          setAiCfgStatus("ok", "✓ " + (r.message || "连接成功"));
+          await persistAiConfig(true);
+        } else {
+          setAiCfgStatus("err", "✕ " + ((r && r.message) || "连接失败"));
+        }
+      } else {
+        const ep = aiNormalizeChatEndpoint(cfg.baseUrl);
+        const t0 = performance.now();
+        const headers = { "Content-Type": "application/json" };
+        if (cfg.apiKey) headers["Authorization"] = "Bearer " + cfg.apiKey;
+        const resp = await fetch(ep, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ model: cfg.model, messages: [{ role: "user", content: "Reply with OK" }], max_tokens: 12, temperature: 0, stream: false })
+        });
+        const ms = Math.round(performance.now() - t0);
+        if (resp.ok) {
+          setAiCfgStatus("ok", `✓ 连接成功（${ms} ms）`);
+          await persistAiConfig(true);
+        } else {
+          const txt = await resp.text().catch(() => "");
+          setAiCfgStatus("err", `✕ HTTP ${resp.status}：${txt.slice(0, 140)}`);
+        }
+      }
+    } catch (err) {
+      setAiCfgStatus("err", "✕ 测试失败：" + (err?.message || err));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function fetchAiModels() {
+    const cfg = aiSyncConfigFromInputs();
+    if (!cfg.baseUrl) { setAiCfgStatus("err", "请先填写 API 地址"); return; }
+    const btn = $("aiFetchModelsBtn");
+    if (btn) btn.disabled = true;
+    setAiCfgStatus("", "正在拉取模型列表…");
+    try {
+      let models = [];
+      if (bridge) {
+        const r = await bridgeRequest({ type: "aiListModels", config: cfg }, 20000);
+        if (!r || !r.ok) { setAiCfgStatus("err", "✕ " + ((r && r.message) || "拉取失败")); return; }
+        models = r.models || [];
+      } else {
+        const ep = aiNormalizeModelsEndpoint(cfg.baseUrl);
+        const headers = {};
+        if (cfg.apiKey) headers["Authorization"] = "Bearer " + cfg.apiKey;
+        const resp = await fetch(ep, { headers });
+        if (!resp.ok) { setAiCfgStatus("err", `✕ HTTP ${resp.status}`); return; }
+        const j = await resp.json();
+        models = Array.isArray(j.data) ? j.data.map(x => x.id).filter(Boolean) : [];
+      }
+      aiState.fetchedModels = models;
+      renderAiModelDatalist();
+      if (models.length && !($("aiModel")?.value || "").trim()) {
+        $("aiModel").value = models[0];
+        aiSyncConfigFromInputs();
+        renderAiHeaderStatus();
+      }
+      setAiCfgStatus("ok", `✓ 已拉取 ${models.length} 个模型（点击模型输入框下拉选择）`);
+    } catch (err) {
+      setAiCfgStatus("err", "✕ 拉取失败：" + (err?.message || err));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function wireAiPanelEvents() {
+    $("btnAiCfgToggle")?.addEventListener("click", () => setAiCfgOpen(!aiState.cfgOpen));
+    $("aiModelPill")?.addEventListener("click", () => setAiCfgOpen(!aiState.cfgOpen));
+    $("btnAiClear")?.addEventListener("click", () => {
+      if (aiState.streaming) stopAiStream();
+      aiState.messages = [];
+      renderAiMessages();
+      toast("已清空 AI 对话记录");
+    });
+
+    $("aiPresets")?.addEventListener("click", e => {
+      const b = e.target.closest("button[data-p]");
+      if (!b) return;
+      const key = b.dataset.p;
+      const p = AI_PRESETS[key];
+      if (!p) return;
+      aiState.config.provider = key;
+      if (key !== "custom") {
+        aiState.config.baseUrl = p.baseUrl;
+        aiState.config.model = p.model;
+      }
+      aiState.fetchedModels = [];
+      aiApplyConfigToInputs();
+      setAiCfgStatus("", `已切换预设：${p.label}${key === "ollama" ? "（本地运行无需 Key）" : ""}`);
+      if (key !== "ollama" && !aiState.config.apiKey) $("aiApiKey")?.focus();
+    });
+
+    ["aiBaseUrl", "aiApiKey", "aiModel", "aiSysPrompt"].forEach(id => {
+      $(id)?.addEventListener("input", () => {
+        aiSyncConfigFromInputs();
+        renderAiHeaderStatus();
+      });
+    });
+    $("aiTemp")?.addEventListener("input", e => {
+      const val = Number(e.target.value) || 0;
+      if ($("aiTempVal")) $("aiTempVal").textContent = val.toFixed(1);
+      aiSyncConfigFromInputs();
+    });
+    ["aiCtxChk", "aiImgChk"].forEach(id => {
+      $(id)?.addEventListener("change", () => {
+        aiSyncConfigFromInputs();
+        persistAiConfig(true);
+      });
+    });
+
+    $("aiKeyEye")?.addEventListener("click", () => {
+      const inp = $("aiApiKey");
+      if (!inp) return;
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      $("aiKeyEye").textContent = show ? "🙈" : "👁";
+    });
+
+    $("aiTestBtn")?.addEventListener("click", () => testAiConnection());
+    $("aiFetchModelsBtn")?.addEventListener("click", () => fetchAiModels());
+    $("aiSaveCfgBtn")?.addEventListener("click", async () => {
+      const ok = await persistAiConfig(false);
+      if (ok && aiIsConfigured()) {
+        setTimeout(() => { if (aiState.cfgOpen) setAiCfgOpen(false); }, 550);
+      }
+    });
+
+    $("aiMsgList")?.addEventListener("click", e => {
+      const qBtn = e.target.closest("[data-qidx]");
+      if (qBtn) {
+        const q = AI_QUICK_PROMPTS[Number(qBtn.dataset.qidx)];
+        if (q) sendAiMessage(q.prompt);
+        return;
+      }
+      const actBtn = e.target.closest("[data-ai-act]");
+      if (!actBtn) return;
+      const act = actBtn.dataset.aiAct;
+      const mid = actBtn.dataset.mid;
+      const msg = aiState.messages.find(m => m.id === mid);
+      if (act === "copy" && msg) {
+        navigator.clipboard?.writeText(msg.content || "").then(() => toast("已复制 AI 回复")).catch(() => toast("复制失败"));
+      } else if (act === "fixture" && msg) {
+        const firstLine = (msg.content || "")
+          .split(/\r?\n/)
+          .map(s => s.replace(/^[#>*\-\d.\s`"]+/, "").replace(/[`*"]/g, "").trim())
+          .find(s => s.length >= 4) || "";
+        if (!firstLine) { toast("未找到可填入的工装结论文本"); return; }
+        cs.meta.fixture = firstLine.slice(0, 64);
+        if ($("mFixture")) $("mFixture").value = cs.meta.fixture;
+        recordHistory("AI 写入工装结论");
+        schedulePreviewRefresh();
+        scheduleAutoSave();
+        toast("已填入报告抬头「工装结论」：" + cs.meta.fixture);
+      } else if (act === "retry") {
+        const idx = aiState.messages.findIndex(m => m.id === mid);
+        let lastUser = null;
+        for (let k = idx - 1; k >= 0; k--) {
+          if (aiState.messages[k].role === "user") { lastUser = aiState.messages[k]; break; }
+        }
+        if (!lastUser) return;
+        const promptText = lastUser.content;
+        aiState.messages = aiState.messages.slice(0, aiState.messages.indexOf(lastUser));
+        sendAiMessage(promptText);
+      }
+    });
+
+    const inp = $("aiInput");
+    if (inp) {
+      inp.addEventListener("input", () => {
+        inp.style.height = "auto";
+        inp.style.height = Math.min(128, Math.max(22, inp.scrollHeight)) + "px";
+      });
+      inp.addEventListener("keydown", e => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          sendAiMessage();
+        }
+      });
+    }
+    $("aiSendBtn")?.addEventListener("click", () => sendAiMessage());
+    $("aiStopBtn")?.addEventListener("click", () => stopAiStream());
+  }
+
   async function boot() {
     wireAll();
     setSaveStatus("idle", "就绪");
@@ -7722,9 +8668,10 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       const ur = await bridgeRequest({ type: "updateGetState" });
       if (ur && ur.state) renderUpdateState(ur.state);
     }
+    await loadAiConfig();
     setOcrBusy(false);
     refreshRecentProjects();
-    window.InspectStudio = { cs, loadTwoFaceDemo, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, exportHtmlReport, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })) };
+    window.InspectStudio = { cs, loadTwoFaceDemo, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, exportHtmlReport, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
   }
 
   boot();
