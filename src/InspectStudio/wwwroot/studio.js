@@ -11,16 +11,70 @@
   "use strict";
 
   const FACE_PRESETS = ["正面", "侧面", "反面", "顶面", "底面"];
+  const MODEL_SERIES = {
+    sc: {
+      id: "sc",
+      label: "WTX-SC 闪测仪",
+      fullLabel: "WTX-SC 一键式闪测仪系列",
+      bento: [
+        ["01", "双远心超低畸变光学", "内置四级消色差双远心镜组，消除透视畸变，工件厚度或放置位置微变不影响成像倍率与重复稳定性。"],
+        ["02", "超白载物玻 + 准直平行背光", "高透光学载物玻璃搭配准直平行底光，可选配升降环形表面光与同轴光，轮廓边缘锐利无重影。"],
+        ["03", "一键全尺寸秒级批量判定", "工件任意角度平放自动寻边定位，轻按 OPEN 键 1–3 秒同步输出全项公差判定与 SPC 统计曲线。"]
+      ]
+    },
+    ec: {
+      id: "ec",
+      label: "WTX-EC 二次元",
+      fullLabel: "WTX-EC 高精度二次元影像测量仪系列",
+      bento: [
+        ["01", "高刚性大理石三轴 CNC 平台", "天然花岗岩床身与精密导轨丝杠，覆盖 200×100 至 500×400 mm 多档行程，长期保持微米级几何精度。"],
+        ["02", "自动变倍光学 + 八分区智慧环光", "高分辨率工业相机配变倍物镜，八分区独立程控上光源有效消除反光阴影，精准提取弱边缘与微倒角。"],
+        ["03", "选配光谱共焦 / 激光复合测高", "可按需加装光谱共焦位移传感器或激光测头，在同一坐标系内同步完成 2D 轮廓与 Z 轴高度/段差测量。"]
+      ]
+    },
+    spt: {
+      id: "spt",
+      label: "WTX-SPT 3D平台",
+      fullLabel: "WTX-SPT 大理石精密 3D 测量平台系列",
+      bento: [
+        ["01", "花岗岩大理石精密基座", "高稳定性大理石床身铸就抗震温漂基准，最大载重达 15 kg，满足实验室与产线高频连续 3D 扫描。"],
+        ["02", "微米级 3D 点云与深度成像", "基于高速激光三角与共焦传感原理，硬件内置 3D 算法，实时输出高帧率微米级点云、深度图与亮度图。"],
+        ["03", "2D + 3D 联合形位公差评定", "覆盖 2D 不可测的共面度、翘曲度、盲孔深度与台阶段差，统一坐标系输出完整判定报表。"]
+      ]
+    }
+  };
+
+  const MODEL_ALIASES = {
+    "WTX-SC系列": "JX-SCC100X80-19X16",
+    "WTX-SPT": "WTX-SPT50-40",
+    "WTX-SC100-80": "WTX-SC100X80",
+    "WTX-SC190-127": "WTX-SC190X127",
+    "WTX-SC271-203": "WTX-SC271X203"
+  };
+
   const MODELS_DB = {
-    "WTX-SC系列": {
-      short: "WTX-SC 闪测仪",
+    "JX-SCC100X80-19X16": {
+      series: "sc",
+      code: "JX-SCC100X80-19X16",
+      heroCode: "JX-SCC100",
+      short: "SCC100×80 双视野",
       has3d: true,
-      model3dName: "JX-SCC100X80-19X16 双视野闪测仪",
-      title: "JX-SCC100X80-19X16 双视野一键式闪测仪（WTX-SC 系列）",
-      badge: "推荐主力机型 · 3D 可交互",
-      summary: "双视野远心光学一次成像（100×80 mm 大视野 + 19×16 mm 高倍精密视野），搭配金晶五线超白载物玻璃，批量全尺寸 1–3 秒出数，零人工瞄准误差。",
+      img: "scc100-hero.webp",
+      title: "JX-SCC100X80-19X16 双视野一键式闪测仪",
+      slogan: "100×80 + 19×16 mm 双视野一键闪测，两秒出数",
+      badge: "双视野旗舰 · 3D 可交互",
+      rangeShort: "100×80 + 19×16 mm",
+      accShort: "±0.001 mm",
+      cycleShort: "≤ 2.5 s / 件",
+      fitScene: "兼具大外形轮廓与微孔/R角的复合精密件",
+      keynotes: [
+        ["100×80", "mm", "大视野 + 19×16 高倍双视野"],
+        ["±0.001", "mm", "微米级重复测量精度"],
+        ["≤ 2.5", "s", "一键全尺寸批量出数"]
+      ],
+      summary: "同轴双视野远心光学一次成像（100×80 mm 全景大视野 + 19×16 mm 高倍精密视野），搭配金晶五线超白载物玻璃，兼顾大轮廓与微小细节，批量全尺寸 1–3 秒自动出数。",
       specs: [
-        ["双视野光学", "100×80 mm 大视野 / 19×16 mm 高倍视野"],
+        ["双视野光学", "100×80 mm 大视野 / 19×16 mm 高倍精密视野"],
         ["重复精度", "±0.001 ~ ±0.003 mm（实测 20–36 次极差 1–6 μm）"],
         ["测量节拍", "≤ 2.5 s / 件（按 OPEN 一键全尺寸出报表）"],
         ["整机规格", "244.45 × 449.3 × 737.22 mm · 金晶五线超白玻"],
@@ -28,33 +82,310 @@
         ["工装要求", "平面件免工装直接平放，特殊曲面按需简易定位"]
       ]
     },
-    "WTX-EC3020": {
-      short: "WTX-EC3020 二次元",
-      title: "WTX-EC3020 自动影像测量仪（二次元）",
-      badge: "高精度局部放大",
-      summary: "变倍物镜 + 程控环形表面光 + 精密移动平台，擅长微小倒角、弱边缘与多段高倍测量。",
+    "WTX-SC19X16": {
+      series: "sc",
+      code: "WTX-SC19X16",
+      short: "SC19×16 超小视野",
+      img: "sc-machine.webp",
+      title: "WTX-SC19X16 微米级超小视野闪测仪",
+      slogan: "19×16 mm 高倍显微视野，专攻微型精密件",
+      badge: "超微视野 · 1.5 μm 级",
+      rangeShort: "19 × 16 mm",
+      accShort: "(1.5 + L/100) μm",
+      cycleShort: "≤ 1.5 s / 件",
+      fitScene: "微型电子端子、精密连接器、钟表与微型五金",
+      keynotes: [
+        ["19×16", "mm", "高倍远心显微测量视野"],
+        ["1.5", "μm", "示值精度 (1.5 + L/100) μm"],
+        ["≤ 1.5", "s", "微型件秒级批量全检"]
+      ],
+      summary: "专为微小精密零件打造的高倍率双远心闪测仪，19×16 mm 黄金微视野搭配高像素工业相机，实现亚微米级边缘解析力与极低重复极差。",
       specs: [
-        ["测量行程", "300 × 200 × 200 mm"],
-        ["示值误差", "(2.5 + L/150) μm"],
-        ["光学照明", "程控多区 LED 环形表面光 + 平行轮廓底光"],
-        ["适用特征", "微小 R 角、台阶高度（配探针/激光）、反光表面边缘"],
-        ["测量方式", "CNC 自动寻边编程，单件 15–45 秒"]
+        ["测量视野", "19 × 16 mm（高倍率低畸变双远心镜头）"],
+        ["测量精度", "(1.5 + L/100) μm · 重复精度 ±0.5 ~ ±1 μm"],
+        ["测量节拍", "≤ 1.5 s / 件（支持小件多颗同屏一次闪测）"],
+        ["光学照明", "准直平行底光 + 可选程控环形白光 / 同轴光"],
+        ["适用特征", "微孔径、极小 R 角、端子针距、精密齿形轮廓"],
+        ["工装要求", "免夹具直接平放，微小异形件可配简易防滚托盘"]
       ]
     },
-    "WTX-SPT": {
-      short: "WTX-SPT 3D平台",
-      title: "WTX-SPT 多传感器 3D 精密测量平台",
-      badge: "高度/平面度扩展",
-      summary: "融合 2D 光学影像 + 共焦/激光高度传感器，覆盖 2D 不可测的盲孔深、段差、平面度。",
+    "WTX-SC34X29": {
+      series: "sc",
+      code: "WTX-SC34X29",
+      short: "SC34×29 精密小视野",
+      img: "sc34-cutaway.webp",
+      title: "WTX-SC34X29 精密小视野一键式闪测仪",
+      slogan: "34×29 mm 精密视野，高分辨率远心光路",
+      badge: "精密小视野 · 2 μm 级",
+      rangeShort: "34 × 29 mm",
+      accShort: "(2 + L/100) μm",
+      cycleShort: "≤ 1.8 s / 件",
+      fitScene: "精密齿轮、微型冲压件、陶瓷与电子元器件",
+      keynotes: [
+        ["34×29", "mm", "高精度小视野双远心光路"],
+        ["2.0", "μm", "示值精度 (2 + L/100) μm"],
+        ["≤ 1.8", "s", "一键自动寻边全尺寸判定"]
+      ],
+      summary: "搭载高倍率双远心镜头与高像素相机，在 34×29 mm 视野内兼顾高边缘清晰度与低畸变，适合精密齿轮、电子元器件与小型冲压件快速全检。",
       specs: [
-        ["传感组合", "高精度光学影像 + 激光/光谱共焦 3D 扫描"],
-        ["Z 轴重复性", "≤ 0.001 mm（共焦模式）"],
-        ["适用特征", "2D 平面尺寸 + 厚度、台阶段差、共面度、盲孔深度"],
-        ["典型场景", "IC/QFN 封装共面度、精密五金件高度与 2D 复合检测"],
-        ["软件生态", "统一坐标系输出 2D + 3D 联合判定报告"]
+        ["测量视野", "34 × 29 mm（高倍率双远心光学系统）"],
+        ["测量精度", "(2 + L/100) μm · 重复精度 ±1 μm"],
+        ["测量节拍", "≤ 1.8 s / 件（支持 CAD 导入自动匹配）"],
+        ["光学照明", "远心平行绿光底光 + 可选升降 180° 环形表面光"],
+        ["适用特征", "小模数齿轮、精密冲压轮廓、陶瓷基片、微槽宽"],
+        ["工装要求", "平面件免工装直放，支持同屏多件批量识别"]
+      ]
+    },
+    "WTX-SC100X80": {
+      series: "sc",
+      code: "WTX-SC100X80",
+      short: "SC100×80 标准视野",
+      img: "sc-machine.webp",
+      title: "WTX-SC100X80 标准大视野一键式闪测仪",
+      slogan: "100×80 mm 通用黄金视野，2000万像素极速闪测",
+      badge: "经典畅销 · 标准大视野",
+      rangeShort: "100 × 80 mm",
+      accShort: "(3 + L/100) μm",
+      cycleShort: "≤ 2.0 s / 件",
+      fitScene: "通用五金件、端子、螺丝、冲压与注塑件批量检",
+      keynotes: [
+        ["100×80", "mm", "通用黄金大视野一次成像"],
+        ["2000万", "px", "USB3.0 高像素 + 双远心镜头"],
+        ["≤ 2.0", "s", "单键触发全尺寸快速出数"]
+      ],
+      summary: "浙江匠选经典畅销标准机型，标配 2000 万像素工业相机、0.108× 低畸变双远心镜头及平行背光，覆盖绝大多数中小尺寸五金与塑胶件的产线快检需求。",
+      specs: [
+        ["测量视野", "100 × 80 mm（0.108× 双远心镜头 + 2000 万相机）"],
+        ["测量精度", "(3 + L/100) μm · 重复精度 ±1 ~ ±2 μm"],
+        ["测量节拍", "≤ 2.0 s / 件（支持上百个尺寸同屏并发测量）"],
+        ["光学照明", "远心平行轮廓底光 + 可选多角度环形表面光"],
+        ["适用特征", "常规五金冲压件、螺钉螺母、齿轮、注塑结构件"],
+        ["工装要求", "工件任意角度平放即可触发，无需精确定位治具"]
+      ]
+    },
+    "WTX-SC190X127": {
+      series: "sc",
+      code: "WTX-SC190X127",
+      short: "SC190×127 宽幅视野",
+      img: "sc-machine.webp",
+      title: "WTX-SC190X127 宽幅大视野一键式闪测仪",
+      slogan: "190×127 mm 宽幅全景，中大型件免拼接一次出数",
+      badge: "宽幅大视野 · 工业主力",
+      rangeShort: "190 × 127 mm",
+      accShort: "(5 + L/100) μm",
+      cycleShort: "≤ 2.5 s / 件",
+      fitScene: "中大型冲压件、扁平结构件、多工位排料同屏测",
+      keynotes: [
+        ["190×127", "mm", "宽幅全景视野免拼接"],
+        ["5.0", "μm", "示值精度 (5 + L/100) μm"],
+        ["≤ 2.5", "s", "中大件一次成像整件出数"]
+      ],
+      summary: "面向中大型零件与多件同屏批量检测打造，190×127 mm 宽幅远心视野一次覆盖完整轮廓，无需机械移动拼接，大幅压缩质检与产线抽检节拍。",
+      specs: [
+        ["测量视野", "190 × 127 mm（另可选 186×186 mm 方形大视野）"],
+        ["测量精度", "(5 + L/100) μm · 重复精度 ±2 ~ ±3 μm"],
+        ["测量节拍", "≤ 2.5 s / 件（一次成像免平台拼接移动）"],
+        ["光学照明", "大口径准直平行底光 + 程控表面环形光"],
+        ["适用特征", "中大型冲压板件、汽车接插件、联排多件批量检测"],
+        ["工装要求", "支持整盘平放，按需配轻量级限位定位板"]
+      ]
+    },
+    "WTX-SC271X203": {
+      series: "sc",
+      code: "WTX-SC271X203",
+      short: "SC271×203 超大视野",
+      img: "sc-machine.webp",
+      title: "WTX-SC271X203 超大视野旗舰闪测仪",
+      slogan: "271×203 mm 超大视野，6500万+ 像素整件全景闪测",
+      badge: "超大视野旗舰",
+      rangeShort: "271 × 203 mm",
+      accShort: "(6 + L/100) μm",
+      cycleShort: "≤ 3.0 s / 件",
+      fitScene: "大型钣金件、法兰、电机端盖、链条连接片全检",
+      keynotes: [
+        ["271×203", "mm", "超大口径全景一次成像"],
+        ["6500万+", "px", "万兆网超高像素工业相机"],
+        ["≤ 3.0", "s", "大尺寸零件整件秒级判定"]
+      ],
+      summary: "配备 6500 万–8000 万级万兆网工业相机与超大口径双远心镜头，271×203 mm 超宽阔视野专为大型钣金件、法兰、电机端盖及整盘工装一次成像而设。",
+      specs: [
+        ["测量视野", "271 × 203 mm（超大口径低畸变双远心光路）"],
+        ["相机系统", "6500 万 / 8000 万级万兆网高速高分辨率相机"],
+        ["测量精度", "(6 + L/100) μm · 重复精度 ±3 μm"],
+        ["测量节拍", "≤ 3.0 s / 件（整件全尺寸同步捕捉判定）"],
+        ["适用特征", "大型钣金冲压件、法兰盘、空压机阀板、大模组结构件"],
+        ["工装要求", "宽大载物玻璃直接平放，支持联排治具一次批量出数"]
+      ]
+    },
+    "WTX-EC2010": {
+      series: "ec",
+      code: "WTX-EC2010",
+      short: "EC2010 紧凑二次元",
+      img: "ec-machine.webp",
+      title: "WTX-EC2010 紧凑型高精度二次元影像测量仪",
+      slogan: "200×100 mm 精密行程，微小零件高倍 CNC 寻边",
+      badge: "紧凑高精度 · CNC 自动",
+      rangeShort: "200 × 100 × 150 mm",
+      accShort: "(3 + L/100) μm",
+      cycleShort: "15–35 s / 件",
+      fitScene: "小尺寸 3C 电子、微孔/弱边缘局部高倍精测",
+      keynotes: [
+        ["200×100", "mm", "X/Y 轴精密 CNC 有效行程"],
+        ["3+L/100", "μm", "微米级示值测量精度"],
+        ["8 分区", "LED", "程控智慧环形上光源"]
+      ],
+      summary: "紧凑占地的高精度全自动二次元影像测量仪，采用自动变倍远心光学与八分区独立程控上光源，专攻微小 R 角、弱对比度边缘与高精度小零件。",
+      specs: [
+        ["测量行程", "200 × 100 × 150 mm（X / Y / Z 三轴 CNC）"],
+        ["示值精度", "(3 + L/100) μm · 重复精度 ≤ 1.5 μm"],
+        ["光学照明", "自动变倍物镜 + 八分区独立程控环形表面光 + 平行底光"],
+        ["Z 轴扩展", "可选配光谱共焦 / 激光位移传感器测高度与段差"],
+        ["适用特征", "3C 微小零件、精密连接器、弱边缘与反光倒角"],
+        ["编程方式", "支持 CAD 导入与 CNC 自动走位批量巡检"]
+      ]
+    },
+    "WTX-EC3020": {
+      series: "ec",
+      code: "WTX-EC3020",
+      short: "EC3020 通用主力二次元",
+      img: "ec-machine.webp",
+      title: "WTX-EC3020 通用主力高精度二次元影像测量仪",
+      slogan: "300×200 mm 黄金行程，微米级全自动影像测量",
+      badge: "二次元主力推荐",
+      rangeShort: "300 × 200 × 200 mm",
+      accShort: "(3 + L/100) μm",
+      cycleShort: "15–45 s / 件",
+      fitScene: "精密五金、中小模具、反光件多段高倍寻边与测高",
+      keynotes: [
+        ["300×200", "mm", "黄金通用 X/Y 精密行程"],
+        ["3+L/100", "μm", "微米级示值精度"],
+        ["可选共焦", "Z 轴", "支持高度与平面度复合测"]
+      ],
+      summary: "WTX-EC 系列应用最广泛的黄金通用规格，高分辨率工业相机配变倍光学与八分区智慧表面光，可选配光谱共焦传感器实现 2D + Z 轴高度复合精测。",
+      specs: [
+        ["测量行程", "300 × 200 × 200 mm（大理石高刚性三轴 CNC）"],
+        ["示值精度", "(3 + L/100) μm · 重复精度 ≤ 1.5 μm"],
+        ["光学照明", "自动变倍光学 + 八分区独立程控上光源 + 远心底光"],
+        ["Z 轴扩展", "可选配光谱共焦位移传感器（Z 轴高度 / 台阶段差）"],
+        ["适用特征", "微小 R 角、反光金属表面边缘、模具与复杂轮廓"],
+        ["工装要求", "建议配简易限位靠块或放平治具，保障批量复测一致性"]
+      ]
+    },
+    "WTX-EC4030": {
+      series: "ec",
+      code: "WTX-EC4030",
+      short: "EC4030 大行程二次元",
+      img: "ec-machine.webp",
+      title: "WTX-EC4030 大行程高精度二次元影像测量仪",
+      slogan: "400×300 mm 宽广工作台，复杂结构件全自动巡检",
+      badge: "大行程 · 高刚性大理石",
+      rangeShort: "400 × 300 × 200 mm",
+      accShort: "(3 + L/100) μm",
+      cycleShort: "25–60 s / 件",
+      fitScene: "中大型塑胶壳体、PCB/FPC 载板、微槽精密机加件",
+      keynotes: [
+        ["400×300", "mm", "大行程花岗岩 CNC 工作台"],
+        ["3+L/100", "μm", "全程微米级示值精度"],
+        ["8 分区", "LED", "多角度程控消影照明"]
+      ],
+      summary: "加大工作台面积与大理石龙门高刚性结构，轻松容纳中大型塑胶壳体、PCB 载板及带微槽结构的机加工件，支持全自动多区域 CNC 拼接巡检。",
+      specs: [
+        ["测量行程", "400 × 300 × 200 mm（花岗岩基座 + 精密导轨）"],
+        ["示值精度", "(3 + L/100) μm · 重复精度 ≤ 2 μm"],
+        ["光学照明", "高分辨率相机 + 自动变倍物镜 + 八分区智慧环光"],
+        ["Z 轴扩展", "可选配光谱共焦位移传感器或接触式测头"],
+        ["适用特征", "中大型壳体、PCB/FPC、精密模具与多工位治具联测"],
+        ["数据生态", "内置自动对焦、寻边编程与 SPC 报表一键输出"]
+      ]
+    },
+    "WTX-EC5040": {
+      series: "ec",
+      code: "WTX-EC5040",
+      short: "EC5040 超大行程二次元",
+      img: "ec-machine.webp",
+      title: "WTX-EC5040 超大行程旗舰二次元影像测量仪",
+      slogan: "500×400 mm 全系最大测量范围，大件与整盘联测",
+      badge: "二次元最大行程旗舰",
+      rangeShort: "500 × 400 × 200 mm",
+      accShort: "(3 + L/100) μm",
+      cycleShort: "30–75 s / 件",
+      fitScene: "大型结构件、新能源部品、大治具多件自动巡检",
+      keynotes: [
+        ["500×400", "mm", "WTX-EC 全系最大测量范围"],
+        ["3+L/100", "μm", "大跨度微米级示值精度"],
+        ["多件拼盘", "CNC", "整盘全自动无人值守巡检"]
+      ],
+      summary: "WTX-EC 系列最大行程旗舰型号，500×400 mm 超大测量台面兼顾超大单件检测与多件拼盘批量自动测量，满足新能源、汽车与大型精密制造严苛公差要求。",
+      specs: [
+        ["测量行程", "500 × 400 × 200 mm（全系最大标准测量范围）"],
+        ["示值精度", "(3 + L/100) μm · 重复精度 ≤ 2 μm"],
+        ["光学照明", "高分辨率工业相机 + 自动变倍远心 + 八分区上光源"],
+        ["Z 轴扩展", "选配光谱共焦位移传感器实现 2D + 3D 高度联合测量"],
+        ["适用特征", "大型新能源结构件、大型压铸/机加件、整盘多工位巡检"],
+        ["数据生态", "支持 MES/SPC 数据追溯与自动批量判定报告"]
+      ]
+    },
+    "WTX-SPT50-40": {
+      series: "spt",
+      code: "WTX-SPT50-40",
+      short: "SPT50-40 精密3D平台",
+      img: "spt-machine.webp",
+      title: "WTX-SPT50-40 大理石精密 3D 测量平台",
+      slogan: "花岗岩稳定基座 + 3D 激光/共焦，专攻高度与共面度",
+      badge: "精密 3D 复合平台",
+      rangeShort: "500×400 级基座 · 载重 15 kg",
+      accShort: "Z 轴 ≤ 1 μm",
+      cycleShort: "5–20 s / 件",
+      fitScene: "IC/QFN 共面度、盲孔深度、台阶段差与平面度",
+      keynotes: [
+        ["15", "kg", "高刚性大理石平台最大载重"],
+        ["≤ 1", "μm", "共焦 / 激光 Z 轴微米级重复性"],
+        ["2D+3D", "复合", "点云 / 深度图 / 亮度图同步"]
+      ],
+      summary: "采用高稳定性花岗岩大理石床身与激光三角 / 光谱共焦 3D 传感系统，实时输出高帧率微米级 3D 点云与深度图，完美补齐 2D 光学不可测的段差、平面度与盲孔深。",
+      specs: [
+        ["传感架构", "高精度 3D 激光轮廓 / 光谱共焦位移传感器（可扩展 2D）"],
+        ["Z 轴重复性", "≤ 0.001 mm（共焦/高精度 3D 模式）"],
+        ["机械基座", "天然花岗岩大理石精密平台 · 最大载重 15 kg"],
+        ["输出数据", "实时 3D 点云数据、高对比深度图与亮度图"],
+        ["适用特征", "平面度、共面度、台阶段差、盲孔深度、翘曲度"],
+        ["典型行业", "IC/QFN 封装、精密五金高度、3C 中框与模组检测"]
+      ]
+    },
+    "WTX-SPT400": {
+      series: "spt",
+      code: "WTX-SPT400",
+      short: "SPT400 大行程3D平台",
+      img: "spt-machine.webp",
+      title: "WTX-SPT400 大行程大理石精密 3D 测量平台",
+      slogan: "400 mm 大行程高速 3D 扫描，覆盖大板面与模组",
+      badge: "400 mm 大行程 3D",
+      rangeShort: "最大扫描行程 400 mm",
+      accShort: "Z 轴 ≤ 1 μm",
+      cycleShort: "8–25 s / 件",
+      fitScene: "PCBA 翘曲度、电池模组/散热器平面度、大件 3D 全检",
+      keynotes: [
+        ["400", "mm", "精密伺服平台最大移动行程"],
+        ["15", "kg", "重载大理石抗震稳定基座"],
+        ["高帧率", "3D", "硬件内置 3D 算法实时出点云"]
+      ],
+      summary: "专为大尺寸工件与整板 3D 轮廓全检设计，提供 400 mm 有效移动扫描行程与 15 kg 承重能力，通过硬件内置高精度 3D 算法实现大跨度高速点云建模与公差评定。",
+      specs: [
+        ["移动行程", "最大移动扫描行程 400 mm（高精度直线模组）"],
+        ["平台载重", "最大载重 15 kg · 大理石花岗岩抗震床身"],
+        ["测量原理", "高速激光三角 3D 扫描 + 硬件内置高精度 3D 算法"],
+        ["Z 轴精度", "微米级深度解析与重复稳定性"],
+        ["适用特征", "PCB/PCBA 翘曲度、电池顶盖/散热器平面度、大件段差"],
+        ["集成能力", "支持自动上下料对接、MES 数据追溯与 SPC 分析"]
       ]
     }
   };
+
+  function resolveModelKey(k) {
+    if (k && MODELS_DB[k]) return k;
+    if (k && MODEL_ALIASES[k] && MODELS_DB[MODEL_ALIASES[k]]) return MODEL_ALIASES[k];
+    return "JX-SCC100X80-19X16";
+  }
 
   const STATUS_META = {
     OK: { label: "OK", text: "合格", color: "#059669", cls: "badge-ok" },
@@ -101,7 +432,7 @@
     ocrStatus: { available: false, bundled: false, engineLabel: "检测中…", message: "" },
     ocrBusy: false,
     meta: {
-      customer: "", sample: "", model: "WTX-SC系列", engineer: "",
+      customer: "", sample: "", model: "JX-SCC100X80-19X16", engineer: "",
       cycle: "2.4 s / 件", fixture: "免定制工装，直接平放载物玻璃",
       batchCode: "", date: new Date().toISOString().slice(0, 10),
       uiStyle: "glass", embed3d: true
@@ -2816,6 +3147,7 @@
 
   function renderMeta() {
     if (document.activeElement !== $("docTitleInput")) $("docTitleInput").value = cs.title || "未命名检测报告";
+    cs.meta.model = resolveModelKey(cs.meta.model);
     [["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"], ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"], ["mUiStyle", "uiStyle"]]
       .forEach(([id, k]) => { const el = $(id); if (el && document.activeElement !== el) el.value = cs.meta[k] || (k === "uiStyle" ? "glass" : ""); });
     const e3d = $("mEmbed3d");
@@ -2891,7 +3223,7 @@
   function loadTwoFaceDemo() {
     cs.projectId = ""; cs.title = "精密连接件(正面+侧面)-检测报告";
     cs.meta.customer = "廊坊精密五金示范客户"; cs.meta.sample = "阶梯连接件(正+侧)";
-    cs.meta.model = "WTX-SC系列"; cs.meta.engineer = "应用工程师";
+    cs.meta.model = "JX-SCC100X80-19X16"; cs.meta.engineer = "应用工程师";
     cs.meta.cycle = "2.42 s / 面"; cs.meta.fixture = "正面免工装，侧面配简易 L 型靠山块";
     cs.meta.batchCode = "20261201";
 
@@ -2961,7 +3293,7 @@
   async function resetBlankProject(saveBefore = true) {
     if (saveBefore) await saveProjectNow(true);
     cs.projectId = ""; cs.title = "未命名检测报告";
-    cs.meta = { customer: "", sample: "", model: "WTX-SC系列", engineer: "", cycle: "2.4 s / 件", fixture: "免定制工装，直接平放载物玻璃", batchCode: "", date: new Date().toISOString().slice(0, 10) };
+    cs.meta = { customer: "", sample: "", model: "JX-SCC100X80-19X16", engineer: "", cycle: "2.4 s / 件", fixture: "免定制工装，直接平放载物玻璃", batchCode: "", date: new Date().toISOString().slice(0, 10), uiStyle: "glass", embed3d: true };
     cs.left = { src: "", name: "", diskPath: "", w: 0, h: 0, pdfPages: 1, pdfPage: 0, _pdfB64: "", tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
     const v1 = createView("正面", "v1");
     cs.views = [v1]; cs.activeViewId = v1.id;
@@ -2990,19 +3322,24 @@
     }
     return btoa(bin);
   }
-  async function loadHeroPosterDataUrlAsync() {
-    if (_cachedHeroWebpDataUrl) return _cachedHeroWebpDataUrl;
+  const _cachedModelWebpMap = {};
+  async function loadModelAssetDataUrlAsync(fileName) {
+    const fn = fileName || "scc100-hero.webp";
+    if (_cachedModelWebpMap[fn]) return _cachedModelWebpMap[fn];
     try {
-      const url = new URL("assets/scc100-hero.webp", window.location.href).href;
+      const url = new URL("assets/" + fn, window.location.href).href;
       const resp = await fetch(url);
       if (!resp.ok) return "";
       const buf = await resp.arrayBuffer();
-      _cachedHeroWebpDataUrl = "data:image/webp;base64," + uint8ToBase64(new Uint8Array(buf));
-      return _cachedHeroWebpDataUrl;
+      _cachedModelWebpMap[fn] = "data:image/webp;base64," + uint8ToBase64(new Uint8Array(buf));
+      return _cachedModelWebpMap[fn];
     } catch (e) {
-      console.warn("loadHeroPosterDataUrlAsync failed:", e);
+      console.warn("loadModelAssetDataUrlAsync failed:", fn, e);
       return "";
     }
+  }
+  async function loadHeroPosterDataUrlAsync() {
+    return loadModelAssetDataUrlAsync("scc100-hero.webp");
   }
   async function load3dShowroomGzB64Async() {
     if (_cached3dGzB64) return _cached3dGzB64;
@@ -3089,15 +3426,21 @@
     const hasBoth = !!(bpInline && hasAnyShot);
     const customer = cs.meta.customer || "客户";
     const sample = cs.meta.sample || "精密待测零件";
-    const modelKey = cs.meta.model || "WTX-SC系列";
+    const modelKey = resolveModelKey(cs.meta.model);
+    const modelInfo = MODELS_DB[modelKey];
     const engineer = cs.meta.engineer || "应用工程师";
     const dateStr = cs.meta.date || new Date().toISOString().slice(0, 10);
     const cycle = cs.meta.cycle || "≤ 2.5 s / 件";
     const fixture = cs.meta.fixture || "免定制工装，直接平放载物玻璃";
     const uiStyle = cs.meta.uiStyle === "industrial" ? "industrial" : "glass";
-    const heroPosterSrc = isPreview
-      ? new URL("assets/scc100-hero.webp", window.location.href).href
-      : await loadHeroPosterDataUrlAsync();
+    const assetFiles = [...new Set(Object.values(MODELS_DB).map(m => m.img).filter(Boolean))];
+    const modelImgs = {};
+    for (const fn of assetFiles) {
+      modelImgs[fn] = isPreview
+        ? new URL("assets/" + fn, window.location.href).href
+        : await loadModelAssetDataUrlAsync(fn);
+    }
+    const heroPosterSrc = modelImgs[modelInfo.img] || modelImgs["scc100-hero.webp"] || "";
     const model3dUrl = (want3d && isPreview)
       ? (new URL("assets/model-3d-scc100.html", window.location.href).href + "#embed=1&ui=" + uiStyle)
       : "";
@@ -3107,13 +3450,13 @@
     const payload = {
       customer, sample, model: modelKey, engineer, date: dateStr, cycle, fixture, uiStyle,
       batchCode: cs.meta.batchCode || "", maxTrials, items: exportItems, views: exportViews,
-      models: MODELS_DB, blueprint: { src: bpInline || "", name: cs.left.name || "客户图纸" },
+      series: MODEL_SERIES, models: MODELS_DB, modelImgs, blueprint: { src: bpInline || "", name: cs.left.name || "客户图纸" },
       model3dUrl, has3dAsset
     };
 
     const spcTitle = maxTrials >= 2 ? `${maxTrials}次重复性SPC` : "实测偏差";
-    const modelBtns = Object.entries(MODELS_DB).map(([k, m]) =>
-      `<button type="button" class="${k === modelKey ? "active" : ""}" data-model="${esc(k)}">${esc(m.short)}${k === modelKey ? `<span class="m-rec-tag">（推荐）</span>` : ""}</button>`
+    const seriesBtns = Object.values(MODEL_SERIES).map(s =>
+      `<button type="button" class="${s.id === modelInfo.series ? "active" : ""}" data-series="${esc(s.id)}">${esc(s.label)}</button>`
     ).join("");
 
     return `<!DOCTYPE html>
@@ -3523,6 +3866,23 @@ body.is-col-resizing,body.is-col-resizing *{cursor:col-resize!important;user-sel
 .p3-nav-tabs button.active{background:transparent;color:#0f172a;font-weight:700;box-shadow:none}
 .p3-nav-tabs button.active::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:#0f172a;border-radius:2px}
 .p3-nav-tabs .m-rec-tag{display:none}
+.p3-subbar{position:sticky;top:54px;z-index:19;padding:8px clamp(20px,4vw,56px);background:rgba(248,250,252,.92);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:1px solid rgba(15,23,42,.06);display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.p3-var-btn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 12px;border-radius:999px;border:1px solid #e2e8f0;background:#ffffff;color:#475569;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;transition:all .16s var(--ease)}
+.p3-var-btn:hover{border-color:#94a3b8;color:#0f172a}
+.p3-var-btn.active{background:#0f172a;border-color:#0f172a;color:#ffffff;box-shadow:0 4px 12px rgba(15,23,42,.18)}
+.p3-var-rec{font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;background:rgba(37,99,235,.12);color:#2563eb}
+.p3-var-btn.active .p3-var-rec{background:rgba(56,189,248,.24);color:#7dd3fc}
+.p3-cmp-wrap{margin-top:34px;padding-top:26px;border-top:1px solid #e2e8f0}
+.p3-cmp-tbl{width:100%;border-collapse:collapse;font-size:13px;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden}
+.p3-cmp-tbl th{background:#f8fafc;color:#64748b;font-size:11.5px;font-weight:700;text-align:left;padding:10px 14px;border-bottom:1px solid #e2e8f0;white-space:nowrap}
+.p3-cmp-tbl td{padding:11px 14px;border-bottom:1px solid #f1f5f9;color:#334155;vertical-align:middle}
+.p3-cmp-tbl tbody tr{cursor:pointer;transition:background .14s}
+.p3-cmp-tbl tbody tr:hover{background:#f8fafc}
+.p3-cmp-tbl tbody tr.is-cur{background:#eff6ff}
+.p3-cmp-tbl tbody tr.is-cur td{color:#0f172a;font-weight:600}
+.p3-cmp-code{font-family:Consolas,monospace;font-weight:800;color:#0f172a;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.p3-cmp-tag{font-family:inherit;font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:999px;background:#dbeafe;color:#1d4ed8}
+.p3-hero-img.is-card{border-radius:16px;box-shadow:0 24px 48px -18px rgba(15,23,42,.24);filter:none}
 
 /* Act 1：纯白满屏旗舰海报（仅 3 项极简排版 + 巨幅纯净实机，零贴纸零噪音） */
 .p3-poster{position:relative;min-height:calc(100vh - 54px);display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#ffffff 0%,#ffffff 76%,#f7f9fc 100%);overflow:hidden}
@@ -4318,38 +4678,29 @@ html[data-ui="industrial"] .emo-pfx{display:none}
       <div class="p3-shell" id="sec-model">
         <header class="p3-nav">
           <div class="p3-nav-brand"><strong>WTX</strong><span>METROLOGY</span></div>
-          <nav class="p3-nav-tabs" id="model-seg" aria-label="机型切换">${modelBtns}</nav>
+          <nav class="p3-nav-tabs" id="series-seg" aria-label="产品系列切换">${seriesBtns}</nav>
         </header>
+        <div class="p3-subbar" id="model-seg" aria-label="同系列细分型号切换"></div>
 
-        <!-- Act 1：满屏纯净旗舰海报（左巨幅实机 · 右三行极简排版，无贴纸无卡片噪音） -->
+        <!-- Act 1：满屏纯净旗舰海报（全系 12 款机型统一旗舰视觉：左高清实机 · 右极简排版） -->
         <section class="p3-poster" id="p3-poster">
           <div class="p3-hero">
             <div class="p3-hero-art">
               <div class="p3-hero-shadow" aria-hidden="true"></div>
-              ${heroPosterSrc ? `<img class="p3-hero-img" src="${heroPosterSrc}" alt="WTX JX-SCC100 双视野一键式闪测仪"/>` : ""}
+              <img class="p3-hero-img" id="p3-hero-img" src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/>
             </div>
             <div class="p3-hero-copy">
-              <h1 class="p3-title"><span class="p3-brand">WTX</span><span class="p3-model">JX-SCC100</span></h1>
-              <p class="p3-sub">双视野一键闪测，两秒出数</p>
-              ${has3dAsset ? `<div class="p3-acts">
-                <button type="button" class="p3-link-primary" id="p3-btn-try">体验使用 <span class="p3-link-arr">›</span></button>
-                <button type="button" class="p3-link-sec" id="p3-btn-demo">自动演示 <span class="p3-link-arr">›</span></button>
-              </div>` : ""}
+              <h1 class="p3-title" id="p3-hero-title"><span class="p3-brand">WTX</span><span class="p3-model">${esc(modelInfo.code)}</span></h1>
+              <p class="p3-sub" id="p3-hero-sub">${esc(modelInfo.slogan)}</p>
+              <div class="p3-acts" id="p3-hero-acts"></div>
             </div>
           </div>
-          ${has3dAsset ? `<button type="button" class="p3-scroll-cue" id="p3-btn-scroll-3d">向下滑动 · 探索 3D 单机 ↓</button>` : ""}
+          <button type="button" class="p3-scroll-cue" id="p3-btn-scroll-3d">向下滑动 · 探索详细规格 ↓</button>
         </section>
 
-        <!-- 非 SC 机型的纯净极简首屏抬头 -->
-        <section class="p3-alt-hero" id="p3-alt-hero" style="display:none;"></section>
-
-        <!-- Act 2A：三大核心指标留白声明（下滑可见，零卡片框） -->
+        <!-- Act 2A：三大核心指标留白声明（按所选型号动态更新，零卡片框） -->
         <section class="p3-keynote" id="p3-keynote">
-          <div class="p3-keynote-in">
-            <div class="p3-kn-item"><span class="p3-kn-num">100×80<small>mm</small></span><span class="p3-kn-lbl">双视野大范围全景</span></div>
-            <div class="p3-kn-item"><span class="p3-kn-num">±0.001<small>mm</small></span><span class="p3-kn-lbl">微米级重复精度</span></div>
-            <div class="p3-kn-item"><span class="p3-kn-num">≤ 2.5<small>s</small></span><span class="p3-kn-lbl">一键全尺寸出数</span></div>
-          </div>
+          <div class="p3-keynote-in" id="p3-keynote-in"></div>
         </section>
 
         <!-- Act 2B：下滑进入 360° 单机 3D 实机鉴赏 -->
@@ -5907,7 +6258,7 @@ function renderPage2Table() {
   }));
 }
 function highlightRawRow() { document.querySelectorAll("#p2-tbl-host tr[data-tr]").forEach(tr => tr.classList.toggle("active-trial", Number(tr.dataset.tr) === trialIdx)); }
-let curModelKey = D.model || Object.keys(D.models)[0] || "WTX-SC系列";
+let curModelKey = D.model || Object.keys(D.models)[0] || "JX-SCC100X80-19X16";
 let rp3dMounted = false, rp3dLoading = false, rp3dReady = false, rp3dExpanded = false, rp3dInView = false, rp3dPendingTrial = false, rp3dPendingDemo = false, rp3dInTrial = false;
 function getCurUiStyle() { return document.documentElement.getAttribute("data-ui") === "industrial" ? "industrial" : "glass"; }
 function postRp3d(msg) {
@@ -5980,18 +6331,12 @@ async function mountRp3d(expandAfter = false, startTrial = false, startDemo = fa
 }
 function enterRp3dTrial() {
   if (!D.has3dAsset) return;
-  const scBtn = document.querySelector('#model-seg button[data-model="WTX-SC系列"]');
-  if (curModelKey !== "WTX-SC系列") {
-    if (scBtn) scBtn.click(); else renderModel("WTX-SC系列");
-  }
+  if (curModelKey !== "JX-SCC100X80-19X16") renderModel("JX-SCC100X80-19X16");
   mountRp3d(true, true, false);
 }
 function enterRp3dDemo() {
   if (!D.has3dAsset) return;
-  const scBtn = document.querySelector('#model-seg button[data-model="WTX-SC系列"]');
-  if (curModelKey !== "WTX-SC系列") {
-    if (scBtn) scBtn.click(); else renderModel("WTX-SC系列");
-  }
+  if (curModelKey !== "JX-SCC100X80-19X16") renderModel("JX-SCC100X80-19X16");
   mountRp3d(true, false, true);
 }
 function toggleRp3dExpand(force) {
@@ -6010,14 +6355,10 @@ function toggleRp3dExpand(force) {
   }
 }
 function syncRp3dVisibility() {
-  const soloSec = $("#p3-solo-sec"), poster = $("#p3-poster"), keynote = $("#p3-keynote"), bentoWrap = $("#p3-bento-wrap"), altHero = $("#p3-alt-hero");
+  const soloSec = $("#p3-solo-sec");
   const m = D.models[curModelKey] || Object.values(D.models)[0];
-  const isSc = !!(m && m.has3d);
-  if (poster) poster.style.display = isSc ? "" : "none";
-  if (keynote) keynote.style.display = isSc ? "" : "none";
-  if (bentoWrap) bentoWrap.style.display = isSc ? "" : "none";
-  if (altHero) altHero.style.display = isSc ? "none" : "";
-  const show3d = !!(D.has3dAsset && isSc);
+  const isSc3d = !!(m && m.has3d);
+  const show3d = !!(D.has3dAsset && isSc3d);
   if (soloSec) soloSec.style.display = show3d ? "" : "none";
   if (!show3d && rp3dExpanded) toggleRp3dExpand(false);
   const onPage3 = curPage === 2 && show3d;
@@ -6050,8 +6391,17 @@ function scrollSlide2ToSolo(smooth = true) {
   s2.scrollTo({ top, behavior: smooth ? "smooth" : "instant" });
 }
 $("#p3-btn-scroll-3d")?.addEventListener("click", () => {
-  scrollSlide2ToSolo(true);
-  if (window.innerWidth > 860) { rp3dInView = true; mountRp3d(false, false); }
+  const m = D.models[curModelKey];
+  if (m && m.has3d && D.has3dAsset) {
+    scrollSlide2ToSolo(true);
+    if (window.innerWidth > 860) { rp3dInView = true; mountRp3d(false, false); }
+  } else {
+    const s2 = $("#slide-2"), kn = $("#p3-keynote") || $("#model-body");
+    if (s2 && kn) {
+      const top = Math.max(0, s2.scrollTop + (kn.getBoundingClientRect().top - s2.getBoundingClientRect().top) - 96);
+      s2.scrollTo({ top, behavior: "smooth" });
+    }
+  }
 });
 $("#p3-btn-try")?.addEventListener("click", enterRp3dTrial);
 $("#p3-btn-demo")?.addEventListener("click", enterRp3dDemo);
@@ -6097,17 +6447,97 @@ window.addEventListener("message", ev => {
 function renderModel(key) {
   curModelKey = D.models[key] ? key : (Object.keys(D.models)[0] || key);
   const m = D.models[curModelKey] || Object.values(D.models)[0]; if (!m) return;
-  const altHero = $("#p3-alt-hero");
-  if (altHero && !m.has3d) {
-    const jumpBtn = D.has3dAsset ? '<div class="p3-acts" style="margin-top:8px;"><button type="button" class="p3-link-primary" id="rp-3d-jump-sc">查看 WTX-SC 旗舰闪测仪与 3D 展厅 <span class="p3-link-arr">›</span></button></div>' : "";
-    altHero.innerHTML = \`<h1>\${esc(m.title)}</h1><p>\${esc(m.summary)}</p>\${jumpBtn}\`;
+  const serId = m.series || "sc";
+  const serInfo = (D.series && D.series[serId]) || { label: serId, fullLabel: m.title, bento: [] };
+
+  // 1. 同步顶栏大系列标签 + 二级同系列型号胶囊
+  document.querySelectorAll("#series-seg button[data-series]").forEach(b => b.classList.toggle("active", b.dataset.series === serId));
+  const siblings = Object.entries(D.models).filter(([, x]) => x.series === serId);
+  const mSeg = $("#model-seg");
+  if (mSeg) {
+    mSeg.innerHTML = siblings.map(([k, x]) =>
+      \`<button type="button" class="p3-var-btn\${k === curModelKey ? " active" : ""}" data-model="\${esc(k)}"><span>\${esc(x.short)}</span>\${k === D.model ? '<span class="p3-var-rec">本案推荐</span>' : ""}</button>\`
+    ).join("");
   }
-  const headTitle = m.has3d ? "技术规格 · " + m.title : "技术规格";
-  $("#model-body").innerHTML = \`<div class="p3-spec-head"><h3>\${esc(headTitle)}</h3><span class="badge badge-blue">\${esc(m.badge)}</span></div>\${m.has3d ? \`<p class="p3-spec-sum">\${esc(m.summary)}</p>\` : ""}<div class="spec-grid">\${m.specs.map(([k,v]) => \`<div class="spec-c"><span>\${esc(k)}</span><strong>\${esc(v)}</strong></div>\`).join("")}</div>\`;
-  $("#rp-3d-jump-sc")?.addEventListener("click", () => {
-    const scBtn = document.querySelector('#model-seg button[data-model="WTX-SC系列"]');
-    if (scBtn) scBtn.click();
-    else renderModel("WTX-SC系列");
+
+  // 2. 更新满屏旗舰首屏海报（真机图、型号大字、定位语与动作链接）
+  const heroImg = $("#p3-hero-img");
+  if (heroImg) {
+    const src = (D.modelImgs && D.modelImgs[m.img]) || "";
+    heroImg.src = src;
+    heroImg.alt = m.title || curModelKey;
+    heroImg.style.display = src ? "block" : "none";
+    heroImg.classList.toggle("is-card", m.img === "spt-machine.webp");
+  }
+  const titleEl = $("#p3-hero-title");
+  if (titleEl) {
+    const cleanCode = (m.heroCode || m.code || curModelKey).replace(/^WTX-/, "");
+    titleEl.innerHTML = \`<span class="p3-brand">WTX</span><span class="p3-model">\${esc(cleanCode)}</span>\`;
+  }
+  const subEl = $("#p3-hero-sub");
+  if (subEl) subEl.textContent = m.slogan || m.summary || "";
+  const actsEl = $("#p3-hero-acts");
+  if (actsEl) {
+    if (m.has3d && D.has3dAsset) {
+      actsEl.innerHTML = \`<button type="button" class="p3-link-primary" id="p3-btn-try-dyn">体验使用 <span class="p3-link-arr">›</span></button><button type="button" class="p3-link-sec" id="p3-btn-demo-dyn">自动演示 <span class="p3-link-arr">›</span></button>\`;
+      $("#p3-btn-try-dyn")?.addEventListener("click", enterRp3dTrial);
+      $("#p3-btn-demo-dyn")?.addEventListener("click", enterRp3dDemo);
+    } else {
+      const jump3d = D.has3dAsset ? \`<button type="button" class="p3-link-sec" id="rp-3d-jump-sc">查看双视野闪测仪 3D 展厅 <span class="p3-link-arr">›</span></button>\` : "";
+      actsEl.innerHTML = \`<button type="button" class="p3-link-primary" id="p3-btn-spec-jump">查看完整技术规格 <span class="p3-link-arr">›</span></button>\${jump3d}\`;
+      $("#p3-btn-spec-jump")?.addEventListener("click", () => {
+        const s2 = $("#slide-2"), mb = $("#model-body");
+        if (s2 && mb) s2.scrollTo({ top: Math.max(0, s2.scrollTop + mb.getBoundingClientRect().top - s2.getBoundingClientRect().top - 104), behavior: "smooth" });
+      });
+      $("#rp-3d-jump-sc")?.addEventListener("click", () => renderModel("JX-SCC100X80-19X16"));
+    }
+  }
+  const cueEl = $("#p3-btn-scroll-3d");
+  if (cueEl) cueEl.textContent = (m.has3d && D.has3dAsset) ? "向下滑动 · 探索 3D 单机 ↓" : \`向下滑动 · 查看 \${m.code || curModelKey} 参数与同系列对比 ↓\`;
+
+  // 3. 更新三大 Keynote 核心数字 + 系列架构亮点
+  const knIn = $("#p3-keynote-in");
+  if (knIn && Array.isArray(m.keynotes)) {
+    knIn.innerHTML = m.keynotes.map(([num, unit, lbl]) =>
+      \`<div class="p3-kn-item"><span class="p3-kn-num">\${esc(num)}\${unit ? \`<small>\${esc(unit)}</small>\` : ""}</span><span class="p3-kn-lbl">\${esc(lbl)}</span></div>\`
+    ).join("");
+  }
+  const bentoEl = $("#p3-bento");
+  if (bentoEl && Array.isArray(serInfo.bento) && serInfo.bento.length) {
+    bentoEl.innerHTML = serInfo.bento.map(([n, h, p]) =>
+      \`<div class="p3-bento-c"><span class="p3-bento-num">\${esc(n)}</span><h4>\${esc(h)}</h4><p>\${esc(p)}</p></div>\`
+    ).join("");
+  }
+
+  // 4. 完整技术规格 + 同系列全型号交互选型对照表
+  const cmpRows = siblings.map(([k, x]) =>
+    \`<tr class="\${k === curModelKey ? "is-cur" : ""}" data-cmp-model="\${esc(k)}">
+      <td><span class="p3-cmp-code">\${esc(x.code || k)}\${k === D.model ? '<span class="p3-cmp-tag">本案推荐</span>' : ""}</span></td>
+      <td class="mono">\${esc(x.rangeShort || "—")}</td>
+      <td class="mono">\${esc(x.accShort || "—")}</td>
+      <td class="mono">\${esc(x.cycleShort || "—")}</td>
+      <td>\${esc(x.fitScene || x.slogan || "—")}</td>
+    </tr>\`
+  ).join("");
+
+  $("#model-body").innerHTML = \`
+    <div class="p3-spec-head"><h3>技术规格 · \${esc(m.title)}</h3><span class="badge badge-blue">\${esc(m.badge)}</span></div>
+    <p class="p3-spec-sum">\${esc(m.summary)}</p>
+    <div class="spec-grid">\${m.specs.map(([k,v]) => \`<div class="spec-c"><span>\${esc(k)}</span><strong>\${esc(v)}</strong></div>\`).join("")}</div>
+    <div class="p3-cmp-wrap">
+      <div class="p3-sec-hd">\${esc(serInfo.fullLabel)} · 全型号选型对照（点击任意型号切换展示）</div>
+      <div style="overflow-x:auto;">
+        <table class="p3-cmp-tbl">
+          <thead><tr><th>型号</th><th>视野 / 行程范围</th><th>测量精度</th><th>典型节拍</th><th>推荐适用场景</th></tr></thead>
+          <tbody>\${cmpRows}</tbody>
+        </table>
+      </div>
+    </div>\`;
+  $("#model-body").querySelectorAll("tr[data-cmp-model]").forEach(tr => {
+    tr.addEventListener("click", () => {
+      renderModel(tr.dataset.cmpModel);
+      $("#slide-2")?.scrollTo({ top: 0, behavior: "smooth" });
+    });
   });
   syncRp3dVisibility();
 }
@@ -6258,7 +6688,13 @@ bindStageInteractions("left");
 bindStageInteractions("right");
 $("#rp-filter")?.addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (!b) return; filterMode = b.dataset.f; $("#rp-filter").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderListAndChips(); });
 $("#spc-scale-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-scale]"); if (!b) return; spcScale = b.dataset.scale; renderSpc(); });
-$("#model-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-model]"); if (!b) return; $("#model-seg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); renderModel(b.dataset.model); });
+$("#series-seg")?.addEventListener("click", e => {
+  const b = e.target.closest("button[data-series]"); if (!b) return;
+  const ser = b.dataset.series;
+  const preferred = (D.models[D.model]?.series === ser) ? D.model : Object.keys(D.models).find(k => D.models[k].series === ser);
+  if (preferred) renderModel(preferred);
+});
+$("#model-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-model]"); if (!b) return; renderModel(b.dataset.model); });
 $("#p2-mode-seg")?.addEventListener("click", e => { const b = e.target.closest("button[data-m]"); if (!b) return; p2Mode = b.dataset.m; $("#p2-mode-seg").querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b)); closeLocPopover(); renderPage2Table(); });
 $("#tlp-close")?.addEventListener("click", closeLocPopover);
 const jumpFromLocPop = () => {
@@ -7034,8 +7470,8 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
   async function buildPrintablePdfHtmlAsync() {
     const customer = cs.meta.customer || "客户";
     const sample = cs.meta.sample || "精密待测零件";
-    const modelKey = cs.meta.model || "WTX-SC系列";
-    const modelInfo = MODELS_DB[modelKey] || MODELS_DB["WTX-SC系列"];
+    const modelKey = resolveModelKey(cs.meta.model);
+    const modelInfo = MODELS_DB[modelKey];
     const engineer = cs.meta.engineer || "应用工程师";
     const dateStr = cs.meta.date || new Date().toISOString().slice(0, 10);
     const cycle = cs.meta.cycle || "≤ 2.5 s / 件";
@@ -7044,7 +7480,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     const isInd = uiStyle === "industrial";
 
     const bpSrc = await toDataUrl(cs.left.src);
-    const heroPosterSrc = await loadHeroPosterDataUrlAsync();
+    const heroPosterSrc = await loadModelAssetDataUrlAsync(modelInfo.img || "scc100-hero.webp");
 
     // 整理全部测量面与编号后的检测项，并将每个面的图纸与实测图静态烘焙（含旋转/镜像/.jx矢量层/正立标点编号）
     const pdfItems = [];
@@ -7308,23 +7744,34 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       </section>
       ${spcPageHtml}`;
 
-    // 第 3 节：推荐检测机型彩页（纯静态 2D 旗舰排版，替代交互式 3D WebGL）
-    const isScSeries = modelKey === "WTX-SC系列";
+    // 第 3 节：推荐检测机型彩页（全系 12 款机型均配备官方实机渲染图 + 核心参数 + 同系列规格速览）
+    const serObj = MODEL_SERIES[modelInfo.series] || MODEL_SERIES.sc;
+    const siblingList = Object.values(MODELS_DB).filter(x => x.series === modelInfo.series);
     const pdfBadgeClean = (modelInfo.badge || "推荐主力机型").replace(/\s*·\s*3D\s*可交互/g, "");
-    const p3HeadingHtml = isScSeries
-      ? `<h2>JX-SCC100X80-19X16</h2><div class="pdf-p3-subhead">双视野一键式闪测仪 · WTX-SC 旗舰系列</div>`
-      : `<h2>${esc(modelInfo.title)}</h2>`;
-    const heroArtHtml = (isScSeries && heroPosterSrc)
-      ? `<div class="pdf-p3-art"><img src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/><div class="pdf-p3-shadow"></div></div>`
+    const p3HeadingHtml = `<h2>${esc(modelInfo.code || modelKey)}</h2><div class="pdf-p3-subhead">${esc(modelInfo.slogan || modelInfo.title)}</div>`;
+    const isCardImg = modelInfo.img === "spt-machine.webp";
+    const heroArtHtml = heroPosterSrc
+      ? `<div class="pdf-p3-art"><img class="${isCardImg ? "is-card" : ""}" src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/>${isCardImg ? "" : `<div class="pdf-p3-shadow"></div>`}</div>`
       : `<div class="pdf-p3-art pdf-p3-card-art">
           <div class="pdf-p3-emblem">${esc(modelKey)}</div>
           <div class="pdf-p3-emblem-sub">${esc(modelInfo.short)}</div>
           <div class="pdf-p3-emblem-tag">${esc(pdfBadgeClean)}</div>
         </div>`;
 
+    const kn0 = (modelInfo.keynotes && modelInfo.keynotes[0]) || [modelInfo.rangeShort || "—", "", "测量范围"];
+    const kn1 = (modelInfo.keynotes && modelInfo.keynotes[1]) || [modelInfo.accShort || "—", "", "测量精度"];
+
+    const siblingBarHtml = siblingList.length > 1 ? `
+      <div class="pdf-p3-family">
+        <span class="pf-lbl">${esc(serObj.label)}全系型号</span>
+        <div class="pf-chips">
+          ${siblingList.map(x => `<span class="pf-chip${x.code === modelInfo.code ? " on" : ""}"><b>${esc(x.code)}</b><i>${esc(x.rangeShort)}</i></span>`).join("")}
+        </div>
+      </div>` : "";
+
     const productPageHtml = `
       <section class="pdf-page pdf-p3">
-        ${pageHeader("03", "推荐检测机型与方案介绍", `${modelKey} · 旗舰光学配置`)}
+        ${pageHeader("03", "推荐检测机型与方案介绍", `${modelKey} · ${serObj.label}`)}
         <div class="pdf-p3-body">
           ${heroArtHtml}
           <div class="pdf-p3-copy">
@@ -7332,8 +7779,8 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
             ${p3HeadingHtml}
             <p class="pdf-p3-summary">${esc(modelInfo.summary)}</p>
             <div class="pdf-p3-stats">
-              <div><strong class="mono">${isScSeries ? "100×80 / 19×16" : (modelKey === "WTX-EC3020" ? "300×200×200" : "2D + 3D 共焦")}</strong><span>${isScSeries ? "mm · 双视野远心光学" : (modelKey === "WTX-EC3020" ? "mm · 精密 CNC 行程" : "复合光学与激光传感")}</span></div>
-              <div><strong class="mono">${isScSeries ? "±0.001 mm" : (modelKey === "WTX-EC3020" ? "2.5+L/150 μm" : "≤ 0.001 mm")}</strong><span>${isScSeries ? "微米级重复测量精度" : (modelKey === "WTX-EC3020" ? "高精度示值误差" : "Z 轴共焦重复精度")}</span></div>
+              <div><strong class="mono">${esc(kn0[0])}${kn0[1] ? " " + esc(kn0[1]) : ""}</strong><span>${esc(kn0[2])}</span></div>
+              <div><strong class="mono">${esc(kn1[0])}${kn1[1] ? " " + esc(kn1[1]) : ""}</strong><span>${esc(kn1[2])}</span></div>
               <div><strong class="mono">${esc(cycle)}</strong><span>本案实测评估节拍</span></div>
             </div>
             <div class="pdf-spec-grid">
@@ -7342,9 +7789,10 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
             <div class="pdf-p3-fit">
               <b>本案工装与节拍落地结论：</b>${esc(fixture)}；预估单件全尺寸检测节拍 <b>${esc(cycle)}</b>。
             </div>
+            ${siblingBarHtml}
           </div>
         </div>
-        ${pageFooter("第 3 节 · 推荐机型与光学方案（PDF 静态彩页版）")}
+        ${pageFooter(`第 3 节 · ${modelInfo.code} 推荐方案与同系列选型（PDF 静态彩页版）`)}
       </section>`;
 
     // 第 4 节：检测边界、维护规范与正式签核确认栏
@@ -7564,6 +8012,7 @@ html, body { width: 297mm; background: #ffffff; color: #0f172a; font-family: "Mi
   background: radial-gradient(circle at 50% 45%, ${accentSoft}, #ffffff 74%); border-radius: 16px; padding: 14px;
 }
 .pdf-p3-art img { max-width: 96%; max-height: 146mm; object-fit: contain; position: relative; z-index: 2; }
+.pdf-p3-art img.is-card { border-radius: 12px; box-shadow: 0 12px 28px rgba(15,23,42,.18); }
 .pdf-p3-shadow { width: 58%; height: 14px; border-radius: 50%; background: radial-gradient(ellipse, rgba(15,23,42,.18), transparent 72%); margin-top: -4px; }
 .pdf-p3-card-art { border: 1.5px solid #cbd5e1; text-align: center; gap: 8px; }
 .pdf-p3-emblem { font-size: 32px; font-weight: 900; color: ${accent}; letter-spacing: -.02em; }
@@ -7586,9 +8035,23 @@ html, body { width: 297mm; background: #ffffff; color: #0f172a; font-family: "Mi
 .pdf-spec-row span { font-size: 9.5px; color: #64748b; font-weight: 700; }
 .pdf-spec-row strong { font-size: 10.8px; color: #0f172a; font-weight: 700; }
 .pdf-p3-fit {
-  padding: 9px 12px; border-radius: 9px; background: ${accentSoft}; border-left: 3.5px solid ${accent};
-  font-size: 11px; color: #1e293b;
+  padding: 8px 11px; border-radius: 9px; background: ${accentSoft}; border-left: 3.5px solid ${accent};
+  font-size: 10.5px; color: #1e293b;
 }
+.pdf-p3-family {
+  display: flex; flex-direction: column; gap: 5px; padding-top: 4px; border-top: 1px solid #e2e8f0;
+}
+.pf-lbl { font-size: 9px; font-weight: 800; color: #64748b; letter-spacing: .04em; }
+.pf-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.pf-chip {
+  display: inline-flex; align-items: baseline; gap: 4px; padding: 2.5px 7px; border-radius: 6px;
+  border: 1px solid #e2e8f0; background: #f8fafc; font-size: 9px; color: #475569;
+}
+.pf-chip b { font-family: Consolas, monospace; font-weight: 700; color: #334155; }
+.pf-chip i { font-style: normal; font-size: 8.5px; color: #64748b; }
+.pf-chip.on { background: ${accentSoft}; border-color: ${accent}; }
+.pf-chip.on b { color: ${accent}; font-weight: 800; }
+.pf-chip.on i { color: #1e293b; }
 
 /* 第 4 节：维护边界与签核栏 */
 .pdf-p4-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding-top: 4px; }
@@ -8636,8 +9099,8 @@ ${boundaryPageHtml}
     },
     {
       title: "🎯 推荐检测机型与工装",
-      sub: "对比闪测仪 / 二次元 / 3D 与治具方案",
-      prompt: "请结合本项目的零件特征、公差要求与 2D 不可测项，对比 WTX-SC 双视野闪测仪、WTX-EC3020 二次元与 WTX-SPT 3D 平台的适配性，给出最优机型组合与工装治具建议。"
+      sub: "匹配 SC 闪测 / EC 二次元 / SPT 3D 具体型号",
+      prompt: "请结合本项目的零件尺寸、公差要求与 2D 不可测项，在 WTX-SC 闪测仪（SC19×16/SC34×29/SC100×80/SCC100×80双视野/SC190×127/SC271×203）、WTX-EC 二次元（EC2010/EC3020/EC4030/EC5040）与 WTX-SPT 3D 平台（SPT50-40/SPT400）中给出最匹配的具体型号及工装治具建议。"
     },
     {
       title: "✨ 精炼工装结论短句",
@@ -8647,7 +9110,7 @@ ${boundaryPageHtml}
   ];
 
   const DEFAULT_AI_SYSTEM_PROMPT =
-    "你是 InspectStudio 精密光学尺寸检测与工业计量专家助手，熟悉 WTX-SC 双视野一键式闪测仪、WTX-EC3020 二次元影像仪、WTX-SPT 3D 测量平台、SPC 统计公差分析（极差 R / 6σ / 公差占比）与装夹工装设计。" +
+    "你是 InspectStudio 精密光学尺寸检测与工业计量专家助手，熟悉浙江匠选（WTX）全系产品：WTX-SC 一键式闪测仪（JX-SCC100X80-19X16 双视野、WTX-SC19X16、WTX-SC34X29、WTX-SC100X80、WTX-SC190X127、WTX-SC271X203）、WTX-EC 高精度二次元影像测量仪（WTX-EC2010/EC3020/EC4030/EC5040，行程 200×100 至 500×400 mm，可选光谱共焦）、WTX-SPT 大理石精密 3D 测量平台（WTX-SPT50-40/SPT400），以及 SPC 统计公差分析（极差 R / 6σ / 公差占比）与装夹工装设计。" +
     "请使用简洁、专业、结构化的中文回复。若上下文附带了当前检测项目的实测数据，请直接引用真实的序号（如 #1、#2）和数值进行分析，不要编造未测数据。";
 
   const aiState = {
@@ -8859,7 +9322,7 @@ ${boundaryPageHtml}
     lines.push(`- 报告名称：${cs.title || "未命名检测报告"}`);
     if (cs.meta.customer) lines.push(`- 客户名称：${cs.meta.customer}`);
     if (cs.meta.sample) lines.push(`- 样品名称：${cs.meta.sample}`);
-    lines.push(`- 推荐机型：${cs.meta.model || "WTX-SC系列"} · 节拍：${cs.meta.cycle || "-"} · 工装结论：${cs.meta.fixture || "-"}`);
+    lines.push(`- 推荐机型：${resolveModelKey(cs.meta.model)} · 节拍：${cs.meta.cycle || "-"} · 工装结论：${cs.meta.fixture || "-"}`);
     lines.push(`- 客户图纸：${hasBlueprint() ? `已载入（${cs.left.name}）` : "未载入（单图标注模式）"}`);
     lines.push(`- 测量面数：${cs.views.length} 个 · 总检测项：${all.length} 项（已标点 ${pr.boundCnt}/${pr.allCount}）`);
     if (pr.missingReq.length) {
