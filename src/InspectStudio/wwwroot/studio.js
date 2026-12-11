@@ -3673,7 +3673,26 @@
         ? (it.outOfTolCount ? `${it.outOfTolCount}次偶超，需复核` : "近边界，需关注")
         : (it.status === "NG" ? `超差${devStr ? `(${devStr})` : ""}` : (it.status === "UNMEAS" ? "2D不可测，需3D/工装" : "待实测")));
     const shortDesc = manualNote ? `${shortVerdict} · ${manualNote}` : shortVerdict;
-    return { locLabel, locShort, devStr, dataDesc, verdictDesc, shortDesc, fullDesc, cap };
+    const cleanNote = manualNote.replace(/[。；;]+$/, "");
+    let actionShort = "";
+    if (it.status === "OK") {
+      if (cap.cpk != null && cap.cpk < 1.33) actionShort = "全数在公差内，建议优化对中/稳定性";
+      else if (cap.cpk != null && cap.cpk >= 1.67) actionShort = "居中稳定，制程能力卓越";
+      else actionShort = "稳定落于公差带，判定合格";
+    } else if (it.status === "RISK") {
+      actionShort = cleanNote
+        ? `${cleanNote}，建议复核装夹/阈值`
+        : (it.outOfTolCount > 0 ? `${it.outOfTolCount} 次偶超，建议复核装夹/阈值` : "逼近公差边界，建议复核定位");
+    } else if (it.status === "NG") {
+      actionShort = cleanNote
+        ? `${cleanNote}，需排查加工/基准`
+        : (it.outOfTolCount > 0 ? `${it.outOfTolCount} 次超差，需排查加工/基准` : "超出图纸公差，需排查工艺基准");
+    } else if (it.status === "UNMEAS") {
+      actionShort = "2D 不可直测，需 3D 或翻面治具";
+    } else {
+      actionShort = "待补录实测数据";
+    }
+    return { locLabel, locShort, devStr, dataDesc, verdictDesc, shortDesc, fullDesc, actionShort, manualNote: cleanNote, cap };
   }
 
   function buildOverallReportNarrative({ items = [], views = [], modelInfo, cycle, fixture, customer, sample }) {
@@ -8380,11 +8399,11 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     </svg>`;
   }
 
-  // 基恩士 IM-8000 风格：时序趋势图 (Trend Graph)
-  function buildPdfSpcSvg(it, height = 118, W = 310) {
+  // 基恩士 IM-8000 风格：时序趋势图 (Trend Graph) — 宽松清晰高对比版
+  function buildPdfSpcSvg(it, height = 186, W = 390) {
     const trials = Array.isArray(it.trials) ? it.trials.filter(v => Number.isFinite(v)) : [];
     if (trials.length < 2) return "";
-    const H = height, pl = 44, pr = 10, pt = 14, pb = 20;
+    const H = height, pl = 52, pr = 14, pt = 22, pb = 24;
     const pw = W - pl - pr, ph = H - pt - pb;
     const hasTol = it.nom != null && it.up != null && it.low != null && (it.up - it.low) > 0;
     const usl = hasTol ? Number(it.nom) + Number(it.up) : null;
@@ -8393,7 +8412,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     const vals = trials.slice();
     if (hasTol) vals.push(usl, lsl, Number(it.nom));
     let yMin = Math.min(...vals), yMax = Math.max(...vals);
-    const padY = Math.max((yMax - yMin) * 0.16, hasTol ? (usl - lsl) * 0.14 : 0.002);
+    const padY = Math.max((yMax - yMin) * 0.16, hasTol ? (usl - lsl) * 0.15 : 0.002);
     yMin -= padY; yMax += padY;
     const toX = idx => pl + (trials.length <= 1 ? pw / 2 : (idx / (trials.length - 1)) * pw);
     const toY = v => pt + (1 - (v - yMin) / Math.max(1e-9, yMax - yMin)) * ph;
@@ -8401,38 +8420,40 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     const pts = trials.map((v, i) => `${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(" ");
     const dots = trials.map((v, i) => {
       const oot = hasTol && (v > usl + 1e-9 || v < lsl - 1e-9);
-      return `<circle cx="${toX(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="${oot ? 3.4 : 2.1}" fill="${oot ? "#dc2626" : "#2563eb"}" stroke="#fff" stroke-width="0.8"/>`;
+      return `<circle cx="${toX(i).toFixed(1)}" cy="${toY(v).toFixed(1)}" r="${oot ? 4.3 : 2.5}" fill="${oot ? "#dc2626" : "#2563eb"}" stroke="#fff" stroke-width="${oot ? 1.2 : 0.8}"/>`;
     }).join("");
 
-    return `<svg class="pdf-spc-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
-      ${hasTol ? `<rect x="${pl}" y="${toY(usl).toFixed(1)}" width="${pw}" height="${Math.max(1, toY(lsl) - toY(usl)).toFixed(1)}" fill="#ecfdf5" opacity="0.72"/>` : ""}
-      <line x1="${pl}" y1="${pt}" x2="${pl}" y2="${H - pb}" stroke="#94a3b8" stroke-width="1"/>
-      <line x1="${pl}" y1="${H - pb}" x2="${W - pr}" y2="${H - pb}" stroke="#94a3b8" stroke-width="1"/>
+    return `<svg class="pdf-spc-svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
+      ${hasTol ? `<rect x="${pl}" y="${toY(usl).toFixed(1)}" width="${pw}" height="${Math.max(1, toY(lsl) - toY(usl)).toFixed(1)}" fill="#ecfdf5" opacity="0.78"/>` : ""}
+      <line x1="${pl}" y1="${pt}" x2="${pl}" y2="${H - pb}" stroke="#94a3b8" stroke-width="1.1"/>
+      <line x1="${pl}" y1="${H - pb}" x2="${W - pr}" y2="${H - pb}" stroke="#94a3b8" stroke-width="1.1"/>
       ${hasTol ? `
-        <line x1="${pl}" y1="${toY(usl).toFixed(1)}" x2="${W - pr}" y2="${toY(usl).toFixed(1)}" stroke="#dc2626" stroke-width="1.05" stroke-dasharray="3,2"/>
-        <line x1="${pl}" y1="${toY(lsl).toFixed(1)}" x2="${W - pr}" y2="${toY(lsl).toFixed(1)}" stroke="#dc2626" stroke-width="1.05" stroke-dasharray="3,2"/>
-        <line x1="${pl}" y1="${toY(Number(it.nom)).toFixed(1)}" x2="${W - pr}" y2="${toY(Number(it.nom)).toFixed(1)}" stroke="#64748b" stroke-width="0.9" stroke-dasharray="2,2"/>
-        <text x="${pl - 3}" y="${(toY(usl) + 3).toFixed(1)}" text-anchor="end" font-size="8" fill="#dc2626" font-family="Consolas,monospace">${usl.toFixed(3)}</text>
-        <text x="${pl - 3}" y="${(toY(lsl) + 3).toFixed(1)}" text-anchor="end" font-size="8" fill="#dc2626" font-family="Consolas,monospace">${lsl.toFixed(3)}</text>
+        <line x1="${pl}" y1="${toY(usl).toFixed(1)}" x2="${W - pr}" y2="${toY(usl).toFixed(1)}" stroke="#dc2626" stroke-width="1.25" stroke-dasharray="4,3"/>
+        <line x1="${pl}" y1="${toY(lsl).toFixed(1)}" x2="${W - pr}" y2="${toY(lsl).toFixed(1)}" stroke="#dc2626" stroke-width="1.25" stroke-dasharray="4,3"/>
+        <line x1="${pl}" y1="${toY(Number(it.nom)).toFixed(1)}" x2="${W - pr}" y2="${toY(Number(it.nom)).toFixed(1)}" stroke="#64748b" stroke-width="1" stroke-dasharray="2,3"/>
+        <text x="${pl - 5}" y="${(toY(usl) + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="#dc2626" font-family="Consolas,monospace">${usl.toFixed(3)}</text>
+        <text x="${pl - 5}" y="${(toY(lsl) + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="#dc2626" font-family="Consolas,monospace">${lsl.toFixed(3)}</text>
       ` : `
-        <text x="${pl - 3}" y="${pt + 6}" text-anchor="end" font-size="8" fill="#64748b" font-family="Consolas,monospace">${Math.max(...trials).toFixed(3)}</text>
-        <text x="${pl - 3}" y="${H - pb}" text-anchor="end" font-size="8" fill="#64748b" font-family="Consolas,monospace">${Math.min(...trials).toFixed(3)}</text>
+        <text x="${pl - 5}" y="${pt + 8}" text-anchor="end" font-size="9.5" fill="#64748b" font-family="Consolas,monospace">${Math.max(...trials).toFixed(3)}</text>
+        <text x="${pl - 5}" y="${H - pb}" text-anchor="end" font-size="9.5" fill="#64748b" font-family="Consolas,monospace">${Math.min(...trials).toFixed(3)}</text>
       `}
-      <line x1="${pl}" y1="${toY(meanVal).toFixed(1)}" x2="${W - pr}" y2="${toY(meanVal).toFixed(1)}" stroke="#0284c7" stroke-width="0.9" stroke-dasharray="4,2" opacity="0.78"/>
-      <polyline fill="none" stroke="#2563eb" stroke-width="1.5" points="${pts}"/>
+      <line x1="${pl}" y1="${toY(meanVal).toFixed(1)}" x2="${W - pr}" y2="${toY(meanVal).toFixed(1)}" stroke="#0284c7" stroke-width="1.15" stroke-dasharray="5,3" opacity="0.85"/>
+      <polyline fill="none" stroke="#2563eb" stroke-width="1.85" points="${pts}"/>
       ${dots}
-      <text x="${pl}" y="9" font-size="8.2" font-weight="700" fill="#334155">时序趋势图 Trend (N=${trials.length})</text>
-      <text x="${pl}" y="${H - 5}" font-size="8" fill="#64748b" font-family="Consolas,monospace">#1</text>
-      <text x="${W - pr}" y="${H - 5}" text-anchor="end" font-size="8" fill="#64748b" font-family="Consolas,monospace">#${trials.length}</text>
+      <text x="${pl}" y="13" font-size="10.5" font-weight="800" fill="#1e293b">时序趋势图 Trend (N=${trials.length})</text>
+      <text x="${W - pr}" y="13" text-anchor="end" font-size="9" font-weight="700" fill="#0284c7">虚线=均值 μ · 红虚线=公差限</text>
+      <text x="${pl}" y="${H - 6}" font-size="9.5" fill="#64748b" font-family="Consolas,monospace">#1</text>
+      <text x="${pl + pw / 2}" y="${H - 6}" text-anchor="middle" font-size="9.5" fill="#64748b" font-family="Consolas,monospace">#${Math.round(trials.length / 2)}</text>
+      <text x="${W - pr}" y="${H - 6}" text-anchor="end" font-size="9.5" fill="#64748b" font-family="Consolas,monospace">#${trials.length}</text>
     </svg>`;
   }
 
-  // 基恩士 IM-8000 风格：频数直方图 + 正态分布拟合曲线 (Histogram + Normal Bell Curve)
-  function buildPdfHistogramSvg(it, height = 118, W = 215) {
+  // 基恩士 IM-8000 风格：频数直方图 + 正态分布拟合曲线 — 宽松清晰高对比版
+  function buildPdfHistogramSvg(it, height = 186, W = 295) {
     const trials = Array.isArray(it.trials) ? it.trials.filter(v => Number.isFinite(v)) : [];
     if (trials.length < 2) return "";
     const cap = it.cap || computeItemCapability(it);
-    const H = height, pl = 22, pr = 10, pt = 14, pb = 20;
+    const H = height, pl = 28, pr = 14, pt = 22, pb = 24;
     const pw = W - pl - pr, ph = H - pt - pb;
     const hasTol = cap.hasTol;
     const usl = cap.usl, lsl = cap.lsl;
@@ -8456,17 +8477,17 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       if (!c) return "";
       const bx0 = xMin + bi * binW, bx1 = bx0 + binW, bMid = (bx0 + bx1) / 2;
       const out = hasTol && (bMid > usl + 1e-9 || bMid < lsl - 1e-9);
-      const x = toX(bx0) + 1;
-      const bw = Math.max(2, toX(bx1) - toX(bx0) - 2);
+      const x = toX(bx0) + 1.5;
+      const bw = Math.max(3, toX(bx1) - toX(bx0) - 3);
       const bh = (c / maxCnt) * (ph * 0.86);
       const y = H - pb - bh;
-      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${out ? "#ef4444" : "#3b82f6"}" opacity="0.80"/>`;
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2.5" fill="${out ? "#ef4444" : "#3b82f6"}" opacity="0.82"/>`;
     }).join("");
 
     // 叠加正态分布拟合钟形曲线 N(μ, σ²)
     let bellPath = "";
     if (cap.std != null && cap.std > 1e-9) {
-      const steps = 36;
+      const steps = 40;
       const pts = [];
       for (let s = 0; s <= steps; s++) {
         const vx = xMin + (s / steps) * (xMax - xMin);
@@ -8475,26 +8496,26 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
         const py = H - pb - density * (ph * 0.88);
         pts.push(`${toX(vx).toFixed(1)},${py.toFixed(1)}`);
       }
-      bellPath = `<polyline fill="none" stroke="#0f172a" stroke-width="1.4" points="${pts.join(" ")}"/>`;
+      bellPath = `<polyline fill="none" stroke="#0f172a" stroke-width="1.8" points="${pts.join(" ")}"/>`;
     }
 
-    return `<svg class="pdf-spc-svg" viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
-      ${hasTol ? `<rect x="${toX(lsl).toFixed(1)}" y="${pt}" width="${Math.max(1, toX(usl) - toX(lsl)).toFixed(1)}" height="${ph}" fill="#ecfdf5" opacity="0.72"/>` : ""}
-      <line x1="${pl}" y1="${pt}" x2="${pl}" y2="${H - pb}" stroke="#94a3b8" stroke-width="1"/>
-      <line x1="${pl}" y1="${H - pb}" x2="${W - pr}" y2="${H - pb}" stroke="#94a3b8" stroke-width="1"/>
+    return `<svg class="pdf-spc-svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
+      ${hasTol ? `<rect x="${toX(lsl).toFixed(1)}" y="${pt}" width="${Math.max(1, toX(usl) - toX(lsl)).toFixed(1)}" height="${ph}" fill="#ecfdf5" opacity="0.78"/>` : ""}
+      <line x1="${pl}" y1="${pt}" x2="${pl}" y2="${H - pb}" stroke="#94a3b8" stroke-width="1.1"/>
+      <line x1="${pl}" y1="${H - pb}" x2="${W - pr}" y2="${H - pb}" stroke="#94a3b8" stroke-width="1.1"/>
       ${bars}
       ${bellPath}
       ${hasTol ? `
-        <line x1="${toX(lsl).toFixed(1)}" y1="${pt}" x2="${toX(lsl).toFixed(1)}" y2="${H - pb}" stroke="#dc2626" stroke-width="1.1" stroke-dasharray="3,2"/>
-        <line x1="${toX(usl).toFixed(1)}" y1="${pt}" x2="${toX(usl).toFixed(1)}" y2="${H - pb}" stroke="#dc2626" stroke-width="1.1" stroke-dasharray="3,2"/>
-        <text x="${toX(lsl).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="7.8" fill="#dc2626" font-family="Consolas,monospace">LSL</text>
-        <text x="${toX(usl).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="7.8" fill="#dc2626" font-family="Consolas,monospace">USL</text>
+        <line x1="${toX(lsl).toFixed(1)}" y1="${pt}" x2="${toX(lsl).toFixed(1)}" y2="${H - pb}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="4,3"/>
+        <line x1="${toX(usl).toFixed(1)}" y1="${pt}" x2="${toX(usl).toFixed(1)}" y2="${H - pb}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="4,3"/>
+        <text x="${toX(lsl).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#dc2626" font-family="Consolas,monospace">LSL</text>
+        <text x="${toX(usl).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#dc2626" font-family="Consolas,monospace">USL</text>
       ` : ""}
-      ${cap.mean != null ? `<line x1="${toX(cap.mean).toFixed(1)}" y1="${pt}" x2="${toX(cap.mean).toFixed(1)}" y2="${H - pb}" stroke="#0284c7" stroke-width="1" stroke-dasharray="2,2"/>
-        <text x="${toX(cap.mean).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="7.8" fill="#0284c7" font-family="Consolas,monospace">μ</text>` : ""}
-      <text x="${pl}" y="9" font-size="8.2" font-weight="700" fill="#334155">分布直方图 + 正态拟合</text>
-      <text x="${pl - 3}" y="${pt + 7}" text-anchor="end" font-size="7.8" fill="#64748b" font-family="Consolas,monospace">${maxCnt}</text>
-      <text x="${pl - 3}" y="${H - pb}" text-anchor="end" font-size="7.8" fill="#64748b" font-family="Consolas,monospace">0</text>
+      ${cap.mean != null ? `<line x1="${toX(cap.mean).toFixed(1)}" y1="${pt}" x2="${toX(cap.mean).toFixed(1)}" y2="${H - pb}" stroke="#0284c7" stroke-width="1.2" stroke-dasharray="3,2"/>
+        <text x="${toX(cap.mean).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#0284c7" font-family="Consolas,monospace">μ</text>` : ""}
+      <text x="${pl}" y="13" font-size="10.5" font-weight="800" fill="#1e293b">分布直方图 + 正态拟合</text>
+      <text x="${pl - 5}" y="${pt + 9}" text-anchor="end" font-size="9.5" fill="#64748b" font-family="Consolas,monospace">${maxCnt}</text>
+      <text x="${pl - 5}" y="${H - pb}" text-anchor="end" font-size="9.5" fill="#64748b" font-family="Consolas,monospace">0</text>
     </svg>`;
   }
 
@@ -8562,10 +8583,10 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
         const itemShotBase = await getShotBaseFor(rec.shotId);
         const dualCrop = !!(bpBase && rec.leftPin && itemShotBase && rec.rightPin);
         rec.cropLeft = (bpBase && rec.leftPin)
-          ? bakeItemLocationCropForPdf({ baseObj: bpBase, pin: rec.leftPin, index: rec.index, status: rec.status, outW: dualCrop ? 320 : 580, outH: 204, bg: "#ffffff" })
+          ? bakeItemLocationCropForPdf({ baseObj: bpBase, pin: rec.leftPin, index: rec.index, status: rec.status, outW: dualCrop ? 440 : 700, outH: 290, bg: "#ffffff" })
           : "";
         rec.cropRight = (itemShotBase && rec.rightPin)
-          ? bakeItemLocationCropForPdf({ baseObj: itemShotBase, pin: rec.rightPin, index: rec.index, status: rec.status, outW: dualCrop ? 320 : 580, outH: 204, bg: "#0f172a" })
+          ? bakeItemLocationCropForPdf({ baseObj: itemShotBase, pin: rec.rightPin, index: rec.index, status: rec.status, outW: dualCrop ? 440 : 700, outH: 290, bg: "#0f172a" })
           : "";
         pdfItems.push(rec);
         faceItems.push(rec);
@@ -8599,7 +8620,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       maxTrials, rangeTxt, passRate, verdictCls, verdictTitle
     } = overall;
 
-    // 挑选重点 SPC 趋势 + 直方图双图项（优先 NG / RISK / Cpk<1.33，不足补高波动项，最多 4 项/页）
+    // 挑选重点 SPC 趋势 + 直方图双图项（每页 2 项全景大卡，优先 NG / RISK / Cpk<1.33，最多 8 项）
     const spcCandidates = pdfItems
       .filter(it => (it.trials || []).length >= 2)
       .sort((a, b) => {
@@ -8612,19 +8633,20 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     const highlightSpc = spcCandidates.filter(it => it.status === "NG" || it.status === "RISK" || it.outOfTolCount > 0 || (it.cap?.cpk != null && it.cap.cpk < 1.33));
     const spcToShow = (highlightSpc.length ? highlightSpc : spcCandidates).slice(0, 8);
     const spcChunks = [];
-    for (let i = 0; i < spcToShow.length; i += 4) spcChunks.push(spcToShow.slice(i, i + 4));
+    for (let i = 0; i < spcToShow.length; i += 2) spcChunks.push(spcToShow.slice(i, i + 2));
 
-    // 显式按 A4 固定高度分页全项成绩总表（首页 11 行，续页 15 行），确保精确 Page X / Y 与零孤行断页！
+    // 显式宽松分页全项成绩总表（首页 9 行，续页 11 行），更大字号、更清晰易读
     const tblChunks = [];
     if (!pdfItems.length) {
       tblChunks.push([]);
     } else {
-      tblChunks.push(pdfItems.slice(0, 11));
-      for (let i = 11; i < pdfItems.length; i += 15) tblChunks.push(pdfItems.slice(i, i + 15));
+      tblChunks.push(pdfItems.slice(0, 9));
+      for (let i = 9; i < pdfItems.length; i += 11) tblChunks.push(pdfItems.slice(i, i + 11));
     }
 
+    // 逐项测点定位放大卡：每页 2 项全景横卡（图纸+实景大图面积近翻倍，右侧核心大字聚焦）
     const itemChunks = [];
-    for (let i = 0; i < pdfItems.length; i += 4) itemChunks.push(pdfItems.slice(i, i + 4));
+    for (let i = 0; i < pdfItems.length; i += 2) itemChunks.push(pdfItems.slice(i, i + 2));
 
     // 精确预计算每一章节页码与总页数（用于首页目录 P.XX 与每页页脚 第 X 页 / 共 Y 页）
     const pFaceStart = 2;
@@ -8678,43 +8700,46 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       return `<span class="cpk-pill ${cap.grade.cls}"><b>${esc(cap.cpkStr)}</b><i>${esc(cap.grade.label)}</i></span>`;
     };
 
-    // 第 0 节：检验成绩书正式首页封面与总体制程能力介绍（对标基恩士 IM-8000 / 蔡司 PiWeb）
+    // 第 0 节：检验成绩书正式首页封面（视觉聚焦高留白版：3 大核心 KPI + 2 条短句结论 + 极简追溯卡）
     const sealTxt = ngCount > 0 ? { en: "FAIL / NG", cn: "存在超差项", cls: "is-ng" }
       : (warnCount > 0 ? { en: "CONDITIONAL", cn: "主体合格·需关注", cls: "is-warn" }
       : { en: "PASSED", cn: "全项检验合格", cls: "is-ok" });
+    const passColor = ngCount > 0 ? "#dc2626" : (warnCount > 0 ? "#b45309" : "#059669");
 
     const coverFaceRows = overall.faceSummaries.map(f => `
       <tr>
         <td><strong>${esc(f.name)}</strong></td>
-        <td class="mono">${f.total} 项</td>
-        <td class="mono" style="color:#059669;font-weight:700;">${f.ok} 合格</td>
-        <td class="mono" style="color:${(f.ng + f.risk) ? "#b45309" : "#64748b"};font-weight:${(f.ng + f.risk) ? "700" : "500"};">${f.ng ? `${f.ng}超差` : ""}${f.ng && f.risk ? " / " : ""}${f.risk ? `${f.risk}关注` : (!f.ng ? "0" : "")}</td>
-        <td class="mono">${f.minCpk != null ? (f.minCpk > 9.99 ? ">9.99" : f.minCpk.toFixed(2)) : "—"}</td>
-        <td class="mono">${f.pinned}/${f.total} 已标点</td>
-        <td class="mono">${f.maxTrials >= 2 ? `${f.maxTrials} 次` : "单次"}</td>
+        <td class="mono"><b style="color:#059669;">${f.ok}</b> / ${f.total} 项</td>
+        <td class="mono" style="color:${(f.ng + f.risk) ? "#b45309" : "#94a3b8"};font-weight:${(f.ng + f.risk) ? "800" : "500"};">${f.ng ? `${f.ng} 超差` : ""}${f.ng && f.risk ? " · " : ""}${f.risk ? `${f.risk} 关注` : (!f.ng ? "无异常" : "")}</td>
+        <td class="mono" style="font-weight:800;color:${f.minCpk != null && f.minCpk < 1 ? "#dc2626" : (f.minCpk != null && f.minCpk < 1.33 ? "#b45309" : "#047857")};">${f.minCpk != null ? (f.minCpk > 9.99 ? ">9.99" : f.minCpk.toFixed(2)) : "—"}</td>
       </tr>`).join("");
 
     const cpkBarHtml = overall.cpkCounts.total > 0 ? `
       <div class="cov-cpk-bar">
-        <span class="ccb-lbl">制程能力 Cpk 分布（${overall.cpkCounts.total}项）</span>
-        <span class="ccb-chip ok"><b>${overall.cpkCounts.aPlus}</b> Cpk≥1.67 卓越</span>
-        <span class="ccb-chip ok2"><b>${overall.cpkCounts.a}</b> 1.33–1.67 充足</span>
-        <span class="ccb-chip warn"><b>${overall.cpkCounts.b}</b> 1.00–1.33 临界</span>
-        <span class="ccb-chip ng"><b>${overall.cpkCounts.c}</b> &lt;1.00 不足</span>
+        <span class="ccb-lbl">Cpk 分布</span>
+        <span class="ccb-chip ok"><b>${overall.cpkCounts.aPlus}</b> 卓越 ≥1.67</span>
+        <span class="ccb-chip ok2"><b>${overall.cpkCounts.a}</b> 充足 ≥1.33</span>
+        <span class="ccb-chip warn"><b>${overall.cpkCounts.b}</b> 临界 ≥1.00</span>
+        <span class="ccb-chip ng"><b>${overall.cpkCounts.c}</b> 不足 &lt;1.00</span>
       </div>` : "";
+
+    const covBullet1 = overall.attentionItems.length
+      ? `<b>重点关注（${overall.attentionItems.length} 项）：</b>${overall.attentionItems.slice(0, 4).map(i => `#${i.index} ${esc(i.name)}`).join("、")}${overall.attentionItems.length > 4 ? " 等" : ""}，详见成绩总表（${fmtPgRange(pTblStart, pTblEnd)}）${spcChunks.length ? `与 SPC 双图（${fmtPgRange(pSpcStart, pSpcEnd)}）` : ""}。`
+      : `<b>全项稳定达标：</b>全部 ${okCount} 项尺寸居中落于公差带内，过程能力优良，满足产线全检交付要求。`;
+    const covBullet2 = `<b>落地配置建议：</b>推荐 ${esc(modelInfo.code)}（${esc(modelInfo.short)}），评估节拍 ${esc(cycle)}；${esc(fixture)}。`;
 
     const coverPageHtml = `
       <section class="pdf-page pdf-cover">
         <div class="cov-top-bar">
           <div class="cov-brand"><strong>WTX</strong><span>METROLOGY · 精密光学检验成绩书 INSPECTION CERTIFICATE</span></div>
-          <div class="cov-top-meta mono">报告编号 ${esc(reportDocNo)} · ${esc(dateStr)}</div>
+          <div class="cov-top-meta mono">${esc(reportDocNo)} · ${esc(dateStr)}</div>
         </div>
 
         <div class="cov-grid">
           <div class="cov-left">
             <div class="cov-head-row">
               <div class="cov-title-blk">
-                <span class="cov-kicker">FIRST ARTICLE &amp; REPEATABILITY INSPECTION REPORT · 首页总览</span>
+                <span class="cov-kicker">FIRST ARTICLE &amp; REPEATABILITY REPORT · 首页总览</span>
                 <h1>${esc(customer)}</h1>
                 <div class="cov-sample">待测样品：<strong>${esc(sample)}</strong>${cs.meta.batchCode ? ` <span class="cov-lot mono">LOT ${esc(cs.meta.batchCode)}</span>` : ""}</div>
               </div>
@@ -8724,37 +8749,38 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
               </div>
             </div>
 
-            <div class="pdf-verdict ${verdictCls} cov-verdict">
-              <div class="pv-main">
-                <span class="pv-dot"></span>
-                <div>
-                  <strong>${esc(verdictTitle)}</strong>
-                  <p>${esc(overall.introParagraph)}</p>
-                </div>
+            <div class="cov-kpis-3">
+              <div class="cov-kpi-hero">
+                <span>一次合格率</span>
+                <strong class="mono" style="color:${passColor};">${passRate}%</strong>
+                <small>${okCount} / ${totalItems} 项合格${warnCount ? ` · ${warnCount} 项需关注` : ""}</small>
               </div>
-            </div>
-
-            <div class="cov-kpis">
-              <div class="cov-kpi"><span>合格 / 总测项</span><strong class="mono">${okCount} / ${totalItems}</strong><small>一次合格率 ${passRate}%</small></div>
-              <div class="cov-kpi"><span>测量面与重复</span><strong class="mono">${overall.faceSummaries.length}面${maxTrials >= 2 ? `×${maxTrials}次` : ""}</strong><small>已标点 ${overall.pinnedCount}/${totalItems}</small></div>
-              <div class="cov-kpi"><span>重复性极差 R</span><strong class="mono" style="font-size:10.5px;white-space:nowrap;letter-spacing:-0.02em;">${esc(rangeTxt)}</strong><small>${overall.worstUsageItem ? `峰值占公差 ${Math.round(overall.worstUsageItem.tolUsagePct)}%` : "全项统计"}</small></div>
-              <div class="cov-kpi"><span>最低 Cpk</span><strong class="mono" style="color:${overall.minCpkEntry ? overall.minCpkEntry.cap.grade.color : "#0f172a"};">${overall.minCpkEntry ? esc(overall.minCpkEntry.cap.cpkStr) : "—"}</strong><small>${overall.minCpkEntry ? `#${overall.minCpkEntry.it.index} · ${overall.minCpkEntry.cap.grade.label}` : "单次测量"}</small></div>
-              <div class="cov-kpi"><span>评估节拍</span><strong class="mono" style="font-size:12px;">${esc(cycle)}</strong><small>${esc(modelKey)}</small></div>
+              <div class="cov-kpi-hero">
+                <span>重复性极差 R</span>
+                <strong class="mono is-rng">${esc(rangeTxt)}</strong>
+                <small>${overall.faceSummaries.length} 个测量面${maxTrials >= 2 ? ` × ${maxTrials} 次实测` : " · 单次实测"}</small>
+              </div>
+              <div class="cov-kpi-hero">
+                <span>最低过程能力 Cpk</span>
+                <strong class="mono" style="color:${overall.minCpkEntry ? overall.minCpkEntry.cap.grade.color : "#0f172a"};">${overall.minCpkEntry ? esc(overall.minCpkEntry.cap.cpkStr) : "—"}</strong>
+                <small>${overall.minCpkEntry ? `#${overall.minCpkEntry.it.index} ${esc(overall.minCpkEntry.cap.grade.label)} · ${overall.cpkCounts.aPlus + overall.cpkCounts.a}/${overall.cpkCounts.total} 项充足` : "导入多次实测自动评估"}</small>
+              </div>
             </div>
 
             ${cpkBarHtml}
 
-            <div class="cov-summary-box">
-              <div class="cov-box-hd">检测总数据解读 · EXECUTIVE DATA SUMMARY</div>
-              <p><b>① 重复性与制程能力：</b>${esc(overall.repeatabilityParagraph.replace(/^[^：]+：/, ""))}</p>
-              <p><b>② 异常与重点关注：</b>${esc(overall.attentionParagraph.replace(/^重点关注特征（\d+\s*项）：/, ""))}</p>
-              <p><b>③ 推荐配置与工装：</b>${esc(overall.recommendationParagraph.replace(/^推荐机型：/, ""))}</p>
+            <div class="cov-summary-clean ${verdictCls}">
+              <div class="cov-box-hd">核心检测结论 · EXECUTIVE TAKEAWAYS</div>
+              <ul>
+                <li>${covBullet1}</li>
+                <li>${covBullet2}</li>
+              </ul>
             </div>
 
-            ${overall.faceSummaries.length ? `<div class="cov-face-wrap">
-              <div class="cov-box-hd">各测量面数据分布一览</div>
+            ${overall.faceSummaries.length >= 2 ? `<div class="cov-face-wrap">
+              <div class="cov-box-hd">分面实测概览</div>
               <table class="cov-face-tbl">
-                <thead><tr><th>测量面</th><th>总测项</th><th>合格数</th><th>关注/超差</th><th>最低 Cpk</th><th>测点定位</th><th>重复次数</th></tr></thead>
+                <thead><tr><th>测量面</th><th>合格 / 总项</th><th>关注 / 超差</th><th>最低 Cpk</th></tr></thead>
                 <tbody>${coverFaceRows}</tbody>
               </table>
             </div>` : ""}
@@ -8769,21 +8795,15 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
                 <span class="cov-mach-tag">推荐检测设备 · ${esc(modelInfo.series.toUpperCase())}</span>
                 <strong>${esc(modelInfo.code)}</strong>
                 <span>${esc(modelInfo.short)} · ${esc(modelInfo.rangeShort)}</span>
-                <small>示值精度 ${esc(modelInfo.accShort)} · 节拍 ${esc(cycle)}</small>
               </div>
             </div>
 
             <div class="cov-meta-card">
-              <div class="cov-box-hd">计量追溯与测试环境 · TRACEABILITY</div>
-              <div class="cov-meta-rows">
-                <div><span>客户单位</span><strong>${esc(customer)}</strong></div>
-                <div><span>待测样品</span><strong>${esc(sample)}</strong></div>
-                <div><span>检测设备</span><strong class="mono">${esc(modelKey)}</strong></div>
-                <div><span>设备精度</span><strong class="mono">${esc(modelInfo.accShort)}</strong></div>
+              <div class="cov-meta-list">
+                <div><span>示值精度</span><strong class="mono">${esc(modelInfo.accShort)}</strong></div>
                 <div><span>建议环境</span><strong class="mono">20℃±2℃ · 45–65%RH</strong></div>
+                <div><span>应用工程师</span><strong>${esc(engineer)}</strong></div>
                 <div><span>报告日期</span><strong class="mono">${esc(dateStr)}</strong></div>
-                <div style="grid-column:1/-1;"><span>工装装夹</span><strong>${esc(fixture)}</strong></div>
-                <div style="grid-column:1/-1;"><span>应用工程师 / 检验员</span><strong>${esc(engineer)}</strong></div>
               </div>
             </div>
           </aside>
@@ -8791,16 +8811,16 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
 
         <div class="cov-toc">
           <span><b>01</b> 图纸实测全景 <i>${fmtPgRange(pFaceStart, pFaceEnd)}</i></span>
-          <span><b>02</b> 全项检验成绩表 <i>${fmtPgRange(pTblStart, pTblEnd)}</i></span>
-          ${itemChunks.length ? `<span><b>03</b> 逐项测点定位放大 <i>${fmtPgRange(pItemStart, pItemEnd)}</i></span>` : ""}
-          ${spcChunks.length ? `<span><b>04</b> SPC 趋势与直方图 <i>${fmtPgRange(pSpcStart, pSpcEnd)}</i></span>` : ""}
+          <span><b>02</b> 检验成绩总表 <i>${fmtPgRange(pTblStart, pTblEnd)}</i></span>
+          ${itemChunks.length ? `<span><b>03</b> 逐项定位放大 <i>${fmtPgRange(pItemStart, pItemEnd)}</i></span>` : ""}
+          ${spcChunks.length ? `<span><b>04</b> SPC 趋势直方图 <i>${fmtPgRange(pSpcStart, pSpcEnd)}</i></span>` : ""}
           <span><b>${spcChunks.length ? "05" : "04"}</b> 推荐机型彩页 <i>${fmtPgRange(pProdPage, pProdPage)}</i></span>
-          <span><b>${spcChunks.length ? "06" : "05"}</b> 维护与三级签核 <i>${fmtPgRange(pMaintPage, pMaintPage)}</i></span>
+          <span><b>${spcChunks.length ? "06" : "05"}</b> 维护与签核 <i>${fmtPgRange(pMaintPage, pMaintPage)}</i></span>
           <span class="toc-pg mono">第 1 页 / 共 ${totalPdfPages} 页</span>
         </div>
       </section>`;
 
-    // 第 1 节：每个测量面独立占 1 页 A4 横版（双图对照 / 单图全景 + 底部编号与偏差速查条）
+    // 第 1 节：每个测量面独立占 1 页 A4 横版（双图对照 / 单图全景 + 清爽编号速查条）
     const facePagesHtml = facePages.map((fp, fi) => {
       const hasBoth = !!(fp.bakedLeft && fp.bakedRight);
       const imgArea = hasBoth
@@ -8825,17 +8845,16 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
 
       const legendHtml = fp.items.length
         ? `<div class="pdf-legend">
-            ${fp.items.slice(0, 18).map(it => {
+            ${fp.items.slice(0, 15).map(it => {
               const col = (STATUS_META[it.status] || {}).color || "#2563eb";
               const valStr = it.actual != null ? `${Number(it.actual).toFixed(3)} ${it.unit}` : "待测";
-              const devS = it.cap?.dev != null ? ` (${it.cap.dev >= 0 ? "+" : ""}${it.cap.dev.toFixed(3)})` : "";
               return `<div class="pdf-leg-chip">
                 <i style="background:${col}">${it.index}</i>
                 <span class="leg-name">${esc(it.name)}</span>
-                <b class="mono">${esc(valStr)}${esc(devS)}</b>
+                <b class="mono">${esc(valStr)}</b>
               </div>`;
             }).join("")}
-            ${fp.items.length > 18 ? `<div class="pdf-leg-more">其余 ${fp.items.length - 18} 项见第 02 节全项检验成绩总表</div>` : ""}
+            ${fp.items.length > 15 ? `<div class="pdf-leg-more">其余 ${fp.items.length - 15} 项见第 02 节检验成绩总表</div>` : ""}
           </div>`
         : "";
 
@@ -8850,7 +8869,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
         </section>`;
     }).join("");
 
-    // 第 2 节：对标基恩士 / 蔡司 8 列精密检验成绩总表（含 均值/偏差、Min/Max、R/6σ、Cp/Cpk、中心零点双向偏差条）
+    // 第 2 节：对标基恩士 / 蔡司 8 列精密检验成绩总表（疏朗字号 + 异常项一眼跳出）
     const renderTblRow = (it) => {
       const unit = it.unit || "mm";
       const cap = it.cap || computeItemCapability(it);
@@ -8858,13 +8877,14 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       const tolStr = (it.up != null && it.low != null) ? `+${Number(it.up).toFixed(3)} / ${Number(it.low).toFixed(3)}` : "—";
       const actStr = cap.mean != null ? `${cap.mean.toFixed(4)}` : "—";
       const devStr = cap.dev != null ? `${cap.dev >= 0 ? "+" : ""}${cap.dev.toFixed(4)}` : "—";
-      const minMaxStr = (cap.min != null && cap.max != null && cap.n >= 2)
-        ? `${cap.min.toFixed(4)} / ${cap.max.toFixed(4)}`
-        : "—";
       const rngStr = cap.range != null ? cap.range.toFixed(4) : "—";
       const s6Str = cap.sigma6 != null ? cap.sigma6.toFixed(4) : "—";
       const rowCls = it.status === "NG" ? "row-ng" : (it.status === "RISK" ? "row-warn" : "");
       const autoInfo = it.autoDesc || buildItemAutoDescription(it);
+      // OK 行保持清爽不重复印 Cpk 文字；仅异常/风险/不可测行展示高亮短评，让视觉重点瞬间跳出
+      const resSubHtml = it.status === "OK"
+        ? (autoInfo.manualNote ? `<div class="td-note">${esc(autoInfo.manualNote)}</div>` : "")
+        : `<div class="td-note is-hl">${esc(autoInfo.manualNote || autoInfo.shortDesc)}</div>`;
       return `<tr class="${rowCls}">
         <td><div class="td-feat"><span class="td-num">#${it.index}</span><div><strong>${esc(it.name)}</strong><div class="td-sub">${esc(it.viewName)} · ${esc(autoInfo.locShort)}${it.outOfTolCount ? ` · <span class="txt-ng">${it.outOfTolCount}次超差</span>` : ""}</div></div></div></td>
         <td class="mono"><div>${nomStr} <small>${esc(unit)}</small></div><div class="td-sub">${tolStr}</div></td>
@@ -8872,57 +8892,58 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
         <td class="mono td-mm"><div>${cap.min != null && cap.n >= 2 ? cap.min.toFixed(4) : "—"}</div><div class="td-sub">${cap.max != null && cap.n >= 2 ? cap.max.toFixed(4) : "单次"}</div></td>
         <td class="mono"><div>R ${rngStr}</div><div class="td-sub">6σ ${s6Str}</div></td>
         <td class="mono td-cpk"><div>Cp ${esc(cap.cpStr)}</div><div>${cpkPillOf(cap)}</div></td>
-        <td class="td-gauge">${buildPdfBulletSvg(it, 118, 22)}</td>
-        <td class="td-res">${badgeOf(it.status)}<div class="td-note">${esc(autoInfo.shortDesc)}</div></td>
+        <td class="td-gauge">${buildPdfBulletSvg(it, 122, 24)}</td>
+        <td class="td-res">${badgeOf(it.status)}${resSubHtml}</td>
       </tr>`;
     };
 
     const dataPagesHtml = tblChunks.map((chunk, ti) => {
       const isFirst = ti === 0;
       const rowsHtml = chunk.map(renderTblRow).join("");
+      const focusTags = overall.attentionItems.length
+        ? `关注项：${overall.attentionItems.slice(0, 5).map(i => `#${i.index} ${i.name}`).join("、")}${overall.attentionItems.length > 5 ? " 等" : ""}`
+        : `全部 ${okCount} 项稳定居中，无超差/边界风险项`;
       const verdictStrip = isFirst ? `
-        <div class="pdf-verdict ${verdictCls}">
-          <div class="pv-main">
+        <div class="pdf-verdict-slim ${verdictCls}">
+          <div class="pvs-l">
             <span class="pv-dot"></span>
-            <div>
-              <strong>${esc(verdictTitle)}</strong>
-              <p>${esc(overall.repeatabilityParagraph)} ${esc(overall.attentionParagraph)}</p>
-            </div>
+            <strong>${esc(verdictTitle)}</strong>
+            <span class="pvs-sep">|</span>
+            <span class="pvs-sub">${esc(focusTags)}</span>
           </div>
-          <div class="pv-kpis">
-            <div class="pv-kpi"><span>合格 / 总项</span><strong class="mono">${okCount} / ${totalItems} (${passRate}%)</strong></div>
-            <div class="pv-kpi"><span>重复性极差 R</span><strong class="mono">${esc(rangeTxt)}</strong></div>
-            <div class="pv-kpi"><span>最低 Cpk</span><strong class="mono" style="color:${overall.minCpkEntry ? overall.minCpkEntry.cap.grade.color : "#0f172a"};">${overall.minCpkEntry ? esc(overall.minCpkEntry.cap.cpkStr) : "—"}</strong></div>
+          <div class="pvs-r mono">
+            <span>极差 R <b>${esc(rangeTxt)}</b></span>
+            <span>最低 Cpk <b style="color:${overall.minCpkEntry ? overall.minCpkEntry.cap.grade.color : "#0f172a"};">${overall.minCpkEntry ? esc(overall.minCpkEntry.cap.cpkStr) : "—"}</b></span>
           </div>
         </div>` : "";
       return `
         <section class="pdf-page">
           <div class="pdf-flow-main">
-            ${pageHeader("02", `全项检验成绩总表与制程能力评估${tblChunks.length > 1 ? `（第 ${ti + 1}/${tblChunks.length} 页）` : ""}`, `${totalItems} 项 · ${maxTrials >= 2 ? `${maxTrials} 次重复性统计` : "单次实测"}`)}
+            ${pageHeader("02", `全项检验成绩总表与制程能力评估${tblChunks.length > 1 ? `（第 ${ti + 1}/${tblChunks.length} 页）` : ""}`, `${totalItems} 项 · ${maxTrials >= 2 ? `${maxTrials} 次重复统计` : "单次实测"}`)}
             ${verdictStrip}
             <table class="pdf-tbl">
               <thead>
                 <tr>
-                  <th style="width:19%;">序号 / 特征与定位</th>
+                  <th style="width:19.5%;">序号 / 特征与定位</th>
                   <th style="width:12%;">标称 / 公差</th>
                   <th style="width:11%;">均值 / 偏差</th>
                   <th style="width:9.5%;">极小 / 极大</th>
                   <th style="width:10.5%;">极差 R / 6σ</th>
                   <th style="width:10%;">Cp / Cpk</th>
-                  <th style="width:13.5%;">偏差条 (-100% 0 +100%)</th>
-                  <th style="width:14.5%;">判定与说明</th>
+                  <th style="width:14%;">偏差条 (-100% 0 +100%)</th>
+                  <th style="width:13.5%;">判定与关注</th>
                 </tr>
               </thead>
               <tbody>
-                ${rowsHtml || `<tr><td colspan="8" style="text-align:center;padding:18px;color:#64748b;">暂无实测数据表</td></tr>`}
+                ${rowsHtml || `<tr><td colspan="8" style="text-align:center;padding:24px;color:#64748b;">暂无实测数据表</td></tr>`}
               </tbody>
             </table>
           </div>
-          ${pageFooter(`第 02 节 · 全项检验成绩总表（逐项测点放大图见 ${itemChunks.length ? fmtPgRange(pItemStart, pItemEnd) : "后页"}）`, pTblStart + ti)}
+          ${pageFooter(`第 02 节 · 全项检验成绩总表（逐项放大见 ${itemChunks.length ? fmtPgRange(pItemStart, pItemEnd) : "后页"}）`, pTblStart + ti)}
         </section>`;
     }).join("");
 
-    // 第 3 节：逐项测点定位放大与能力卡片（每页 4 项 2×2 卡片，每项体现“测的哪里 + 完整统计能力 + 中文解读”）
+    // 第 3 节：逐项测点定位放大（每页 2 项全景横卡：大图加倍清晰 + 右侧大字聚焦 + 1 句行动结论）
     const itemDetailPagesHtml = itemChunks.map((chunk, pi) => {
       const startIdx = chunk[0].index, endIdx = chunk[chunk.length - 1].index;
       const cardsHtml = chunk.map(it => {
@@ -8932,59 +8953,70 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
         const stCls = it.status === "NG" ? "is-ng" : (it.status === "RISK" ? "is-warn" : (it.status === "OK" ? "is-ok" : "is-muted"));
         const nomStr = it.nom != null ? `${Number(it.nom).toFixed(3)} ${unit}` : "—";
         const tolStr = (it.up != null && it.low != null) ? `+${Number(it.up).toFixed(3)} / ${Number(it.low).toFixed(3)}` : "—";
-        const actStr = cap.mean != null ? `${cap.mean.toFixed(4)} ${unit}` : "—";
-        const rngStr = cap.range != null ? `R ${cap.range.toFixed(4)}` : "单次";
-        const mmStr = (cap.min != null && cap.max != null && cap.n >= 2) ? `${cap.min.toFixed(3)}~${cap.max.toFixed(3)}` : (cap.sigma6 != null ? `6σ ${cap.sigma6.toFixed(4)}` : "—");
+        const actNumStr = cap.mean != null ? cap.mean.toFixed(4) : "—";
+        const rngStr = cap.range != null ? cap.range.toFixed(4) : "单次";
+        const valColor = it.status === "NG" ? "#dc2626" : (it.status === "RISK" ? "#b45309" : "#0f172a");
+        const actIcon = it.status === "OK" ? "✓ " : "⚠ ";
 
         let visHtml = "";
         if (it.cropLeft && it.cropRight) {
           visHtml = `<div class="pic-vis dual">
-            <div class="pic-crop light"><span class="pic-ctag">📐 图纸测点定位</span><img src="${it.cropLeft}" alt="图纸定位"/></div>
-            <div class="pic-crop dark"><span class="pic-ctag">📷 ${esc(it.viewName)}实景测点</span><img src="${it.cropRight}" alt="实景测点"/></div>
+            <div class="pic-crop light"><span class="pic-ctag">📐 图纸定位</span><img src="${it.cropLeft}" alt="图纸定位"/></div>
+            <div class="pic-crop dark"><span class="pic-ctag">📷 ${esc(it.viewName)}实景</span><img src="${it.cropRight}" alt="实景测点"/></div>
           </div>`;
         } else if (it.cropRight || it.cropLeft) {
           const isR = !!it.cropRight;
           visHtml = `<div class="pic-vis single">
-            <div class="pic-crop ${isR ? "dark" : "light"}"><span class="pic-ctag">${isR ? `📷 ${esc(it.viewName)}实景测点局部放大` : "📐 图纸测点局部放大"}</span><img src="${isR ? it.cropRight : it.cropLeft}" alt="测点定位"/></div>
+            <div class="pic-crop ${isR ? "dark" : "light"}"><span class="pic-ctag">${isR ? `📷 ${esc(it.viewName)}实景局部放大` : "📐 图纸局部放大"}</span><img src="${isR ? it.cropRight : it.cropLeft}" alt="测点定位"/></div>
           </div>`;
         } else {
           const fbThumb = faceThumbMap[it.viewId] || "";
           visHtml = `<div class="pic-vis single">
             <div class="pic-crop light pic-unpinned">
-              <span class="pic-ctag">📍 所属测量面：${esc(it.viewName)}（未单独标点 · 详见第 01 节全景）</span>
+              <span class="pic-ctag">📍 ${esc(it.viewName)}全景（未单独标点）</span>
               ${fbThumb ? `<img src="${fbThumb}" alt="测量面全景"/>` : `<div class="pic-noimg">未导入对应测量面图片</div>`}
             </div>
           </div>`;
         }
 
-        return `<article class="pdf-item-card ${stCls}">
-          <div class="pic-hd">
-            <div class="pic-hd-l">
-              <span class="td-num">#${it.index}</span>
-              <strong>${esc(it.name)}</strong>
-              <span class="pic-loc-pill">${esc(auto.locLabel)}</span>
+        return `<article class="pdf-item-row ${stCls}">
+          <div class="pir-vis">${visHtml}</div>
+          <div class="pir-side">
+            <div class="pir-top">
+              <div class="pir-title-row">
+                <span class="td-num">#${it.index}</span>
+                <strong>${esc(it.name)}</strong>
+                ${badgeOf(it.status)}
+              </div>
+              <span class="pir-loc">${esc(auto.locLabel)}</span>
             </div>
-            <div class="pic-hd-r">
-              ${cap.cpk != null ? `<span class="cpk-pill ${cap.grade.cls}"><b>Cpk ${esc(cap.cpkStr)}</b><i>${esc(cap.grade.label)}</i></span>` : ""}
-              ${badgeOf(it.status)}
+
+            <div class="pir-hero">
+              <span class="pir-lbl">实测均值${cap.n >= 2 ? `（${cap.n}次）` : ""}</span>
+              <div class="pir-val mono" style="color:${valColor};">${esc(actNumStr)} <small>${esc(unit)}</small></div>
+              <div class="pir-nom mono">标称 ${esc(nomStr)} · 公差 ${esc(tolStr)}</div>
             </div>
+
+            <div class="pir-gauge-box">
+              <div class="pir-g-hd"><span>公差偏差条</span><b class="mono">${esc(auto.devStr || "—")}</b></div>
+              ${buildPdfBulletSvg(it, 214, 24)}
+            </div>
+
+            <div class="pir-kv">
+              <div><span>极差 R</span><strong class="mono">${esc(rngStr)}</strong></div>
+              <div><span>制程能力</span><div>${cpkPillOf(cap)}</div></div>
+            </div>
+
+            <div class="pir-verdict ${stCls}">${actIcon}${esc(auto.actionShort)}</div>
           </div>
-          ${visHtml}
-          <div class="pic-metrics">
-            <div class="pic-m"><span>标称 / 公差</span><strong class="mono">${esc(nomStr)}</strong><small class="mono">${esc(tolStr)}</small></div>
-            <div class="pic-m"><span>均值 / 偏差</span><strong class="mono">${esc(actStr)}</strong><small class="mono">${esc(auto.devStr || "—")}</small></div>
-            <div class="pic-m"><span>极差 R / 极值</span><strong class="mono">${esc(rngStr)}</strong><small class="mono">${esc(mmStr)}</small></div>
-            <div class="pic-m pic-m-gauge"><span>中心偏差条 (-100% 0 +100%)</span>${buildPdfBulletSvg(it, 114, 20)}</div>
-          </div>
-          <div class="pic-desc"><b>单项解读：</b>${esc(auto.fullDesc)}</div>
         </article>`;
       }).join("");
 
       return `
         <section class="pdf-page">
-          ${pageHeader("03", `逐项测点定位放大与数据解读（#${startIdx}–#${endIdx} · 第 ${pi + 1}/${itemChunks.length} 页）`, `局部放大 + 方位小地图 + Cpk`)}
-          <div class="pdf-item-grid cnt-${chunk.length}">${cardsHtml}</div>
-          ${pageFooter(`第 03 节 · 逐项测点定位与能力卡（#${startIdx}–#${endIdx}）`, pItemStart + pi)}
+          ${pageHeader("03", `逐项测点定位放大（#${startIdx}${endIdx !== startIdx ? `–#${endIdx}` : ""} · 第 ${pi + 1}/${itemChunks.length} 页）`, `局部高清放大 + 方位小地图`)}
+          <div class="pdf-item-rows">${cardsHtml}</div>
+          ${pageFooter(`第 03 节 · 逐项测点定位放大（#${startIdx}${endIdx !== startIdx ? `–#${endIdx}` : ""}）`, pItemStart + pi)}
         </section>`;
     }).join("");
 
@@ -8992,57 +9024,55 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     const prodSecNum = spcChunks.length ? "05" : "04";
     const maintSecNum = spcChunks.length ? "06" : "05";
 
-    // 第 4 节：基恩士 IM-8000 风格双图 SPC（左：时序趋势图 Trend · 右：频数直方图 + 正态拟合曲线 Histogram）
+    // 第 4 节：基恩士风格双图 SPC（每页 2 项全景大卡：左侧超大 Cpk 主视觉 + 4 格精炼数 + 1 句行动建议，右侧双大图！）
     const spcPageHtml = spcChunks.map((chunk, si) => {
-      const twoUp = chunk.length <= 2;
-      const svgH = twoUp ? 176 : 114;
       return `
         <section class="pdf-page">
-          ${pageHeader(spcSecNum, `${highlightSpc.length ? "异常 / 低 Cpk 项" : "关键波动项"} SPC 趋势与直方图分析${spcChunks.length > 1 ? `（${si + 1}/${spcChunks.length}）` : ""}`, `共 ${spcToShow.length} 项 · ${maxTrials} 次重复实测`)}
-          <div class="pdf-spc-page-body">
-            <div class="pdf-spc-banner">
-              <span><strong>SPC 双图规范（对标基恩士 IM 系列）：</strong>左图追踪样本时序漂移，右图展示频数直方分布与正态拟合曲线；绿色带为公差区（LSL–USL），红虚线为规格限，红点/红柱为超差样本。</span>
-              <span class="mono">Cpk ≥ 1.67 卓越 · ≥ 1.33 充足</span>
-            </div>
-            <div class="pdf-spc-grid ${twoUp ? "cols-1" : "cols-2"}">
-              ${chunk.map(it => {
-                const unit = esc(it.unit || "mm");
-                const cap = it.cap || computeItemCapability(it);
-                const minS = cap.min != null ? cap.min.toFixed(4) : "—";
-                const maxS = cap.max != null ? cap.max.toFixed(4) : "—";
-                const meanS = cap.mean != null ? cap.mean.toFixed(4) : "—";
-                const stdS = cap.std != null ? cap.std.toFixed(4) : "—";
-                const rngS = cap.range != null ? cap.range.toFixed(4) : "—";
-                const s6S = cap.sigma6 != null ? cap.sigma6.toFixed(4) : "—";
-                const spcNote = it.autoDesc ? it.autoDesc.fullDesc : (it.note || "");
-                return `<div class="pdf-spc-card">
-                  <div class="pdf-spc-top">
-                    <div class="pdf-spc-title"><span class="td-num">#${it.index}</span><strong>${esc(it.name)}</strong><span class="td-sub">（${esc(it.viewName)}）</span></div>
-                    <div class="pic-hd-r">
-                      <span class="spc-cp-tag mono">Cp ${esc(cap.cpStr)}</span>
-                      ${cpkPillOf(cap)}
-                      ${badgeOf(it.status)}
+          ${pageHeader(spcSecNum, `${highlightSpc.length ? "重点项" : "关键项"} SPC 趋势与直方图${spcChunks.length > 1 ? `（${si + 1}/${spcChunks.length}）` : ""}`, `红点/柱=超差 · 绿带=公差区`)}
+          <div class="pdf-spc-rows">
+            ${chunk.map(it => {
+              const unit = it.unit || "mm";
+              const cap = it.cap || computeItemCapability(it);
+              const auto = it.autoDesc || buildItemAutoDescription(it);
+              const stCls = it.status === "NG" ? "is-ng" : (it.status === "RISK" ? "is-warn" : (cap.cpk != null && cap.cpk < 1.33 ? "is-warn" : "is-ok"));
+              const meanS = cap.mean != null ? `${cap.mean.toFixed(4)} ${unit}` : "—";
+              const devS = cap.dev != null ? `${cap.dev >= 0 ? "+" : ""}${cap.dev.toFixed(4)}` : "—";
+              const rngS = cap.range != null ? cap.range.toFixed(4) : "—";
+              const cpS6 = `${cap.cpStr} / ${cap.sigma6 != null ? cap.sigma6.toFixed(3) : "—"}`;
+              const cpkCol = cap.grade ? cap.grade.color : "#0f172a";
+              const actIcon = (it.status === "OK" && (cap.cpk == null || cap.cpk >= 1.33)) ? "✓ " : "⚠ ";
+              return `<article class="pdf-spc-row ${stCls}">
+                <div class="spc-focus">
+                  <div class="spc-f-head">
+                    <div class="spc-f-title"><span class="td-num">#${it.index}</span><strong>${esc(it.name)}</strong></div>
+                    ${badgeOf(it.status)}
+                  </div>
+                  <div class="spc-f-sub">${esc(it.viewName)} · 标称 ${it.nom ?? "—"} ${esc(unit)}</div>
+
+                  <div class="spc-cpk-hero">
+                    <span class="sch-lbl">制程能力 Cpk</span>
+                    <div class="sch-main">
+                      <strong class="mono" style="color:${cpkCol};">${esc(cap.cpkStr)}</strong>
+                      ${cap.grade ? `<span class="sch-grade ${cap.grade.cls}">${esc(cap.grade.label)}</span>` : ""}
                     </div>
                   </div>
-                  <div class="pdf-spc-stats mono">
-                    <span>标称 ${it.nom ?? "—"} ${unit}</span>
-                    <span>均值 μ ${meanS}</span>
-                    <span>Min ${minS}</span>
-                    <span>Max ${maxS}</span>
-                    <span>σ ${stdS}</span>
-                    <span>极差 R ${rngS}</span>
-                    <span>6σ ${s6S}</span>
+
+                  <div class="spc-kv">
+                    <div><span>均值 μ</span><strong class="mono">${esc(meanS)}</strong></div>
+                    <div><span>偏离名义</span><strong class="mono">${esc(devS)}</strong></div>
+                    <div><span>极差 R</span><strong class="mono">${esc(rngS)}</strong></div>
+                    <div><span>Cp / 6σ</span><strong class="mono">${esc(cpS6)}</strong></div>
                   </div>
-                  <div class="pdf-spc-dual">
-                    <div class="pdf-spc-pane">${buildPdfSpcSvg(it, svgH, 300)}</div>
-                    <div class="pdf-spc-pane">${buildPdfHistogramSvg(it, svgH, 215)}</div>
-                  </div>
-                  ${spcNote ? `<div class="pdf-spc-note">${esc(spcNote)}</div>` : ""}
-                </div>`;
-              }).join("")}
-            </div>
+
+                  <div class="spc-action ${stCls}">${actIcon}${esc(auto.actionShort)}</div>
+                </div>
+
+                <div class="spc-chart-pane">${buildPdfSpcSvg(it, 196, 390)}</div>
+                <div class="spc-chart-pane">${buildPdfHistogramSvg(it, 196, 300)}</div>
+              </article>`;
+            }).join("")}
           </div>
-          ${pageFooter(`第 ${spcSecNum} 节 · SPC 趋势图与频数直方图分析`, pSpcStart + si)}
+          ${pageFooter(`第 ${spcSecNum} 节 · SPC 趋势图与频数直方图分析（共 ${spcToShow.length} 项重点项）`, pSpcStart + si)}
         </section>`;
     }).join("");
 
@@ -9189,8 +9219,8 @@ html, body { width: 297mm; background: #ffffff; color: #0f172a; font-family: "Mi
   font-family: Consolas, monospace; font-size: 11.5px; font-weight: 800;
 }
 .pdf-hdr-titles { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.pdf-hdr-titles strong { font-size: 15px; font-weight: 800; color: #0f172a; letter-spacing: -.01em; }
-.pdf-hdr-titles span { font-size: 11px; color: #475569; font-weight: 600; }
+.pdf-hdr-titles strong { font-size: 15px; font-weight: 800; color: #0f172a; letter-spacing: -.01em; white-space: nowrap; flex: none; }
+.pdf-hdr-titles span { font-size: 11px; color: #475569; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pdf-hdr-r { display: flex; align-items: center; gap: 12px; font-size: 10.5px; color: #475569; font-weight: 700; flex: none; }
 
 .pdf-ftr {
@@ -9222,111 +9252,128 @@ html, body { width: 297mm; background: #ffffff; color: #0f172a; font-family: "Mi
 .pdf-img-empty { color: #94a3b8; font-size: 12px; }
 
 .pdf-legend {
-  flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px;
-  padding: 6px 8px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;
+  flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
+  padding: 7px 9px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;
 }
 .pdf-leg-chip {
-  display: flex; align-items: center; gap: 5px; font-size: 9.5px; min-width: 0;
-  padding: 2.5px 5px; border-radius: 6px; background: #ffffff; border: 1px solid #e2e8f0;
+  display: flex; align-items: center; gap: 6px; font-size: 10.2px; min-width: 0;
+  padding: 3.5px 7px; border-radius: 6px; background: #ffffff; border: 1px solid #e2e8f0;
 }
 .pdf-leg-chip i {
-  font-style: normal; width: 16px; height: 16px; border-radius: 50%; flex: none;
-  display: inline-grid; place-items: center; color: #fff; font-weight: 800; font-size: 9px;
+  font-style: normal; width: 17px; height: 17px; border-radius: 50%; flex: none;
+  display: inline-grid; place-items: center; color: #fff; font-weight: 800; font-size: 9.5px;
 }
-.pdf-leg-chip .leg-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #334155; font-weight: 600; }
-.pdf-leg-chip b { flex: none; font-size: 9.5px; color: #0f172a; }
-.pdf-leg-more { grid-column: 1/-1; text-align: center; font-size: 9.5px; color: #64748b; }
+.pdf-leg-chip .leg-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #1e293b; font-weight: 700; }
+.pdf-leg-chip b { flex: none; font-size: 10.2px; color: #0f172a; }
+.pdf-leg-more { grid-column: 1/-1; text-align: center; font-size: 10px; color: #64748b; }
 
-/* 第 2 节：数据总表 + 矢量标尺 + SPC 趋势图 */
-.pdf-verdict {
+/* 第 2 节：疏朗 8 列精密成绩总表 + 一行聚焦结论条 */
+.pdf-verdict-slim {
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
-  padding: 9px 13px; border-radius: 10px; margin-bottom: 10px;
+  padding: 9px 14px; border-radius: 10px; margin-bottom: 11px;
   border: 1px solid #cbd5e1; background: #f8fafc;
 }
-.pdf-verdict.is-ok { background: #f0fdf4; border-color: #86efac; }
-.pdf-verdict.is-warn { background: #fffbeb; border-color: #fcd34d; }
-.pdf-verdict.is-ng { background: #fef2f2; border-color: #fca5a5; }
-.pv-main { display: flex; align-items: center; gap: 10px; }
+.pdf-verdict-slim.is-ok { background: #f0fdf4; border-color: #86efac; }
+.pdf-verdict-slim.is-warn { background: #fffbeb; border-color: #fcd34d; }
+.pdf-verdict-slim.is-ng { background: #fef2f2; border-color: #fca5a5; }
+.pvs-l { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.pvs-l strong { font-size: 13px; font-weight: 800; color: #0f172a; white-space: nowrap; }
+.pvs-sep { color: #cbd5e1; }
+.pvs-sub { font-size: 11px; color: #475569; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pvs-r { display: flex; align-items: center; gap: 16px; flex: none; font-size: 11px; color: #475569; }
+.pvs-r b { font-size: 12.5px; font-weight: 800; color: #0f172a; margin-left: 4px; }
 .pv-dot { width: 10px; height: 10px; border-radius: 50%; background: #059669; flex: none; }
-.pdf-verdict.is-warn .pv-dot { background: #d97706; }
-.pdf-verdict.is-ng .pv-dot { background: #dc2626; }
-.pv-main strong { font-size: 13.5px; font-weight: 800; color: #0f172a; display: block; }
-.pv-main p { font-size: 10px; color: #475569; margin-top: 2px; }
-.pv-kpis { display: flex; gap: 14px; flex: none; }
-.pv-kpi { text-align: right; border-left: 1px solid rgba(148,163,184,.35); padding-left: 12px; }
-.pv-kpi span { display: block; font-size: 9.5px; color: #64748b; font-weight: 600; }
-.pv-kpi strong { font-size: 13px; font-weight: 800; color: #0f172a; }
+.pdf-verdict-slim.is-warn .pv-dot { background: #d97706; }
+.pdf-verdict-slim.is-ng .pv-dot { background: #dc2626; }
 
-.pdf-tbl { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+.pdf-tbl { width: 100%; border-collapse: collapse; font-size: 11px; }
 .pdf-tbl thead { display: table-header-group; }
 .pdf-tbl tr { break-inside: avoid; page-break-inside: avoid; }
 .pdf-tbl th {
   background: #f1f5f9; color: #334155; font-weight: 800; text-align: left;
-  padding: 6px 7px; border-top: 1.5px solid #94a3b8; border-bottom: 1.5px solid #94a3b8;
-  white-space: nowrap; font-size: 10px;
+  padding: 7.5px 8px; border-top: 1.5px solid #94a3b8; border-bottom: 1.5px solid #94a3b8;
+  white-space: nowrap; font-size: 10.5px;
 }
 .pdf-tbl td {
-  padding: 6px 7px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; color: #0f172a;
+  padding: 8px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; color: #0f172a;
 }
 .pdf-tbl tbody tr:nth-child(even) { background: #fafcff; }
 .pdf-tbl tbody tr.row-ng { background: #fef2f2; }
 .pdf-tbl tbody tr.row-warn { background: #fffbeb; }
-.td-feat { display: flex; align-items: center; gap: 7px; }
+.td-feat { display: flex; align-items: center; gap: 8px; }
+.td-feat strong { font-size: 11.5px; font-weight: 800; color: #0f172a; }
 .td-num {
-  display: inline-grid; place-items: center; min-width: 24px; height: 20px; padding: 0 4px; border-radius: 5px;
-  background: ${accentSoft}; color: ${accent}; font-family: Consolas, monospace; font-size: 10px; font-weight: 800; flex: none;
+  display: inline-grid; place-items: center; min-width: 26px; height: 22px; padding: 0 5px; border-radius: 6px;
+  background: ${accentSoft}; color: ${accent}; font-family: Consolas, monospace; font-size: 10.5px; font-weight: 800; flex: none;
 }
-.td-sub { font-size: 9.5px; color: #64748b; margin-top: 1px; }
-.td-act { font-size: 11.5px; font-weight: 800; }
+.td-sub { font-size: 10px; color: #64748b; margin-top: 1.5px; }
+.td-act { font-size: 12.2px; font-weight: 800; }
 .txt-ng { color: #dc2626 !important; font-weight: 800; }
-.td-gauge { padding: 3px 6px !important; }
+.td-gauge { padding: 4px 6px !important; }
 .pdf-bullet { display: block; }
-.td-note { font-size: 10px; color: #475569; line-height: 1.38; }
+.td-note { font-size: 10px; color: #64748b; line-height: 1.38; margin-top: 2.5px; }
+.td-note.is-hl { color: #b45309; font-weight: 700; }
+.row-ng .td-note.is-hl { color: #dc2626; }
 .pdf-muted { color: #94a3b8; }
 
 .pdf-badge {
-  display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 9.5px; font-weight: 800; white-space: nowrap;
+  display: inline-block; padding: 2.5px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; white-space: nowrap;
 }
 .pdf-badge.ok { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
 .pdf-badge.ng { background: #fef2f2; color: #dc2626; border: 1px solid #fca5a5; }
 .pdf-badge.warn { background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; }
 .pdf-badge.muted { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
-.cpk-pill { display: inline-flex; align-items: baseline; gap: 3px; padding: 1px 6px; border-radius: 5px; font-family: Consolas, monospace; font-size: 9.2px; white-space: nowrap; }
+.cpk-pill { display: inline-flex; align-items: baseline; gap: 3.5px; padding: 2px 7px; border-radius: 6px; font-family: Consolas, monospace; font-size: 10.2px; white-space: nowrap; }
 .cpk-pill b { font-weight: 800; }
-.cpk-pill i { font-style: normal; font-size: 8.2px; font-family: "Microsoft YaHei", sans-serif; font-weight: 700; }
+.cpk-pill i { font-style: normal; font-size: 9px; font-family: "Microsoft YaHei", sans-serif; font-weight: 700; }
 .cpk-pill.ok { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
 .cpk-pill.warn { background: #fffbeb; color: #b45309; border: 1px solid #fcd34d; }
 .cpk-pill.ng { background: #fef2f2; color: #dc2626; border: 1px solid #fca5a5; }
-.spc-cp-tag { font-size: 9.2px; font-weight: 700; padding: 1.5px 6px; border-radius: 5px; background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
-.td-mm, .td-cpk { line-height: 1.38; }
+.td-mm, .td-cpk { line-height: 1.42; }
 .td-res { vertical-align: middle; }
-.td-res .td-note { margin-top: 2px; font-size: 8.8px; }
 
-.pdf-spc-page-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-.pdf-spc-banner {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 6px 11px; border-radius: 8px; background: #f8fafc; border: 1px solid #cbd5e1;
-  font-size: 9.5px; color: #475569; flex: none;
-}
-.pdf-spc-grid { display: grid; gap: 9px; flex: 1; min-height: 0; align-content: stretch; }
-.pdf-spc-grid.cols-1 { grid-template-columns: 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); }
-.pdf-spc-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
-.pdf-spc-card {
-  border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px 10px; background: #ffffff;
-  display: flex; flex-direction: column; justify-content: space-between; gap: 5px; min-height: 0; overflow: hidden;
+/* 第 4 节：基恩士双图 SPC（每页 2 项全景大卡：左侧超大 Cpk 锚点 + 右侧双大图，彻底去冗余小字） */
+.pdf-spc-rows { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.pdf-spc-row {
+  border: 1px solid #cbd5e1; border-left: 4.5px solid ${accent}; border-radius: 12px; padding: 13px 15px; background: #ffffff;
+  display: grid; grid-template-columns: 238px 1.24fr 1fr; gap: 13px; align-items: stretch; min-height: 0; overflow: hidden;
   break-inside: avoid; page-break-inside: avoid;
 }
-.pdf-spc-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; flex: none; }
-.pdf-spc-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.pdf-spc-title strong { font-weight: 800; color: #0f172a; }
-.pdf-spc-stats {
-  display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 4px 8px; border-radius: 6px;
-  background: #f8fafc; border: 1px solid #e2e8f0; font-size: 9px; color: #334155; flex: none;
+.pdf-spc-row.is-ok { border-left-color: #059669; }
+.pdf-spc-row.is-warn { border-left-color: #d97706; background: #fffefb; }
+.pdf-spc-row.is-ng { border-left-color: #dc2626; background: #fffbfb; }
+.spc-focus { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; padding-right: 12px; border-right: 1px solid #e2e8f0; min-width: 0; }
+.spc-f-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.spc-f-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.spc-f-title strong { font-size: 14.5px; font-weight: 900; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spc-f-sub { font-size: 10.5px; color: #64748b; font-weight: 600; margin-top: -5px; }
+.spc-cpk-hero {
+  padding: 9px 11px; border-radius: 9px; background: #f8fafc; border: 1px solid #e2e8f0;
+  display: flex; flex-direction: column; gap: 2px;
 }
-.pdf-spc-dual { flex: 1; min-height: 0; display: grid; grid-template-columns: 58% 42%; gap: 6px; align-items: center; }
-.pdf-spc-pane { border: 1px solid #e2e8f0; border-radius: 7px; padding: 3px 4px; background: #fcfdff; }
-.pdf-spc-svg { display: block; }
-.pdf-spc-note { font-size: 9.2px; color: #475569; padding-top: 3px; border-top: 1px dashed #e2e8f0; line-height: 1.38; flex: none; }
+.sch-lbl { font-size: 10px; font-weight: 700; color: #64748b; }
+.sch-main { display: flex; align-items: baseline; gap: 8px; }
+.sch-main strong { font-size: 28px; font-weight: 900; line-height: 1.08; letter-spacing: -.02em; }
+.sch-grade { padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 800; }
+.sch-grade.ok { background: #dcfce7; color: #047857; }
+.sch-grade.warn { background: #fef3c7; color: #b45309; }
+.sch-grade.ng { background: #fee2e2; color: #dc2626; }
+.spc-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 10px; }
+.spc-kv > div { display: flex; flex-direction: column; gap: 1px; }
+.spc-kv span { font-size: 9.8px; color: #64748b; font-weight: 700; }
+.spc-kv strong { font-size: 11.5px; color: #0f172a; font-weight: 800; white-space: nowrap; }
+.spc-action {
+  padding: 6px 9px; border-radius: 7px; font-size: 10.5px; font-weight: 700; line-height: 1.4;
+  background: #f1f5f9; color: #334155;
+}
+.spc-action.is-ok { background: #ecfdf5; color: #047857; }
+.spc-action.is-warn { background: #fffbeb; color: #b45309; }
+.spc-action.is-ng { background: #fef2f2; color: #dc2626; }
+.spc-chart-pane {
+  border: 1px solid #e2e8f0; border-radius: 9px; padding: 6px 8px; background: #fcfdff;
+  display: flex; align-items: center; justify-content: center; min-height: 0; overflow: hidden;
+}
+.pdf-spc-svg { display: block; width: 100%; height: 100%; }
 
 /* 第 3 节：旗舰产品彩页 */
 .pdf-p3-body {
@@ -9392,7 +9439,7 @@ html, body { width: 297mm; background: #ffffff; color: #0f172a; font-family: "Mi
   background: ${accent}; padding: 1px 7px; border-radius: 5px;
 }
 .pm-h h3 { font-size: 13.5px; font-weight: 800; color: #0f172a; }
-.pdf-maint-card p { font-size: 11px; color: #334155; line-height: 1.65; }
+.pdf-maint-card p { font-size: 12px; color: #334155; line-height: 1.72; }
 
 .pdf-sign-box {
   border: 1.2px solid #94a3b8; border-radius: 10px; overflow: hidden; background: #ffffff; flex: none;
@@ -9409,106 +9456,126 @@ html, body { width: 297mm; background: #ffffff; color: #0f172a; font-family: "Mi
 .pdf-sign-cell small { font-size: 8.8px; color: #64748b; }
 .pdf-sign-cell .sign-line { border-bottom: 1px dashed #94a3b8; margin-top: 6px; }
 
-/* 第 0 节：PDF 首页封面与总体制程能力解读 */
-.pdf-cover { justify-content: space-between; gap: 8px; background: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%); }
-.cov-top-bar { display: flex; align-items: center; justify-content: space-between; padding-bottom: 6px; border-bottom: 2px solid ${accent}; flex: none; }
-.cov-brand { display: flex; align-items: baseline; gap: 9px; }
-.cov-brand strong { font-size: 18px; font-weight: 900; letter-spacing: .04em; color: ${accent}; }
-.cov-brand span { font-size: 10px; font-weight: 700; letter-spacing: .08em; color: #475569; }
-.cov-top-meta { font-size: 10px; font-weight: 700; color: #475569; }
-.cov-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 65.5% 32.5%; justify-content: space-between; gap: 13px; }
-.cov-left { display: flex; flex-direction: column; gap: 7px; min-height: 0; }
-.cov-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.cov-kicker { font-size: 9px; font-weight: 800; letter-spacing: .1em; color: ${accent}; }
-.cov-title-blk h1 { font-size: 23px; font-weight: 900; color: #0f172a; line-height: 1.15; margin-top: 2px; letter-spacing: -.015em; }
-.cov-sample { font-size: 12.5px; color: #334155; margin-top: 2px; }
+/* 第 0 节：PDF 首页封面（视觉聚焦高留白版：3 大核心 KPI + 2 条核心结论） */
+.pdf-cover { justify-content: space-between; gap: 11px; background: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%); }
+.cov-top-bar { display: flex; align-items: center; justify-content: space-between; padding-bottom: 7px; border-bottom: 2px solid ${accent}; flex: none; }
+.cov-brand { display: flex; align-items: baseline; gap: 10px; }
+.cov-brand strong { font-size: 19px; font-weight: 900; letter-spacing: .04em; color: ${accent}; }
+.cov-brand span { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; color: #475569; }
+.cov-top-meta { font-size: 10.5px; font-weight: 700; color: #475569; }
+.cov-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 64% 33.2%; justify-content: space-between; gap: 16px; align-items: stretch; }
+.cov-left { display: flex; flex-direction: column; justify-content: space-between; gap: 11px; min-height: 0; padding: 4px 0; }
+.cov-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.cov-kicker { font-size: 10px; font-weight: 800; letter-spacing: .1em; color: ${accent}; }
+.cov-title-blk h1 { font-size: 27px; font-weight: 900; color: #0f172a; line-height: 1.15; margin-top: 3px; letter-spacing: -.015em; }
+.cov-sample { font-size: 14px; color: #334155; margin-top: 4px; }
 .cov-sample strong { color: #0f172a; font-weight: 800; }
-.cov-lot { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 4px; background: #f1f5f9; border: 1px solid #cbd5e1; font-size: 9.5px; color: #475569; font-weight: 700; }
-.cov-seal { flex: none; padding: 5px 12px; border-radius: 8px; border: 2px solid #059669; background: #ecfdf5; text-align: center; transform: rotate(-2deg); }
-.cov-seal b { display: block; font-family: Consolas, monospace; font-size: 12.5px; font-weight: 900; letter-spacing: .08em; color: #047857; line-height: 1.15; }
-.cov-seal span { font-size: 8.8px; font-weight: 800; color: #065f46; }
+.cov-lot { display: inline-block; margin-left: 7px; padding: 1.5px 8px; border-radius: 5px; background: #f1f5f9; border: 1px solid #cbd5e1; font-size: 10.5px; color: #475569; font-weight: 700; }
+.cov-seal { flex: none; padding: 7px 14px; border-radius: 9px; border: 2px solid #059669; background: #ecfdf5; text-align: center; transform: rotate(-2deg); }
+.cov-seal b { display: block; font-family: Consolas, monospace; font-size: 14px; font-weight: 900; letter-spacing: .08em; color: #047857; line-height: 1.15; }
+.cov-seal span { font-size: 10px; font-weight: 800; color: #065f46; }
 .cov-seal.is-warn { border-color: #d97706; background: #fffbeb; }
 .cov-seal.is-warn b { color: #b45309; }
 .cov-seal.is-warn span { color: #92400e; }
 .cov-seal.is-ng { border-color: #dc2626; background: #fef2f2; }
 .cov-seal.is-ng b { color: #dc2626; }
 .cov-seal.is-ng span { color: #991b1b; }
-.cov-verdict { margin-bottom: 0 !important; padding: 7px 10px !important; }
-.cov-verdict p { line-height: 1.48; font-size: 9.8px; }
-.cov-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.cov-kpi { border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 8px; background: #ffffff; display: flex; flex-direction: column; gap: 1px; }
-.cov-kpi span { font-size: 8.6px; font-weight: 700; color: #64748b; }
-.cov-kpi strong { font-size: 14px; font-weight: 900; color: #0f172a; line-height: 1.2; }
-.cov-kpi small { font-size: 8.4px; color: #475569; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cov-cpk-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 5px 9px; border-radius: 8px; background: #f8fafc; border: 1px solid #cbd5e1; font-size: 9px; }
-.ccb-lbl { font-weight: 800; color: #334155; margin-right: 2px; }
-.ccb-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1.5px 7px; border-radius: 999px; font-weight: 700; }
-.ccb-chip b { font-family: Consolas, monospace; font-size: 10px; font-weight: 900; }
+.cov-kpis-3 { display: grid; grid-template-columns: 0.95fr 1.22fr 1fr; gap: 11px; }
+.cov-kpi-hero {
+  border: 1px solid #cbd5e1; border-radius: 11px; padding: 12px 14px; background: #ffffff;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+  box-shadow: 0 2px 6px rgba(15,23,42,.03);
+}
+.cov-kpi-hero span { font-size: 10.5px; font-weight: 700; color: #64748b; }
+.cov-kpi-hero strong { font-size: 27px; font-weight: 900; color: #0f172a; line-height: 1.12; letter-spacing: -.02em; }
+.cov-kpi-hero strong.is-rng { font-size: 16.5px; white-space: nowrap; line-height: 1.45; }
+.cov-kpi-hero small { font-size: 10.5px; color: #475569; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cov-cpk-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 11px; border-radius: 9px; background: #f8fafc; border: 1px solid #cbd5e1; font-size: 10.2px; }
+.ccb-lbl { font-weight: 800; color: #334155; margin-right: 4px; }
+.ccb-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-weight: 700; }
+.ccb-chip b { font-family: Consolas, monospace; font-size: 11.5px; font-weight: 900; }
 .ccb-chip.ok { background: #dcfce7; color: #047857; }
 .ccb-chip.ok2 { background: #ecfdf5; color: #0f766e; }
 .ccb-chip.warn { background: #fef3c7; color: #b45309; }
 .ccb-chip.ng { background: #fee2e2; color: #dc2626; }
-.cov-summary-box { border: 1px solid #cbd5e1; border-left: 3.5px solid ${accent}; border-radius: 8px; padding: 7px 10px; background: #ffffff; display: flex; flex-direction: column; gap: 3.5px; }
-.cov-box-hd { font-size: 8.8px; font-weight: 800; letter-spacing: .06em; color: ${accent}; margin-bottom: 1.5px; }
-.cov-summary-box p { font-size: 9.6px; color: #334155; line-height: 1.48; }
-.cov-summary-box b { color: #0f172a; }
-.cov-face-wrap { border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 9px; background: #ffffff; }
-.cov-face-tbl { width: 100%; border-collapse: collapse; font-size: 9.4px; }
-.cov-face-tbl th { text-align: left; font-size: 8.6px; color: #64748b; padding: 2.5px 5px; border-bottom: 1px solid #cbd5e1; background: #f8fafc; }
-.cov-face-tbl td { padding: 3px 5px; border-bottom: 1px solid #f1f5f9; color: #1e293b; }
+.cov-summary-clean {
+  border: 1px solid #cbd5e1; border-left: 4px solid ${accent}; border-radius: 10px; padding: 11px 14px; background: #ffffff;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.cov-summary-clean.is-ok { border-left-color: #059669; }
+.cov-summary-clean.is-warn { border-left-color: #d97706; background: #fffefb; }
+.cov-summary-clean.is-ng { border-left-color: #dc2626; background: #fffbfb; }
+.cov-box-hd { font-size: 10px; font-weight: 800; letter-spacing: .06em; color: ${accent}; }
+.cov-summary-clean ul { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.cov-summary-clean li { font-size: 11.8px; color: #1e293b; line-height: 1.55; padding-left: 12px; position: relative; }
+.cov-summary-clean li::before { content: "•"; position: absolute; left: 0; color: ${accent}; font-weight: 900; }
+.cov-summary-clean b { color: #0f172a; }
+.cov-face-wrap { border: 1px solid #cbd5e1; border-radius: 10px; padding: 9px 13px; background: #ffffff; }
+.cov-face-tbl { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 4px; }
+.cov-face-tbl th { text-align: left; font-size: 10px; color: #64748b; padding: 4px 6px; border-bottom: 1px solid #cbd5e1; background: #f8fafc; }
+.cov-face-tbl td { padding: 5.5px 6px; border-bottom: 1px solid #f1f5f9; color: #1e293b; }
 .cov-face-tbl tr:last-child td { border-bottom: none; }
-.cov-right { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-height: 0; }
-.cov-mach-card { flex: 1; min-height: 0; border: 1px solid #cbd5e1; border-radius: 11px; padding: 9px 11px; background: radial-gradient(circle at 50% 42%, ${accentSoft}, #ffffff 74%); display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; }
+.cov-right { display: flex; flex-direction: column; justify-content: space-between; gap: 11px; min-height: 0; }
+.cov-mach-card { flex: 1; min-height: 0; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px 14px; background: radial-gradient(circle at 50% 42%, ${accentSoft}, #ffffff 74%); display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; }
 .cov-mach-art { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; width: 100%; }
-.cov-mach-art img { max-width: 92%; max-height: 76mm; object-fit: contain; }
-.cov-mach-art img.is-card { border-radius: 9px; }
-.cov-mach-info { display: flex; flex-direction: column; align-items: center; gap: 1.5px; padding-top: 3px; }
-.cov-mach-tag { font-size: 8.5px; font-weight: 800; padding: 1.5px 8px; border-radius: 999px; background: ${accentSoft}; color: ${accent}; }
-.cov-mach-info strong { font-size: 14.5px; font-weight: 900; color: #0f172a; }
-.cov-mach-info span { font-size: 9.8px; color: #334155; font-weight: 700; }
-.cov-mach-info small { font-size: 8.8px; color: #64748b; }
-.cov-meta-card { border: 1px solid #cbd5e1; border-radius: 9px; padding: 7px 10px; background: #ffffff; flex: none; }
-.cov-meta-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 9px; }
-.cov-meta-rows > div { display: flex; flex-direction: column; gap: 0.5px; padding-bottom: 2.5px; border-bottom: 1px dashed #e2e8f0; }
-.cov-meta-rows span { font-size: 8.2px; font-weight: 700; color: #64748b; }
-.cov-meta-rows strong { font-size: 9.4px; font-weight: 800; color: #0f172a; }
-.cov-toc { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; padding: 5.5px 10px; border-radius: 7px; background: #f1f5f9; border: 1px solid #cbd5e1; font-size: 9px; color: #334155; font-weight: 600; flex: none; }
-.cov-toc b { font-family: Consolas, monospace; color: ${accent}; margin-right: 2px; }
-.cov-toc i { font-style: normal; font-family: Consolas, monospace; color: #64748b; font-weight: 700; margin-left: 2px; }
-.cov-toc .toc-pg { color: #0f172a; font-weight: 800; padding-left: 8px; border-left: 1px solid #cbd5e1; }
-.pic-hd-r { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.cov-mach-art img { max-width: 92%; max-height: 88mm; object-fit: contain; }
+.cov-mach-art img.is-card { border-radius: 10px; }
+.cov-mach-info { display: flex; flex-direction: column; align-items: center; gap: 2.5px; padding-top: 5px; }
+.cov-mach-tag { font-size: 9.5px; font-weight: 800; padding: 2px 9px; border-radius: 999px; background: ${accentSoft}; color: ${accent}; }
+.cov-mach-info strong { font-size: 16px; font-weight: 900; color: #0f172a; }
+.cov-mach-info span { font-size: 10.5px; color: #334155; font-weight: 700; }
+.cov-meta-card { border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 13px; background: #ffffff; flex: none; }
+.cov-meta-list { display: flex; flex-direction: column; gap: 6px; }
+.cov-meta-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 5px; border-bottom: 1px dashed #e2e8f0; }
+.cov-meta-list > div:last-child { border-bottom: none; padding-bottom: 0; }
+.cov-meta-list span { font-size: 10px; font-weight: 700; color: #64748b; flex: none; }
+.cov-meta-list strong { font-size: 10.5px; font-weight: 800; color: #0f172a; text-align: right; }
+.cov-toc { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 7px 12px; border-radius: 8px; background: #f1f5f9; border: 1px solid #cbd5e1; font-size: 10px; color: #334155; font-weight: 600; flex: none; }
+.cov-toc b { font-family: Consolas, monospace; color: ${accent}; margin-right: 3px; }
+.cov-toc i { font-style: normal; font-family: Consolas, monospace; color: #64748b; font-weight: 700; margin-left: 3px; }
+.cov-toc .toc-pg { color: #0f172a; font-weight: 800; padding-left: 10px; border-left: 1px solid #cbd5e1; }
 
-/* 第 3 节：逐项测点定位放大与数据解读（2×2 固定 A4 网格） */
-.pdf-item-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 9px; }
-.pdf-item-grid.cnt-1 { grid-template-columns: 1fr; grid-template-rows: minmax(0, 62%); align-content: start; }
-.pdf-item-grid.cnt-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 62%); align-content: start; }
-.pdf-item-card { border: 1px solid #cbd5e1; border-left: 3.5px solid ${accent}; border-radius: 10px; padding: 7.5px 9px; background: #ffffff; display: flex; flex-direction: column; justify-content: space-between; gap: 5px; overflow: hidden; min-height: 0; }
-.pdf-item-card.is-ok { border-left-color: #059669; }
-.pdf-item-card.is-warn { border-left-color: #d97706; background: #fffdf7; }
-.pdf-item-card.is-ng { border-left-color: #dc2626; background: #fffafa; }
-.pic-hd { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: none; }
-.pic-hd-l { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.pic-hd-l strong { font-size: 12px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pic-loc-pill { font-size: 8.8px; font-weight: 700; padding: 1.5px 7px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; white-space: nowrap; flex: none; }
-.pic-vis { flex: 1; min-height: 0; display: grid; gap: 6px; }
+/* 第 3 节：逐项测点定位放大（每页 2 项全景横卡：大图加倍清晰 + 右侧大字聚焦） */
+.pdf-item-rows { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.pdf-item-row {
+  border: 1px solid #cbd5e1; border-left: 4.5px solid ${accent}; border-radius: 12px; padding: 11px 13px; background: #ffffff;
+  display: grid; grid-template-columns: 1fr 252px; gap: 13px; overflow: hidden; min-height: 0;
+}
+.pdf-item-row.is-ok { border-left-color: #059669; }
+.pdf-item-row.is-warn { border-left-color: #d97706; background: #fffefb; }
+.pdf-item-row.is-ng { border-left-color: #dc2626; background: #fffbfb; }
+.pir-vis { min-height: 0; min-width: 0; display: flex; }
+.pic-vis { flex: 1; min-height: 0; min-width: 0; display: grid; gap: 9px; }
 .pic-vis.dual { grid-template-columns: 1fr 1fr; }
 .pic-vis.single { grid-template-columns: 1fr; }
-.pic-crop { position: relative; border: 1px solid #cbd5e1; border-radius: 7px; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 0; }
+.pic-crop { position: relative; border: 1px solid #cbd5e1; border-radius: 9px; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 0; }
 .pic-crop.light { background: #ffffff; }
 .pic-crop.dark { background: #0f172a; }
 .pic-crop img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.pic-unpinned img { object-fit: contain; padding-top: 16px; }
-.pic-noimg { font-size: 10px; color: #94a3b8; }
-.pic-ctag { position: absolute; top: 4px; left: 5px; z-index: 2; padding: 1.5px 6px; border-radius: 5px; background: rgba(15,23,42,.76); color: #f8fafc; font-size: 8.5px; font-weight: 700; }
-.pic-metrics { display: grid; grid-template-columns: 1fr 1fr 0.95fr 1.15fr; gap: 5px; padding: 4.5px 6px; border-radius: 7px; background: #f8fafc; border: 1px solid #e2e8f0; flex: none; align-items: center; }
-.pic-m { display: flex; flex-direction: column; gap: 0.5px; min-width: 0; }
-.pic-m span { font-size: 8.2px; color: #64748b; font-weight: 700; }
-.pic-m strong { font-size: 10px; color: #0f172a; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pic-m small { font-size: 8.3px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pic-m-gauge { align-items: center; }
-.pic-m-gauge .pdf-bullet { width: 110px; height: 19px; }
-.pic-desc { font-size: 9.4px; color: #334155; line-height: 1.42; padding-top: 3px; border-top: 1px dashed #e2e8f0; flex: none; }
-.pic-desc b { color: #0f172a; }
+.pic-unpinned img { object-fit: contain; padding-top: 22px; }
+.pic-noimg { font-size: 11px; color: #94a3b8; }
+.pic-ctag { position: absolute; top: 6px; left: 7px; z-index: 2; padding: 2px 8px; border-radius: 6px; background: rgba(15,23,42,.80); color: #f8fafc; font-size: 9.5px; font-weight: 700; }
+.pir-side { display: flex; flex-direction: column; justify-content: space-between; gap: 7px; padding-left: 12px; border-left: 1px solid #e2e8f0; min-width: 0; }
+.pir-top { display: flex; flex-direction: column; gap: 3px; }
+.pir-title-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pir-title-row strong { flex: 1; font-size: 14px; font-weight: 900; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pir-loc { font-size: 10px; font-weight: 700; color: ${accent}; }
+.pir-hero { padding: 8px 10px; border-radius: 9px; background: #f8fafc; border: 1px solid #e2e8f0; }
+.pir-lbl { display: block; font-size: 9.5px; color: #64748b; font-weight: 700; }
+.pir-val { font-size: 22px; font-weight: 900; line-height: 1.15; margin-top: 1px; letter-spacing: -.02em; }
+.pir-val small { font-size: 11.5px; font-weight: 700; color: #475569; }
+.pir-nom { font-size: 10px; color: #64748b; margin-top: 2px; }
+.pir-gauge-box { display: flex; flex-direction: column; gap: 3px; }
+.pir-g-hd { display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: #64748b; font-weight: 700; }
+.pir-g-hd b { color: #0f172a; font-size: 10.5px; }
+.pir-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; padding-top: 4px; border-top: 1px dashed #e2e8f0; }
+.pir-kv > div { display: flex; flex-direction: column; gap: 2px; }
+.pir-kv span { font-size: 9.8px; color: #64748b; font-weight: 700; }
+.pir-kv strong { font-size: 12px; color: #0f172a; font-weight: 800; }
+.pir-verdict { padding: 6px 9px; border-radius: 7px; font-size: 10.5px; font-weight: 700; line-height: 1.38; background: #f1f5f9; color: #334155; }
+.pir-verdict.is-ok { background: #ecfdf5; color: #047857; }
+.pir-verdict.is-warn { background: #fffbeb; color: #b45309; }
+.pir-verdict.is-ng { background: #fef2f2; color: #dc2626; }
 </style>
 </head>
 <body>
