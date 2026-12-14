@@ -3,11 +3,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="检测对照与交互报告 · InspectStudio" Width="1440" Height="900"
+        Title="检测对照与交互报告 · InspectStudio v2.0" Width="1440" Height="900"
         Icon="pack://application:,,,/assets/app.ico"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None" ResizeMode="CanResize"
-        Background="#EAF2FC">
+        Background="#F5F7FA">
     <Window.Resources>
         <Style x:Key="TitleButton" TargetType="Button">
             <Setter Property="Width" Value="44"/>
@@ -90,8 +90,8 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Border x:Name="TitleBar" Grid.Row="0" Background="#EAF2FC"
-                BorderBrush="#D5E3F5" BorderThickness="0,0,0,1"
+        <Border x:Name="TitleBar" Grid.Row="0" Background="#FFFFFF"
+                BorderBrush="#E2E8F0" BorderThickness="0,0,0,1"
                 MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
