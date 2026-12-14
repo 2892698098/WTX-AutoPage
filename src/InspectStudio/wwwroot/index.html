@@ -55,7 +55,8 @@
       <button type="button" class="ib upd-ib" id="btnUpdate" title="检查软件自动更新（GitHub Releases）"><span id="btnUpdateIco">↻</span><i class="upd-dot" id="btnUpdateDot"></i></button>
       <button type="button" class="ib" id="btnTheme" title="切换深色 / 浅色模式">◐</button>
       <span class="vsep"></span>
-      <button type="button" class="btn btn-outline btn-sm" id="btnExportPdf" title="确认报告抬头并导出 A4 横向印刷级 PDF 报告（自动静态化图纸标点、SPC 图表与产品彩页）">📄 PDF</button>
+      <button type="button" class="btn btn-outline btn-sm" id="btnExportLab" title="输出 JONVIS 匠选实验室检测方案（可编辑 PPTX / 16:9 方案 PDF）">📊 方案 PPT</button>
+      <button type="button" class="btn btn-outline btn-sm" id="btnExportPdf" title="确认报告抬头并导出 A4 横向印刷级检验成绩书 PDF（含 Cp/Cpk、SPC 与测点放大）">📄 成绩书 PDF</button>
       <button type="button" class="btn btn-primary btn-sm" id="btnExportH5" title="确认报告抬头参数并导出离线交互式 H5 报告">⬇ 导出 H5</button>
     </div>
   </header>
@@ -227,7 +228,8 @@
           <button type="button" data-dev="landscape">📲 手机横屏 844px</button>
         </div>
         <button type="button" class="btn btn-primary btn-sm" id="btnPreviewExport">⬇ 导出合并版离线 H5</button>
-        <button type="button" class="btn btn-outline btn-sm" id="btnPreviewExportPdf" title="导出专为打印与归档排版的 A4 横向矢量 PDF 报告">📄 导出 A4 PDF</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnPreviewExportLab" title="输出 JONVIS 匠选实验室检测方案（可编辑 PPTX / 16:9 方案 PDF）">📊 导出方案 PPT</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnPreviewExportPdf" title="导出专为打印与归档排版的 A4 横向矢量检验成绩书 PDF">📄 导出成绩书 PDF</button>
       </div>
       <div class="preview-shell" id="previewShell">
         <iframe class="preview-frame" id="previewFrame" title="交互式检测报告实时预览"></iframe>
@@ -521,14 +523,31 @@
   </div>
 </div>
 
-<!-- 导出前确认报告抬头参数弹窗（仅在导出 H5 时弹出确认） -->
+<!-- 导出前确认输出形式与报告参数弹窗（实验室检测方案 PPTX/16:9 PDF · 检验成绩书 A4 PDF · 交互式离线 H5） -->
 <div class="modal" id="metaModal">
-  <div class="dialog" style="width:min(92vw,490px);">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-      <h3 style="margin:0;font-size:15px;" id="metaModalTitle">确认报告抬头与导出参数</h3>
+  <div class="dialog meta-dialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
+      <h3 style="margin:0;font-size:15px;" id="metaModalTitle">选择输出形式与方案抬头参数</h3>
       <button type="button" class="btn btn-ghost btn-sm" id="metaClose">✕</button>
     </div>
-    <div class="meta-export-sub" id="metaExportSummary">确认以下报告抬头信息后立即生成离线交互式 H5 报告</div>
+
+    <!-- 输出形式 3 模式清晰切换：实验室方案 vs 品质成绩书 vs 交互H5 -->
+    <div class="export-mode-tabs" id="exportModeTabs" role="tablist" aria-label="报告输出形式">
+      <button type="button" class="em-tab" data-em="lab">
+        <span class="em-ico">📊</span>
+        <span class="em-txt"><b>实验室检测方案</b><small>JONVIS 匠选 PPTX / 16:9 PDF</small></span>
+      </button>
+      <button type="button" class="em-tab" data-em="pdf">
+        <span class="em-ico">📄</span>
+        <span class="em-txt"><b>检验成绩书 PDF</b><small>A4 品质报告 · Cp/Cpk + SPC</small></span>
+      </button>
+      <button type="button" class="em-tab" data-em="h5">
+        <span class="em-ico">🌐</span>
+        <span class="em-txt"><b>交互式离线 H5</b><small>手机/电脑浏览 · 3D 实机仿真</small></span>
+      </button>
+    </div>
+
+    <div class="meta-export-sub" id="metaExportSummary">确认以下报告抬头信息后立即生成</div>
     <div class="meta-readiness" id="metaReadiness"></div>
     <div class="meta-grid">
       <div class="fld"><label>客户名称</label><input id="mCustomer" placeholder="客户名称"/></div>
@@ -567,24 +586,68 @@
       <div class="fld"><label>样品名称</label><input id="mSample" placeholder="精密待测零件"/></div>
       <div class="fld"><label>实测节拍</label><input id="mCycle" placeholder="2.4 s / 件"/></div>
       <div class="fld"><label>工程师</label><input id="mEngineer" placeholder="姓名"/></div>
-      <div class="fld"><label>工装结论</label><input id="mFixture" placeholder="免定制工装"/></div>
-      <div class="fld" style="grid-column:1/-1;"><label>H5 报告默认视觉风格（报告内随时可一键互切）</label>
-        <select id="mUiStyle">
-          <option value="glass">液态玻璃（默认 · 冰蓝毛玻璃质感）</option>
-          <option value="industrial">工业冷静（精密计量仪器 · 哑光灰蓝无反光）</option>
-        </select>
+      <div class="fld"><label>工装结论</label><input id="mFixture" placeholder="免定制工装，直接平放载物玻璃"/></div>
+    </div>
+
+    <!-- 实验室检测方案专属参数（仅在选择「实验室检测方案」时展示） -->
+    <div class="meta-mode-box" id="metaLabOpts" style="display:none;">
+      <div class="mmb-head">
+        <span>📊 JONVIS 匠选实验室方案设置（对齐公司官方 PPT 方案规范）</span>
       </div>
-      <div class="fld" style="grid-column:1/-1;">
-        <label class="upd-auto-chk" style="margin-top:2px;">
-          <input type="checkbox" id="mEmbed3d" checked/>
-          <span>第 3 页嵌入所选机型的离线 3D 智能展厅（闪测仪 12 款 + 二次元 3 款均已内置真实 3D 模型）</span>
-        </label>
+      <div class="meta-grid" style="margin-top:6px;">
+        <div class="fld" style="grid-column:1/-1;">
+          <label>封面方案标题（留空按「客户 + 样品 + 闪测仪/二次元」自动生成）</label>
+          <input id="mLabTitle" placeholder="例如：廊坊北空芯电技术 金属件闪测仪尺寸检测方案"/>
+        </div>
+        <div class="fld">
+          <label>检测需求要点（多条可用分号；分隔）</label>
+          <input id="mLabReq" placeholder="留空自动：依据图纸测量关键尺寸"/>
+        </div>
+        <div class="fld">
+          <label>选配传感器 / 附加配置（选填）</label>
+          <input id="mLabSensor" placeholder="如：选配光谱共焦位移传感器"/>
+        </div>
+        <div class="fld" style="grid-column:1/-1;">
+          <label>实验结论 / 光源一致性补充说明（选填，写入结论与选型页）</label>
+          <input id="mLabNote" placeholder="如：检测产品需使用正光，建议在识别中心 30mm 内检测，需确保零件一致性"/>
+        </div>
+        <div class="fld" style="grid-column:1/-1;">
+          <label>样品实物照片（选填 · 未上传时自动用实测图兜底）</label>
+          <div class="lab-sample-strip" id="labSampleStrip"></div>
+        </div>
+        <div class="fld" style="grid-column:1/-1;">
+          <label class="upd-auto-chk" style="margin-top:2px;">
+            <input type="checkbox" id="mLabAppendix" checked/>
+            <span>末尾附带 JONVIS 匠选企业简介、服务网络与全系产品彩页（官方 9 页）</span>
+          </label>
+        </div>
       </div>
     </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap;">
+
+    <!-- 交互式 H5 专属参数（仅在选择「交互式离线 H5」时展示） -->
+    <div class="meta-mode-box" id="metaH5Opts">
+      <div class="meta-grid">
+        <div class="fld" style="grid-column:1/-1;"><label>H5 报告默认视觉风格（报告内随时可一键互切）</label>
+          <select id="mUiStyle">
+            <option value="glass">液态玻璃（默认 · 冰蓝毛玻璃质感）</option>
+            <option value="industrial">工业冷静（精密计量仪器 · 哑光灰蓝无反光）</option>
+          </select>
+        </div>
+        <div class="fld" style="grid-column:1/-1;">
+          <label class="upd-auto-chk" style="margin-top:2px;">
+            <input type="checkbox" id="mEmbed3d" checked/>
+            <span>第 3 页嵌入所选机型的离线 3D 智能展厅（闪测仪 12 款 + 二次元 3 款均已内置真实 3D 模型）</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);flex-wrap:wrap;">
       <button type="button" class="btn btn-ghost btn-sm" id="metaCancelBtn">取消</button>
       <div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;">
-        <button type="button" class="btn btn-outline btn-sm" id="metaExportPdf" title="生成专为打印与客户归档优化的 A4 横向印刷级 PDF（自动转换互动 3D/表格为静态矢量页面）">📄 导出 A4 PDF</button>
+        <button type="button" class="btn btn-outline btn-sm" id="metaExportLabPdf" style="display:none;" title="将 16:9 JONVIS 匠选实验室方案直接输出为发客户的 PDF 文件（防改版、微信直看）">📑 导出 16:9 方案 PDF</button>
+        <button type="button" class="btn btn-primary btn-sm" id="metaExportPptx" style="display:none;" title="生成原生可编辑 PowerPoint 方案（.pptx），可在 WPS / PowerPoint 内自由修改文字、表格与图片">📊 导出可编辑 PPTX</button>
+        <button type="button" class="btn btn-primary btn-sm" id="metaExportPdf" style="display:none;" title="生成专为品质验收与归档优化的 A4 横向精密检验成绩书 PDF">📄 导出 A4 检验成绩书</button>
         <button type="button" class="btn btn-outline btn-sm" id="metaExportOpen" title="导出离线 H5 并自动用浏览器打开">🌐 导出 H5 并打开</button>
         <button type="button" class="btn btn-primary btn-sm" id="metaExportConfirm">⬇ 导出离线 H5</button>
       </div>
@@ -734,6 +797,7 @@
 <input type="file" id="inBp" accept=".pdf,image/*" hidden/>
 <input type="file" id="inTable" accept=".xlsx,.csv,.tsv,.txt" hidden/>
 <input type="file" id="inJx" accept=".jx,.xml" hidden/>
+<input type="file" id="inSamplePhoto" accept="image/*,.bmp,.tif,.tiff" hidden/>
 <div class="toast" id="toast"></div>
 <script src="studio.js"></script>
 </body>

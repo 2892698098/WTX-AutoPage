@@ -228,7 +228,15 @@ public partial class MainWindow : Window
         }
         if (cli.Length >= 4 && cli[1] == "--print-pdf")
         {
-            int code = await RunPrintPdfCliAsync(cli[2], cli[3]);
+            double pw = cli.Length >= 6 && double.TryParse(cli[4], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var wv) ? wv : 0;
+            double ph = cli.Length >= 6 && double.TryParse(cli[5], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hv) ? hv : 0;
+            int code = await RunPrintPdfCliAsync(cli[2], cli[3], pw, ph);
+            Application.Current.Shutdown(code);
+            return;
+        }
+        if (cli.Length >= 4 && cli[1] == "--export-pptx")
+        {
+            int code = RunExportPptxCli(cli[2], cli[3]);
             Application.Current.Shutdown(code);
             return;
         }
@@ -624,7 +632,15 @@ public partial class MainWindow : Window
                     reply = HandleExportHtml(root);
                     break;
                 case "exportPdf":
-                    _ = HandleExportPdfAsync(reqId, Str(root, "html"), Str(root, "fileName", "A4检测报告.pdf"), Flag(root, "openAfter"));
+                {
+                    double pw = Dbl(root, "pageWidthIn");
+                    double ph = Dbl(root, "pageHeightIn");
+                    string dlgTitle = Str(root, "dialogTitle", "导出 A4 横向印刷级 PDF 报告");
+                    _ = HandleExportPdfAsync(reqId, Str(root, "html"), Str(root, "fileName", "A4检测报告.pdf"), Flag(root, "openAfter"), pw, ph, dlgTitle);
+                    return;
+                }
+                case "exportPptx":
+                    _ = HandleExportPptxAsync(reqId, Str(root, "payloadJson"), Str(root, "fileName", "JONVIS实验室检测方案.pptx"), Flag(root, "openAfter"));
                     return;
                 case "startShot":
                 {
@@ -1008,7 +1024,7 @@ public partial class MainWindow : Window
         return Serialize(new { ok = true, path = dlg.FileName, opened = openAfter });
     }
 
-    private async Task HandleExportPdfAsync(string reqId, string html, string defaultName, bool openAfter)
+    private async Task HandleExportPdfAsync(string reqId, string html, string defaultName, bool openAfter, double pageWidthIn = 0, double pageHeightIn = 0, string dialogTitle = "导出 A4 横向印刷级 PDF 报告")
     {
         try
         {
@@ -1028,9 +1044,9 @@ public partial class MainWindow : Window
 
             var dlg = new SaveFileDialog
             {
-                Filter = "A4 印刷级 PDF 检测报告 (*.pdf)|*.pdf",
+                Filter = "PDF 检测报告 / 方案 (*.pdf)|*.pdf",
                 FileName = safeName,
-                Title = "导出 A4 横向印刷级 PDF 报告"
+                Title = string.IsNullOrWhiteSpace(dialogTitle) ? "导出 PDF 报告" : dialogTitle
             };
             if (dlg.ShowDialog(this) != true)
             {
@@ -1038,7 +1054,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            var (ok, msg, sizeBytes) = await PdfExportService.RenderHtmlToPdfAsync(_webEnv, html, dlg.FileName, landscape: true);
+            var (ok, msg, sizeBytes) = await PdfExportService.RenderHtmlToPdfAsync(_webEnv, html, dlg.FileName, landscape: true, pageWidthIn: pageWidthIn, pageHeightIn: pageHeightIn);
             if (!ok)
             {
                 PostWebReply(reqId, Serialize(new { ok = false, message = msg }));
@@ -1050,7 +1066,7 @@ public partial class MainWindow : Window
                 try { Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true }); }
                 catch { }
             }
-            _floating?.FlashStatus("已导出 A4 PDF：" + Path.GetFileName(dlg.FileName));
+            _floating?.FlashStatus("已导出 PDF：" + Path.GetFileName(dlg.FileName));
             PostWebReply(reqId, Serialize(new { ok = true, path = dlg.FileName, opened = openAfter, sizeBytes }));
         }
         catch (Exception ex)
@@ -1059,7 +1075,74 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task<int> RunPrintPdfCliAsync(string inputHtmlPath, string outputPdfPath)
+    private async Task HandleExportPptxAsync(string reqId, string payloadJson, string defaultName, bool openAfter)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(payloadJson))
+            {
+                PostWebReply(reqId, Serialize(new { ok = false, message = "实验室方案数据为空" }));
+                return;
+            }
+
+            string safeName = string.Concat(defaultName.Split(Path.GetInvalidFileNameChars()));
+            if (!safeName.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase)) safeName += ".pptx";
+
+            var dlg = new SaveFileDialog
+            {
+                Filter = "PowerPoint 演示文稿 (*.pptx)|*.pptx",
+                FileName = safeName,
+                Title = "导出 JONVIS 匠选可编辑实验室检测方案 PPTX"
+            };
+            if (dlg.ShowDialog(this) != true)
+            {
+                PostWebReply(reqId, Serialize(new { ok = false, cancelled = true, message = "已取消" }));
+                return;
+            }
+
+            var (ok, msg, sizeBytes, slideCount) = await Task.Run(() => LabProposalPptxService.GenerateFromJson(payloadJson, dlg.FileName));
+            if (!ok)
+            {
+                PostWebReply(reqId, Serialize(new { ok = false, message = msg }));
+                return;
+            }
+
+            if (openAfter)
+            {
+                try { Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true }); }
+                catch { }
+            }
+            _floating?.FlashStatus("已导出方案 PPTX：" + Path.GetFileName(dlg.FileName));
+            PostWebReply(reqId, Serialize(new { ok = true, path = dlg.FileName, opened = openAfter, sizeBytes, slideCount }));
+        }
+        catch (Exception ex)
+        {
+            PostWebReply(reqId, Serialize(new { ok = false, message = "PPTX 导出失败：" + ex.Message }));
+        }
+    }
+
+    private static int RunExportPptxCli(string inputJsonPath, string outputPptxPath)
+    {
+        try
+        {
+            if (!File.Exists(inputJsonPath)) return 2;
+            string json = File.ReadAllText(inputJsonPath, Encoding.UTF8);
+            var (ok, msg, _, _) = LabProposalPptxService.GenerateFromJson(json, outputPptxPath);
+            if (!ok)
+            {
+                try { File.WriteAllText(outputPptxPath + ".err.txt", msg, Encoding.UTF8); } catch { }
+                return 2;
+            }
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            try { File.WriteAllText(outputPptxPath + ".err.txt", ex.ToString(), Encoding.UTF8); } catch { }
+            return 2;
+        }
+    }
+
+    private async Task<int> RunPrintPdfCliAsync(string inputHtmlPath, string outputPdfPath, double pageWidthIn = 0, double pageHeightIn = 0)
     {
         try
         {
@@ -1069,7 +1152,7 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(userData);
             var env = await CoreWebView2Environment.CreateAsync(null, userData);
             string html = await File.ReadAllTextAsync(inputHtmlPath, Encoding.UTF8);
-            var (ok, msg, _) = await PdfExportService.RenderHtmlToPdfAsync(env, html, outputPdfPath, landscape: true);
+            var (ok, msg, _) = await PdfExportService.RenderHtmlToPdfAsync(env, html, outputPdfPath, landscape: true, pageWidthIn: pageWidthIn, pageHeightIn: pageHeightIn);
             if (!ok)
             {
                 try { File.WriteAllText(outputPdfPath + ".err.txt", msg, Encoding.UTF8); } catch { }
@@ -1159,8 +1242,10 @@ public partial class MainWindow : Window
 
         string idx = Path.Combine(AppContext.BaseDirectory, "wwwroot", "index.html");
         string js = Path.Combine(AppContext.BaseDirectory, "wwwroot", "studio.js");
+        string pptxTpl = Path.Combine(AppContext.BaseDirectory, "wwwroot", "assets", "jonvis", "jonvis-appendix.pptx");
         if (File.Exists(idx)) Ok("界面入口：" + idx); else Fail("缺少界面入口：" + idx);
         if (File.Exists(js)) Ok("工作台引擎：" + js); else Fail("缺少工作台引擎：" + js);
+        if (File.Exists(pptxTpl)) Ok("实验室方案母版：" + pptxTpl); else Fail("缺少实验室方案母版：" + pptxTpl);
 
         var ocr = DrawingOcrService.GetStatus();
         if (ocr.Available) Ok($"离线图纸 OCR：{ocr.EngineLabel}（{(ocr.Bundled ? "内置" : "系统")}：{ocr.PythonPath}）");
@@ -1196,6 +1281,8 @@ public partial class MainWindow : Window
         r.TryGetProperty(k, out var el) && el.ValueKind == JsonValueKind.String ? (el.GetString() ?? def) : def;
     private static int Num(JsonElement r, string k, int def = 0) =>
         r.TryGetProperty(k, out var el) && el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out int v) ? v : def;
+    private static double Dbl(JsonElement r, string k, double def = 0) =>
+        r.TryGetProperty(k, out var el) && el.ValueKind == JsonValueKind.Number && el.TryGetDouble(out double v) ? v : def;
     private static bool Flag(JsonElement r, string k) =>
         r.TryGetProperty(k, out var el) && el.ValueKind == JsonValueKind.True;
 }

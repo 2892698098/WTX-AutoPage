@@ -17,7 +17,9 @@ public static class PdfExportService
         CoreWebView2Environment env,
         string html,
         string outputPdfPath,
-        bool landscape = true)
+        bool landscape = true,
+        double pageWidthIn = 0,
+        double pageHeightIn = 0)
     {
         if (string.IsNullOrWhiteSpace(html))
             return (false, "PDF 报告内容为空", 0);
@@ -34,10 +36,14 @@ public static class PdfExportService
         {
             await File.WriteAllTextAsync(tempHtml, html, new UTF8Encoding(false));
 
+            bool customSize = pageWidthIn > 1.0 && pageHeightIn > 1.0;
+            double pw = customSize ? pageWidthIn : (landscape ? 11.6929 : 8.2677);
+            double ph = customSize ? pageHeightIn : (landscape ? 8.2677 : 11.6929);
+
             host = new Window
             {
-                Width = landscape ? 1123 : 794,
-                Height = landscape ? 794 : 1123,
+                Width = customSize ? Math.Round(pw * 96.0) : (landscape ? 1123 : 794),
+                Height = customSize ? Math.Round(ph * 96.0) : (landscape ? 794 : 1123),
                 Left = -32000,
                 Top = -32000,
                 WindowStyle = WindowStyle.None,
@@ -85,9 +91,9 @@ public static class PdfExportService
             await Task.Delay(80);
 
             var ps = env.CreatePrintSettings();
-            ps.Orientation = landscape ? CoreWebView2PrintOrientation.Landscape : CoreWebView2PrintOrientation.Portrait;
-            ps.PageWidth = landscape ? 11.6929 : 8.2677;
-            ps.PageHeight = landscape ? 8.2677 : 11.6929;
+            ps.Orientation = (pw >= ph) ? CoreWebView2PrintOrientation.Landscape : CoreWebView2PrintOrientation.Portrait;
+            ps.PageWidth = pw;
+            ps.PageHeight = ph;
             ps.MarginTop = 0;
             ps.MarginBottom = 0;
             ps.MarginLeft = 0;
