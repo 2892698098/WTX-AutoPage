@@ -13,8 +13,9 @@ namespace InspectStudio.Services;
 
 /* ============================================================================
  *  JONVIS 匠选「实验室检测方案」原生可编辑 PPTX 生成引擎 (DocumentFormat.OpenXml)
- *  100% 离线零外部依赖 · 画布严格对齐 1920×1080 (24384000×13716000 EMU)
- *  支持闪测仪 (SC) / 二次元 (EC) / 3D 平台 (SPT) 自动适配 + 官方 9 页企业彩页附录
+ *  v1.19.0 紧凑高密度专业版 · 100% 离线零外部依赖 · 画布 1920×1080 (24384000×13716000 EMU)
+ *  包含：目录+KPI总览 / 样品需求 / 8列完整实测表 / 重复性&SPC双图 / 逐项局部放大对照 /
+ *       综合结论选型 / 机型技术参数与配置清单 / 硬件图解 / 流程与MES能力 / 原始重复明细 / 9页企业附录
  * ============================================================================ */
 
 public sealed class LabProposalPayload
@@ -39,7 +40,74 @@ public sealed class LabProposalPayload
     public bool IncludeAppendix { get; set; } = true;
     public bool HasBlueprint { get; set; } = false;
     public string ModelPosterDataUrl { get; set; } = "";
+    public LabSummaryDto? Summary { get; set; }
+    public LabModelSpecDto? ModelSpec { get; set; }
     public List<LabFaceDto> Faces { get; set; } = new();
+}
+
+public sealed class LabSummaryDto
+{
+    public int TotalFaces { get; set; }
+    public int TotalItems { get; set; }
+    public int MaxTrials { get; set; }
+    public int OkCount { get; set; }
+    public int RiskCount { get; set; }
+    public int NgCount { get; set; }
+    public int UnmeasCount { get; set; }
+    public int InfoCount { get; set; }
+    public string PassRateText { get; set; } = "—";
+    public string MaxRangeText { get; set; } = "—";
+    public string AvgRangeText { get; set; } = "—";
+    public string AvgCpkText { get; set; } = "—";
+    public string MinCpkText { get; set; } = "—";
+    public string TightestTolText { get; set; } = "—";
+    public string OverallHeadline { get; set; } = "";
+    public string RiskRecommendation { get; set; } = "";
+}
+
+public sealed class LabModelSpecDto
+{
+    public string Title { get; set; } = "";
+    public string Slogan { get; set; } = "";
+    public string Badge { get; set; } = "";
+    public string RangeShort { get; set; } = "";
+    public string AccShort { get; set; } = "";
+    public string CycleShort { get; set; } = "";
+    public string FitScene { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public List<LabKeynoteDto> Keynotes { get; set; } = new();
+    public List<LabKvDto> Specs { get; set; } = new();
+    public List<LabBentoDto> Bento { get; set; } = new();
+    public List<LabConfigRowDto> ConfigRows { get; set; } = new();
+    public List<string> SelectionReasons { get; set; } = new();
+}
+
+public sealed class LabKeynoteDto
+{
+    public string Val { get; set; } = "";
+    public string Unit { get; set; } = "";
+    public string Desc { get; set; } = "";
+}
+
+public sealed class LabKvDto
+{
+    public string Key { get; set; } = "";
+    public string Val { get; set; } = "";
+}
+
+public sealed class LabBentoDto
+{
+    public string No { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Desc { get; set; } = "";
+}
+
+public sealed class LabConfigRowDto
+{
+    public string Item { get; set; } = "";
+    public string Spec { get; set; } = "";
+    public string Qty { get; set; } = "1 套";
+    public string Kind { get; set; } = "标配";
 }
 
 public sealed class LabFaceDto
@@ -49,23 +117,49 @@ public sealed class LabFaceDto
     public string SamplePhotoDataUrl { get; set; } = "";
     public string AnnotatedBlueprintDataUrl { get; set; } = "";
     public string AnnotatedShotDataUrl { get; set; } = "";
+    public string ChartImageDataUrl { get; set; } = "";
     public int MaxTrials { get; set; } = 0;
+    public int OkCount { get; set; }
+    public int RiskCount { get; set; }
+    public int NgCount { get; set; }
+    public int UnmeasCount { get; set; }
+    public string PassRateText { get; set; } = "—";
+    public string MaxRangeText { get; set; } = "—";
+    public string MinCpkText { get; set; } = "—";
+    public string TightestTolText { get; set; } = "—";
+    public List<string> OpticalNotes { get; set; } = new();
     public List<LabItemDto> Items { get; set; } = new();
 }
 
 public sealed class LabItemDto
 {
     public int Index { get; set; }
+    public string FaceName { get; set; } = "";
     public string Name { get; set; } = "";
     public string Unit { get; set; } = "mm";
     public bool HasNominal { get; set; }
     public string NomText { get; set; } = "—";
     public string TolText { get; set; } = "—";
     public string ActualText { get; set; } = "—";
+    public string DevText { get; set; } = "—";
+    public string MinText { get; set; } = "—";
+    public string MaxText { get; set; } = "—";
+    public string MinMaxText { get; set; } = "—";
     public string RangeText { get; set; } = "—";
+    public string TolUsageText { get; set; } = "—";
+    public string CpkText { get; set; } = "—";
+    public string CpkGrade { get; set; } = "";
     public string Status { get; set; } = "INFO"; // OK | NG | RISK | UNMEAS | INFO
+    public string StatusLabel { get; set; } = "实测";
+    public string LocShort { get; set; } = "";
+    public string ActionShort { get; set; } = "";
     public string ConclusionLine { get; set; } = "";
     public string Note { get; set; } = "";
+    public string LeftCropDataUrl { get; set; } = "";
+    public string RightCropDataUrl { get; set; } = "";
+    public List<double> Trials { get; set; } = new();
+    public double? Lsl { get; set; }
+    public double? Usl { get; set; }
 }
 
 public static class LabProposalPptxService
@@ -80,12 +174,17 @@ public static class LabProposalPptxService
     private const string BrandCyan = "1DA1DB";
     private const string CanvasBg = "F7F9FC";
     private const string CardWhite = "FFFFFF";
+    private const string CardSoft = "F1F6FC";
     private const string CardBorder = "DCE4F0";
     private const string InkMain = "1E293B";
     private const string InkMuted = "5A6B82";
     private const string AlertRed = "D93025";
+    private const string AlertBg = "FEE2E2";
     private const string OkGreen = "15803D";
+    private const string OkBg = "DCFCE7";
     private const string RiskAmber = "B45309";
+    private const string RiskBg = "FEF3C7";
+    private const string InfoBg = "E8F1FD";
     private const string ZebraRow = "F2F6FC";
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -125,10 +224,7 @@ public static class LabProposalPptxService
         {
             File.Copy(templatePath, tempWork, overwrite: true);
 
-            // 预读常用品牌图像资源
             var brand = new BrandAssets(assetDir);
-
-            // 补全智能默认文案
             NormalizePayload(payload);
 
             int totalSlideCount;
@@ -140,11 +236,9 @@ public static class LabProposalPptxService
                     ?? throw new InvalidOperationException("PPTX 母版缺少 Presentation 根节点");
                 var slideIdList = pres.SlideIdList ??= new SlideIdList();
 
-                // 寻找最干净的空白版式 (BLANK)
                 var blankLayout = FindCleanBlankLayout(presPart)
                     ?? throw new InvalidOperationException("PPTX 母版缺少可用空白版式");
 
-                // 记录现有的 9 页官方企业简介附录 SlideId
                 var existingAppendixIds = slideIdList.Elements<SlideId>().ToList();
                 uint nextSlideId = existingAppendixIds
                     .Select(s => s.Id?.Value ?? 256U)
@@ -170,7 +264,6 @@ public static class LabProposalPptxService
                     existingAppendixIds.Clear();
                 }
 
-                // 生成全部动态方案页，按顺序插入到企业附录之前
                 var dynamicSlideIds = new List<SlideId>();
                 int pageCounter = 0;
 
@@ -185,11 +278,13 @@ public static class LabProposalPptxService
                     return builder;
                 }
 
+                var faces = payload.Faces.Count > 0 ? payload.Faces : new List<LabFaceDto> { new LabFaceDto { Index = 1, Name = "正面" } };
+
                 // 1. 封面
                 BuildCoverSlide(NewDynamicSlide(), payload);
 
-                // 2. 方案目录
-                BuildContentsSlide(NewDynamicSlide(), pageCounter);
+                // 2. 方案目录 + 综合检测结论总览 KPI（0 增页先亮全局评估！）
+                BuildContentsSlide(NewDynamicSlide(), payload, pageCounter);
 
                 // 3. 章节分隔页 01
                 BuildSectionDividerSlide(
@@ -201,8 +296,7 @@ public static class LabProposalPptxService
                     photoBytes: brand.Divider01,
                     photoExt: ".jpg");
 
-                // 4. 每测量面：01 客户样品与检测需求
-                var faces = payload.Faces.Count > 0 ? payload.Faces : new List<LabFaceDto> { new LabFaceDto { Index = 1, Name = "正面" } };
+                // 4. 每测量面：01 客户样品与检测需求（填实右侧检测概况 + 重点测项清单）
                 foreach (var face in faces)
                 {
                     BuildSampleRequirementSlide(NewDynamicSlide(), payload, face, pageCounter);
@@ -214,66 +308,106 @@ public static class LabProposalPptxService
                     secNo: "02",
                     title: "检测方案与结论",
                     enLabel: "SOLUTION & CONCLUSION",
-                    subDesc: "检测软件效果、测量数据与设备选型",
+                    subDesc: "软件检测效果、精度分析、测点对照与设备选型",
                     photoBytes: brand.Divider02,
                     photoExt: ".jpg");
 
-                // 6. 每测量面：软件检测效果 + 测量数据与原理说明（自动分页防挤字）
+                // 6. 每测量面：完整实测数据表 + 测量原理与重复性/SPC 精度可视化
                 foreach (var face in faces)
                 {
                     var items = face.Items ?? new List<LabItemDto>();
-                    // 6a. 软件检测效果（每页最多 14 行原生数据表，超过自动分页）
-                    var tblChunks = ChunkList(items, 14);
+                    var tblChunks = ChunkList(items, 12);
                     for (int ci = 0; ci < tblChunks.Count; ci++)
                     {
                         BuildSoftwareEffectSlide(NewDynamicSlide(), payload, face, tblChunks[ci], ci, tblChunks.Count, pageCounter);
                     }
 
-                    // 6b. 测量数据与原理说明（每页最多 10 项，确保行距舒展清晰）
-                    var concChunks = ChunkList(items, 10);
+                    bool hasChart = !string.IsNullOrWhiteSpace(face.ChartImageDataUrl);
+                    int concPerSlide = hasChart ? 7 : 10;
+                    var concChunks = ChunkList(items, concPerSlide);
                     for (int ci = 0; ci < concChunks.Count; ci++)
                     {
-                        BuildDataPrincipleSlide(NewDynamicSlide(), payload, face, concChunks[ci], ci, concChunks.Count, pageCounter);
+                        BuildDataPrincipleSlide(NewDynamicSlide(), payload, face, concChunks[ci], ci, concChunks.Count, hasChart && ci == 0, pageCounter);
                     }
                 }
 
-                // 7. 方案结论与设备选型（按面展示；每面最多 10 项分页，保证不溢出卡片）
-                foreach (var face in faces)
+                // 7. 逐项测点局部高清放大对照（每页 2×2 = 4 项，仅对已标点定位的特征生成）
+                var pinnedItems = faces
+                    .SelectMany(f => (f.Items ?? new List<LabItemDto>()).Where(it =>
+                        !string.IsNullOrWhiteSpace(it.LeftCropDataUrl) || !string.IsNullOrWhiteSpace(it.RightCropDataUrl)))
+                    .ToList();
+                if (pinnedItems.Count > 0)
                 {
-                    var items = face.Items ?? new List<LabItemDto>();
-                    var concChunks = ChunkList(items, 9);
-                    for (int ci = 0; ci < concChunks.Count; ci++)
+                    var zoomChunks = ChunkList(pinnedItems, 4);
+                    for (int zi = 0; zi < zoomChunks.Count; zi++)
                     {
-                        BuildConclusionModelSlide(NewDynamicSlide(), payload, face, concChunks[ci], ci, concChunks.Count, pageCounter);
+                        BuildZoomCompareSlide(NewDynamicSlide(), payload, zoomChunks[zi], zi, zoomChunks.Count, pageCounter);
                     }
                 }
 
-                // 8. 设备外观实物图（按 SC / EC / SPT 自动匹配对应官方硬件原理图）
+                // 8. 方案综合结论与推荐机型选型（全项目合并 1 页，告别重复粘贴！）
+                BuildConclusionModelSlide(NewDynamicSlide(), payload, faces, pageCounter);
+
+                // 9. 推荐机型核心技术参数与标准/选配清单（把 18 款机型完整规格全用上！）
+                BuildModelSpecConfigSlide(NewDynamicSlide(), payload, pageCounter);
+
+                // 10. 设备外观实物图（自动匹配 SC / EC / SPT + 底部核心硬件亮点条）
                 BuildHardwareOverviewSlide(NewDynamicSlide(), payload, pageCounter);
 
-                // 9. 设备检测流程（5步标准流程）
-                BuildWorkflowSlide(NewDynamicSlide(), pageCounter);
+                // 11. 设备检测流程与软件/MES 产线集成能力（上下填实零留白）
+                BuildWorkflowSlide(NewDynamicSlide(), payload, pageCounter);
 
-                // 10. 章节分隔页 03
+                // 12. 章节分隔页 03
                 BuildSectionDividerSlide(
                     NewDynamicSlide(),
                     secNo: "03",
                     title: "系统安装要求",
                     enLabel: "INSTALLATION",
-                    subDesc: "运行环境、空间条件与日常维护要求",
+                    subDesc: "运行环境、交付保障与日常维护要求",
                     photoBytes: brand.Divider03,
                     photoExt: ".jpg");
 
-                // 11. 特殊说明（01~05，工装结论自动联动）
+                // 13. 特殊说明与交付验收保障
                 BuildSpecialNotesSlide(NewDynamicSlide(), payload, pageCounter);
 
-                // 12. 系统安装与运行环境
+                // 14. 系统安装与运行环境
                 BuildInstallEnvSlide(NewDynamicSlide(), pageCounter);
 
-                // 13. 04 修改记录（原生可编辑 8 行表格，第 1 行自动填入初版记录）
+                // 15. 04 多次重复测试原始明细表（当存在 ≥2 次重复测试数据时自动生成，超差标红）
+                var repeatItems = faces
+                    .SelectMany(f => (f.Items ?? new List<LabItemDto>()).Where(it => it.Trials != null && it.Trials.Count >= 2))
+                    .ToList();
+                if (repeatItems.Count > 0)
+                {
+                    int maxT = repeatItems.Max(x => x.Trials.Count);
+                    const int trialsPerBlock = 10;
+                    int blockCount = (maxT + trialsPerBlock - 1) / trialsPerBlock;
+                    // 若测项 <= 6 且只有 2 组（如 20 次），上下叠放进 1 页；否则按每组每页最多 13 项清晰分页
+                    if (repeatItems.Count <= 6 && blockCount == 2)
+                    {
+                        BuildRawRepeatabilityStackedSlide(NewDynamicSlide(), repeatItems, maxT, pageCounter);
+                    }
+                    else
+                    {
+                        var itemPages = ChunkList(repeatItems, 13);
+                        int totalRawSlides = itemPages.Count * blockCount;
+                        int rawSlideIdx = 0;
+                        for (int bi = 0; bi < blockCount; bi++)
+                        {
+                            int startTrial = bi * trialsPerBlock;
+                            int endTrial = Math.Min(maxT, startTrial + trialsPerBlock);
+                            for (int ip = 0; ip < itemPages.Count; ip++)
+                            {
+                                rawSlideIdx++;
+                                BuildRawRepeatabilitySlide(NewDynamicSlide(), itemPages[ip], startTrial, endTrial, maxT, rawSlideIdx, totalRawSlides, pageCounter);
+                            }
+                        }
+                    }
+                }
+
+                // 16. 04 修改记录（原生可编辑 8 行表格）
                 BuildRevisionLogSlide(NewDynamicSlide(), payload, pageCounter);
 
-                // 把动态页插到 9 页企业简介附录之前
                 SlideId? firstAppendix = existingAppendixIds.FirstOrDefault();
                 foreach (var sid in dynamicSlideIds)
                 {
@@ -358,6 +492,48 @@ public static class LabProposalPptxService
                 p.HasBlueprint ? "依据客户图纸测量关键尺寸" : "依据客户需求测量关键尺寸"
             };
         }
+
+        // 确保 Summary / ModelSpec 永不为空（兼容精简 JSON）
+        var allItems = p.Faces.SelectMany(f => f.Items ?? new List<LabItemDto>()).ToList();
+        p.Summary ??= new LabSummaryDto
+        {
+            TotalFaces = Math.Max(1, p.Faces.Count),
+            TotalItems = allItems.Count,
+            MaxTrials = p.Faces.Select(f => f.MaxTrials).DefaultIfEmpty(0).Max(),
+            OkCount = allItems.Count(x => x.Status == "OK"),
+            RiskCount = allItems.Count(x => x.Status == "RISK"),
+            NgCount = allItems.Count(x => x.Status == "NG"),
+            UnmeasCount = allItems.Count(x => x.Status == "UNMEAS"),
+            PassRateText = $"{allItems.Count} 项已测",
+            OverallHeadline = $"本次实验室方案共评估 {Math.Max(1, p.Faces.Count)} 个测量面 / {allItems.Count} 项尺寸特征。",
+            RiskRecommendation = "推荐结合首件比对与现场光源微调，确保量产批量稳定性。"
+        };
+
+        p.ModelSpec ??= new LabModelSpecDto
+        {
+            Title = $"{p.ModelCode} {p.ModelSeriesLabel}",
+            RangeShort = p.ModelSeries == "ec" ? "300×200 / 500×400 mm" : (p.ModelSeries == "spt" ? "400 mm 行程" : "100×80 / 19×16 mm"),
+            AccShort = p.ModelSeries == "ec" ? "(3+L/200) μm" : (p.ModelSeries == "spt" ? "Z 轴 ≤ 1 μm" : "±(3+L/100) μm"),
+            CycleShort = p.Cycle,
+            FitScene = "高精度工业零件全尺寸快速批量检测",
+            Summary = p.PrincipleSummary,
+            Specs = new List<LabKvDto>
+            {
+                new() { Key = "推荐型号", Val = $"{p.ModelCode}（{p.ModelSeriesLabel}）" },
+                new() { Key = "测量节拍", Val = p.Cycle },
+                new() { Key = "装夹方式", Val = p.Fixture }
+            },
+            ConfigRows = new List<LabConfigRowDto>
+            {
+                new() { Item = $"{p.ModelCode} 主机", Spec = p.ModelSeriesLabel, Qty = "1 套", Kind = "标配" },
+                new() { Item = "测量分析软件", Spec = "一键批量判定 / SPC / Excel·PDF 报表", Qty = "1 套", Kind = "标配" }
+            },
+            SelectionReasons = new List<string>
+            {
+                $"匹配本件检测精度与视野范围，推荐型号 {p.ModelCode}",
+                $"装夹方式：{p.Fixture}，实测节拍 {p.Cycle}"
+            }
+        };
     }
 
     private static SlideLayoutPart? FindCleanBlankLayout(PresentationPart presPart)
@@ -387,7 +563,7 @@ public static class LabProposalPptxService
     }
 
     /* ========================================================================
-     *  Slide 1: 封面 (JONVIS 建筑实景全出血)
+     *  Slide 1: 封面 (JONVIS 建筑实景全出血 + 关键信息落款卡)
      * ======================================================================== */
     private static void BuildCoverSlide(SlideBuilder sb, LabProposalPayload p)
     {
@@ -395,63 +571,110 @@ public static class LabProposalPptxService
         if (sb.Brand.CoverBuilding.Length > 0)
             sb.AddImage(0, 0, 1920, 1080, sb.Brand.CoverBuilding, ".jpg", cover: true);
 
-        // 左上角白色 JONVIS 匠选 LOGO
         if (sb.Brand.LogoWhite.Length > 0)
-            sb.AddImage(93, 136, 380, 42, sb.Brand.LogoWhite, ".png", cover: false);
+            sb.AddImage(93, 128, 380, 42, sb.Brand.LogoWhite, ".png", cover: false);
 
-        sb.AddText(93, 192, 920, 52, "MEASUREMENT SOLUTION", 2800, "63C7F7", bold: false);
+        sb.AddText(93, 184, 920, 48, "MEASUREMENT SOLUTION", 2800, "63C7F7", bold: false);
 
-        // 主标题（按长度自适应字号避免换行溢出）
         int titleSz = p.ProposalTitle.Length > 20 ? 6400 : (p.ProposalTitle.Length > 15 ? 7200 : 8000);
-        sb.AddText(93, 256, 1060, 196, p.ProposalTitle, titleSz, "FFFFFF", bold: true, lineSpacingPct: 118000);
+        sb.AddText(93, 246, 1060, 196, p.ProposalTitle, titleSz, "FFFFFF", bold: true, lineSpacingPct: 118000);
 
-        // 青色短横杠
-        sb.AddRect(93, 474, 174, 10, BrandCyan);
+        sb.AddRect(93, 462, 174, 10, BrandCyan);
+        sb.AddText(93, 492, 920, 92, p.Subtitle, 2800, "E8F2FF", bold: false, lineSpacingPct: 126000);
 
-        // 副标题
-        sb.AddText(93, 504, 920, 96, p.Subtitle, 2900, "E8F2FF", bold: false, lineSpacingPct: 128000);
-
-        // 半透明磨砂落款卡片
-        sb.AddRect(93, 622, 548, 106, "0C2652", borderHex: "88B8F5", borderPt: 1.0, alphaPct: 68000, rounded: false);
-        sb.AddMultiParaText(116, 634, 510, 86, new[]
+        var sum = p.Summary!;
+        string scopeLine = $"检测规模：{sum.TotalFaces} 个测量面 · {sum.TotalItems} 项尺寸" + (sum.MaxTrials >= 2 ? $"（{sum.MaxTrials} 次重复实测）" : "");
+        sb.AddRect(93, 608, 692, 166, "0C2652", borderHex: "88B8F5", borderPt: 1.0, alphaPct: 74000, rounded: false);
+        sb.AddRect(93, 608, 8, 166, BrandCyan);
+        sb.AddMultiParaText(122, 622, 646, 140, new[]
         {
-            new ParaSpec($"工程师：{p.Engineer}", 2300, "FFFFFF", true, SpaceAfterPt: 4),
-            new ParaSpec($"方案日期：{p.Date}", 2300, "E2EEFF", false)
+            new ParaSpec($"推荐机型：{p.ModelCode}（{p.ModelSeriesLabel}）", 2300, "7DD3FC", true, SpaceAfterPt: 6),
+            new ParaSpec(scopeLine, 2150, "FFFFFF", false, SpaceAfterPt: 6),
+            new ParaSpec($"工程师：{p.Engineer}        方案日期：{p.Date}", 2150, "D6E6FF", false, SpaceAfterPt: 0)
         });
 
         sb.Save();
     }
 
     /* ========================================================================
-     *  Slide 2: 方案目录 (CONTENTS 4格卡片)
+     *  Slide 2: 方案目录 + 综合检测结论总览 KPI（彻底填实下半页空白！）
      * ======================================================================== */
-    private static void BuildContentsSlide(SlideBuilder sb, int pageNum)
+    private static void BuildContentsSlide(SlideBuilder sb, LabProposalPayload p, int pageNum)
     {
-        sb.AddStandardChrome("CONTENTS", "方案目录", pageNum);
+        sb.AddStandardChrome("CONTENTS & EXECUTIVE SUMMARY", "方案目录与综合评估总览", pageNum);
 
         var cards = new (string No, string Title, string En)[]
         {
-            ("01", "客户样品图片和\n客户检测需求", "SAMPLE & REQUIREMENT"),
-            ("02", "方案阐述、结论、\n配置", "SOLUTION & CONCLUSION"),
-            ("03", "系统安装要求", "INSTALLATION"),
-            ("04", "修改记录", "NOTES & RECORD")
+            ("01", "客户样品与\n检测需求", "SAMPLE & REQUIREMENT"),
+            ("02", "实测数据、分析\n与机型选型", "SOLUTION & CONCLUSION"),
+            ("03", "系统安装与\n交付保障", "INSTALLATION & SERVICE"),
+            ("04", "原始明细与\n修改记录", "RAW DATA & RECORD")
         };
 
         double x = 76;
-        const double cardW = 408;
-        const double gap = 44;
-        const double cardY = 344;
-        const double cardH = 548;
+        const double cardW = 418;
+        const double gap = 32;
+        const double cardY = 282;
+        const double cardH = 266;
 
         foreach (var c in cards)
         {
             sb.AddRect(x, cardY, cardW, cardH, CardWhite, CardBorder, 1.25);
-            sb.AddText(x + 36, cardY + 42, 240, 78, c.No, 5400, BrandBlue, bold: false);
-            sb.AddRect(x + 36, cardY + 136, 82, 8, BrandCyan);
-            sb.AddText(x + 36, cardY + 180, cardW - 68, 130, c.Title, 3800, BrandNavy, bold: true, lineSpacingPct: 125000);
-            sb.AddText(x + 36, cardY + 324, cardW - 68, 52, c.En, 1600, InkMuted, bold: false);
+            sb.AddText(x + 30, cardY + 24, 180, 56, c.No, 4400, BrandBlue, bold: false);
+            sb.AddRect(x + 30, cardY + 86, 66, 6, BrandCyan);
+            sb.AddText(x + 30, cardY + 108, cardW - 56, 98, c.Title, 3000, BrandNavy, bold: true, lineSpacingPct: 120000);
+            sb.AddText(x + 30, cardY + 216, cardW - 56, 34, c.En, 1450, InkMuted, bold: false);
             x += cardW + gap;
         }
+
+        // 下半页：本次实验室打样综合评估总览（5 格 KPI 仪表 + 一句话核心结论横幅）
+        var sum = p.Summary!;
+        sb.AddText(76, 574, 860, 40, "本次实验室打样综合评估总览", 2600, BrandNavy, bold: true);
+        sb.AddRect(1524, 574, 320, 38, InfoBg, BrandBlue, 1.0, rounded: true);
+        sb.AddText(1524, 580, 320, 28, $"推荐机型：{p.ModelCode}", 1650, BrandBlue, bold: true, align: A.TextAlignmentTypeValues.Center);
+
+        bool hasIssues = sum.NgCount > 0 || sum.RiskCount > 0;
+        string passAccent = sum.NgCount > 0 ? AlertRed : (sum.RiskCount > 0 ? RiskAmber : OkGreen);
+        string passSub = (sum.OkCount + sum.RiskCount + sum.NgCount) > 0
+            ? $"合格 {sum.OkCount} · 风险 {sum.RiskCount} · 超差 {sum.NgCount}"
+            : "无公差真值（仅输出实测）";
+
+        string avgCpkAccent = sum.AvgCpkText.Contains("不足") ? AlertRed : (sum.AvgCpkText.Contains("临界") ? RiskAmber : (sum.AvgCpkText == "—" ? BrandBlue : OkGreen));
+        string minCpkSubColor = sum.MinCpkText.Contains("不足") ? AlertRed : (sum.MinCpkText.Contains("临界") ? RiskAmber : InkMuted);
+        var kpis = new (string Label, string Value, string Sub, string Accent, string SubCol)[]
+        {
+            ("检测规模", $"{sum.TotalFaces} 面 · {sum.TotalItems} 项", sum.MaxTrials >= 2 ? $"连续 {sum.MaxTrials} 次重复性实测" : "实验室单次精密实测", BrandBlue, InkMuted),
+            ("综合判定", Trunc(sum.PassRateText, 14), passSub, passAccent, InkMuted),
+            ("最大重复性极差", sum.MaxRangeText, sum.AvgRangeText != "—" ? $"线性项均值极差 {sum.AvgRangeText}" : "重复稳定性评估", BrandBlue, InkMuted),
+            ("制程能力 Cpk", sum.AvgCpkText != "—" ? sum.AvgCpkText : "—", sum.MinCpkText != "—" ? $"最低项 Cpk {sum.MinCpkText}" : $"最严公差 {sum.TightestTolText}", avgCpkAccent, minCpkSubColor),
+            ("实测节拍 / 工装", p.Cycle, Trunc(p.Fixture, 16), BrandCyan, InkMuted)
+        };
+
+        double kx = 76;
+        const double kw = 336;
+        const double kgap = 22;
+        const double ky = 626;
+        const double kh = 166;
+        foreach (var k in kpis)
+        {
+            sb.AddRect(kx, ky, kw, kh, CardWhite, CardBorder, 1.25);
+            sb.AddRect(kx, ky, kw, 7, k.Accent);
+            sb.AddText(kx + 20, ky + 20, kw - 40, 30, k.Label, 1750, InkMuted, bold: true);
+            int valFz = k.Value.Length > 11 ? 2500 : 3000;
+            sb.AddText(kx + 20, ky + 56, kw - 40, 56, k.Value, valFz, k.Accent, bold: true);
+            sb.AddText(kx + 20, ky + 122, kw - 40, 32, k.Sub, 1550, k.SubCol, bold: k.SubCol != InkMuted);
+            kx += kw + kgap;
+        }
+
+        // 底部核心结论横幅
+        sb.AddRect(76, 814, 1768, 164, CardWhite, CardBorder, 1.25);
+        sb.AddRect(76, 814, 12, 164, hasIssues ? RiskAmber : BrandBlue);
+        sb.AddText(114, 830, 1700, 34, "综合实验结论与工艺建议", 2050, BrandBlue, bold: true);
+        sb.AddMultiParaText(114, 868, 1700, 98, new[]
+        {
+            new ParaSpec(sum.OverallHeadline, 1950, BrandNavy, true, SpaceAfterPt: 5),
+            new ParaSpec(sum.RiskRecommendation, 1850, hasIssues ? RiskAmber : InkMuted, false, SpaceAfterPt: 0)
+        });
 
         sb.Save();
     }
@@ -463,13 +686,10 @@ public static class LabProposalPptxService
         SlideBuilder sb, string secNo, string title, string enLabel, string subDesc, byte[] photoBytes, string photoExt)
     {
         sb.SetBackgroundColor("0F172A");
-        // 右侧 2/3 实景摄影
         if (photoBytes.Length > 0)
             sb.AddImage(628, 0, 1292, 1080, photoBytes, photoExt, cover: true);
 
-        // 左侧 1/3 品牌深蓝区
         sb.AddRect(0, 0, 628, 1080, BrandBlue);
-        // 左侧青色竖线
         sb.AddRect(90, 176, 11, 685, BrandCyan);
 
         sb.AddText(142, 176, 260, 90, secNo, 5600, "5BC8F8", bold: false);
@@ -485,103 +705,139 @@ public static class LabProposalPptxService
     }
 
     /* ========================================================================
-     *  01 SAMPLE & REQUIREMENT · 客户样品与检测需求（每测量面 1 页）
+     *  01 SAMPLE & REQUIREMENT · 客户样品与检测需求（右侧全面填实）
      * ======================================================================== */
     private static void BuildSampleRequirementSlide(SlideBuilder sb, LabProposalPayload p, LabFaceDto face, int pageNum)
     {
         sb.AddStandardChrome("01  SAMPLE & REQUIREMENT", "客户样品与检测需求", pageNum);
 
-        const double yTop = 294;
-        const double hCard = 682;
+        const double yTop = 286;
+        const double hCard = 696;
 
-        // 左卡：样品实物图（有实物照用实物照，否则智能回退实测图/图纸）
-        sb.AddRect(76, yTop, 436, hCard, CardWhite, CardBorder, 1.25);
+        // 左卡：样品实物图 + 本面标签与规模胶囊
+        sb.AddRect(76, yTop, 424, hCard, CardWhite, CardBorder, 1.25);
         var (sampleBytes, sampleExt) = DecodeImageOrNull(face.SamplePhotoDataUrl);
         if (sampleBytes == null) (sampleBytes, sampleExt) = DecodeImageOrNull(face.AnnotatedShotDataUrl);
         if (sampleBytes == null) (sampleBytes, sampleExt) = DecodeImageOrNull(face.AnnotatedBlueprintDataUrl);
         if (sampleBytes != null)
-            sb.AddImage(102, yTop + 34, 384, 510, sampleBytes, sampleExt, cover: false);
+            sb.AddImage(100, yTop + 26, 376, 460, sampleBytes, sampleExt, cover: false);
         else
-            sb.AddText(102, yTop + 240, 384, 60, "待补充样品实物图", 2400, InkMuted, false, A.TextAlignmentTypeValues.Center);
+            sb.AddText(100, yTop + 220, 376, 60, "待补充样品实物图", 2300, InkMuted, false, A.TextAlignmentTypeValues.Center);
 
         string sampleCap = p.Faces.Count > 1
-            ? $"样品{ToChineseNum(face.Index)}｜{p.Sample}\n{face.Name}"
+            ? $"样品{ToChineseNum(face.Index)}｜{p.Sample}\n（{face.Name}）"
             : $"样品一｜{p.Sample}";
-        sb.AddText(96, yTop + 566, 396, 98, sampleCap, 2500, BrandNavy, bold: true, align: A.TextAlignmentTypeValues.Center, lineSpacingPct: 122000);
+        sb.AddText(96, yTop + 502, 384, 86, sampleCap, 2400, BrandNavy, bold: true, align: A.TextAlignmentTypeValues.Center, lineSpacingPct: 120000);
+
+        // 底部迷你统计胶囊条
+        sb.AddRect(98, yTop + 604, 380, 70, CardSoft, CardBorder, 1.0, rounded: true);
+        string trialMeta = face.MaxTrials >= 2 ? $"{face.MaxTrials} 次重复" : "单次精测";
+        string tolMeta = face.TightestTolText != "—" ? $"最严 {face.TightestTolText}" : "未提供公差";
+        sb.AddText(106, yTop + 616, 364, 46, $"本面 {face.Items.Count} 项尺寸  ·  {trialMeta}\n{tolMeta}", 1650, BrandBlue, bold: true, align: A.TextAlignmentTypeValues.Center, lineSpacingPct: 122000);
 
         // 中卡：客户图纸 / 点位示意
-        sb.AddRect(538, yTop, 760, hCard, CardWhite, CardBorder, 1.25);
+        sb.AddRect(524, yTop, 728, hCard, CardWhite, CardBorder, 1.25);
         var (bpBytes, bpExt) = DecodeImageOrNull(face.AnnotatedBlueprintDataUrl);
         if (bpBytes == null) (bpBytes, bpExt) = DecodeImageOrNull(face.AnnotatedShotDataUrl);
         if (bpBytes != null)
-            sb.AddImage(564, yTop + 26, 708, 466, bpBytes, bpExt, cover: false);
+            sb.AddImage(548, yTop + 24, 680, 488, bpBytes, bpExt, cover: false);
 
         if (p.HasBlueprint)
         {
-            sb.AddText(564, yTop + 516, 708, 66, "客户图纸", 4400, BrandNavy, bold: true, align: A.TextAlignmentTypeValues.Center);
-            sb.AddText(564, yTop + 590, 708, 56, $"图纸中的标号尺寸为重点检测项（本面共 {face.Items.Count} 项）", 2300, BrandBlue, bold: false, align: A.TextAlignmentTypeValues.Center);
+            sb.AddText(548, yTop + 530, 680, 58, "客户图纸｜重点检测点位", 3600, BrandNavy, bold: true, align: A.TextAlignmentTypeValues.Center);
+            sb.AddText(548, yTop + 598, 680, 44, $"图纸中的标号尺寸为本面重点评估项（共 {face.Items.Count} 项）", 2050, BrandBlue, bold: false, align: A.TextAlignmentTypeValues.Center);
         }
         else
         {
-            sb.AddText(564, yTop + 506, 708, 58, "客户图纸", 4000, BrandNavy, bold: true, align: A.TextAlignmentTypeValues.Center);
-            sb.AddText(564, yTop + 568, 708, 40, $"依据实测图标记重点检测项（本面共 {face.Items.Count} 项）", 2100, BrandBlue, bold: false, align: A.TextAlignmentTypeValues.Center);
-            sb.AddText(564, yTop + 610, 708, 56, "未提供图纸", 3600, AlertRed, bold: true, align: A.TextAlignmentTypeValues.Center);
+            sb.AddText(548, yTop + 522, 680, 52, "检测点位示意", 3400, BrandNavy, bold: true, align: A.TextAlignmentTypeValues.Center);
+            sb.AddText(548, yTop + 580, 680, 38, $"依据软件实测图标记重点检测项（本面共 {face.Items.Count} 项）", 1950, BrandBlue, bold: false, align: A.TextAlignmentTypeValues.Center);
+            sb.AddText(548, yTop + 622, 680, 50, "未提供客户图纸", 3000, AlertRed, bold: true, align: A.TextAlignmentTypeValues.Center);
         }
 
-        // 右卡：检测需求（品牌深蓝块）
-        sb.AddRect(1324, yTop, 520, hCard, BrandBlue);
-        sb.AddText(1364, yTop + 42, 440, 68, "检测需求", 4400, "FFFFFF", bold: true, align: A.TextAlignmentTypeValues.Center);
-        sb.AddRect(1504, yTop + 122, 160, 7, BrandCyan);
+        // 右卡：检测需求 + 本面概况 + 重点测项清单（彻底告别空洞蓝块！）
+        sb.AddRect(1276, yTop, 568, hCard, BrandBlue);
+        sb.AddText(1312, yTop + 30, 496, 56, "检测需求与本面指标", 3400, "FFFFFF", bold: true, align: A.TextAlignmentTypeValues.Center);
+        sb.AddRect(1480, yTop + 96, 160, 6, BrandCyan);
 
         var reqParas = new List<ParaSpec>();
-        foreach (var b in p.RequirementBullets)
+        foreach (var b in p.RequirementBullets.Take(3))
         {
             if (!string.IsNullOrWhiteSpace(b))
-                reqParas.Add(new ParaSpec("●  " + b.Trim(), 2400, "FFFFFF", false, SpaceAfterPt: 18));
+                reqParas.Add(new ParaSpec("●  " + b.Trim(), 2000, "FFFFFF", false, SpaceAfterPt: 8));
         }
-        if (face.Items.Count > 0)
-        {
-            string trialInfo = face.MaxTrials >= 2 ? $"，开展 {face.MaxTrials} 次重复性测试" : "";
-            reqParas.Add(new ParaSpec($"●  本面（{face.Name}）共评估 {face.Items.Count} 项关键尺寸{trialInfo}", 2300, "DCEBFF", false, SpaceAfterPt: 18));
-        }
-        reqParas.Add(new ParaSpec($"●  评估适用机型与装夹方式，输出清晰可复现的检测方案", 2300, "DCEBFF", false, SpaceAfterPt: 12));
+        reqParas.Add(new ParaSpec($"●  评估装夹方式（{Trunc(p.Fixture, 18)}）与节拍", 1900, "DCEBFF", false, SpaceAfterPt: 4));
+        sb.AddMultiParaText(1314, yTop + 118, 494, 152, reqParas);
 
-        sb.AddMultiParaText(1366, yTop + 168, 438, 476, reqParas);
+        // 中部半透明深蓝参数摘要块
+        sb.AddRect(1310, yTop + 282, 500, 126, "103B84", borderHex: "4B83D8", borderPt: 1.0, rounded: true);
+        sb.AddMultiParaText(1332, yTop + 296, 224, 100, new[]
+        {
+            new ParaSpec($"本面测项：{face.Items.Count} 项", 1850, "FFFFFF", true, SpaceAfterPt: 6),
+            new ParaSpec($"最严公差：{face.TightestTolText}", 1750, "CBE3FF", false, SpaceAfterPt: 0)
+        });
+        sb.AddMultiParaText(1564, yTop + 296, 232, 100, new[]
+        {
+            new ParaSpec($"测试次数：{trialMeta}", 1850, "FFFFFF", true, SpaceAfterPt: 6),
+            new ParaSpec($"目标节拍：{Trunc(p.Cycle, 12)}", 1750, "CBE3FF", false, SpaceAfterPt: 0)
+        });
+
+        // 底部：本面重点测项一览
+        sb.AddText(1314, yTop + 424, 494, 34, "本面重点评估尺寸一览", 1950, "7DD3FC", bold: true);
+        var itemParas = new List<ParaSpec>();
+        foreach (var it in (face.Items ?? new List<LabItemDto>()).Take(6))
+        {
+            string specStr = it.HasNominal
+                ? $"{it.NomText} {it.TolText} {it.Unit}"
+                : $"实测参考 {it.ActualText} {it.Unit}";
+            itemParas.Add(new ParaSpec($"#{it.Index} {Trunc(it.Name, 11)}  ·  {specStr}", 1750, "F1F7FF", false, SpaceAfterPt: 5));
+        }
+        if ((face.Items?.Count ?? 0) > 6)
+            itemParas.Add(new ParaSpec($"… 共计 {face.Items!.Count} 项，详见后续测试数据表", 1650, "A8CCFF", false, SpaceAfterPt: 0));
+        if (itemParas.Count == 0)
+            itemParas.Add(new ParaSpec("待导入本面实测尺寸表", 1800, "CBE3FF", false));
+
+        sb.AddMultiParaText(1314, yTop + 462, 496, 218, itemParas);
 
         sb.Save();
     }
 
     /* ========================================================================
-     *  02 SOLUTION & CONCLUSION · 软件检测效果（左：软件实测图；右：原生数据表）
+     *  02 SOLUTION & CONCLUSION · 软件检测效果与完整 7~8 列原生实测数据表
      * ======================================================================== */
     private static void BuildSoftwareEffectSlide(
         SlideBuilder sb, LabProposalPayload p, LabFaceDto face, List<LabItemDto> chunk, int chunkIdx, int chunkTotal, int pageNum)
     {
-        sb.AddStandardChrome("02  SOLUTION & CONCLUSION", "软件检测效果", pageNum);
+        sb.AddStandardChrome("02  SOLUTION & CONCLUSION", "软件检测效果与实测数据", pageNum);
 
-        const double yTop = 294;
-        const double hCard = 682;
+        const double yTop = 286;
+        const double hCard = 696;
 
-        // 左卡：软件界面
-        sb.AddRect(76, yTop, 1054, hCard, CardWhite, CardBorder, 1.25);
-        string leftTitle = p.Faces.Count > 1 ? $"{face.Name}  软件界面" : "软件界面";
-        sb.AddText(96, yTop + 26, 1014, 62, leftTitle, 3800, BrandNavy, bold: true, align: A.TextAlignmentTypeValues.Center);
+        // 左卡：软件实测界面（带本面状态汇总条）
+        sb.AddRect(76, yTop, 744, hCard, CardWhite, CardBorder, 1.25);
+        string leftTitle = p.Faces.Count > 1 ? $"{face.Name}  软件界面" : "软件实测界面";
+        sb.AddText(98, yTop + 20, 380, 48, leftTitle, 3000, BrandNavy, bold: true);
+        sb.AddRect(466, yTop + 24, 332, 38, CardSoft, CardBorder, 1.0, rounded: true);
+        sb.AddText(472, yTop + 30, 320, 28, $"本面 {face.PassRateText} · R≤{face.MaxRangeText}", 1450, BrandBlue, bold: true, align: A.TextAlignmentTypeValues.Center);
 
         var (shotBytes, shotExt) = DecodeImageOrNull(face.AnnotatedShotDataUrl);
         if (shotBytes == null) (shotBytes, shotExt) = DecodeImageOrNull(face.AnnotatedBlueprintDataUrl);
         if (shotBytes != null)
-            sb.AddImage(98, yTop + 100, 1010, 558, shotBytes, shotExt, cover: false);
+            sb.AddImage(98, yTop + 80, 700, 558, shotBytes, shotExt, cover: false);
         else
-            sb.AddText(98, yTop + 320, 1010, 60, "暂无软件界面截图", 2400, InkMuted, false, A.TextAlignmentTypeValues.Center);
+            sb.AddText(98, yTop + 320, 700, 60, "暂无软件界面截图", 2300, InkMuted, false, A.TextAlignmentTypeValues.Center);
 
-        // 右卡：原生可编辑测试数据表
-        sb.AddRect(1156, yTop, 688, hCard, CardWhite, CardBorder, 1.25);
-        string rightTitle = chunkTotal > 1 ? $"测试数据 ({chunkIdx + 1}/{chunkTotal})" : "测试数据";
-        sb.AddText(1176, yTop + 26, 648, 62, rightTitle, 3800, BrandNavy, bold: true, align: A.TextAlignmentTypeValues.Center);
+        sb.AddText(98, yTop + 650, 700, 30, "注：图中标号与右侧实测数据表 #编号一一对应，实测边缘由视觉算法自动提取。", 1450, InkMuted, false, A.TextAlignmentTypeValues.Center);
+
+        // 右卡：完整 7~8 列原生可编辑数据表 + 底部精度摘要卡（填实留白！）
+        sb.AddRect(844, yTop, 1000, hCard, CardWhite, CardBorder, 1.25);
+        string rightTitle = chunkTotal > 1 ? $"完整测试数据 ({chunkIdx + 1}/{chunkTotal})" : "完整测试数据";
+        sb.AddText(868, yTop + 20, 480, 48, rightTitle, 3000, BrandNavy, bold: true);
+        string subBadge = face.MaxTrials >= 2 ? $"连续 {face.MaxTrials} 次重复性测试 · 单位 mm / °" : "实验室实测数据 · 单位 mm / °";
+        sb.AddText(1340, yTop + 30, 480, 32, subBadge, 1600, InkMuted, false, A.TextAlignmentTypeValues.Right);
 
         if (chunk.Count == 0)
         {
-            sb.AddText(1180, yTop + 320, 640, 60, "当前测量面暂无实测数据表", 2200, InkMuted, false, A.TextAlignmentTypeValues.Center);
+            sb.AddText(868, yTop + 320, 952, 60, "当前测量面暂无实测数据表", 2200, InkMuted, false, A.TextAlignmentTypeValues.Center);
         }
         else
         {
@@ -590,103 +846,185 @@ public static class LabProposalPptxService
 
             string[] headers;
             double[] fracs;
+            A.TextAlignmentTypeValues[] aligns;
             var rows = new List<TableRowSpec>();
 
             if (hasRepeats && hasNom)
             {
-                headers = new[] { "编号 / 特征", "标准值", "实测均值", "极差(误差)" };
-                fracs = new[] { 0.36, 0.21, 0.22, 0.21 };
+                headers = new[] { "编号 / 特征", "标准值", "公差(±)", "实测均值", "Min ~ Max", "极差 R", "Cpk / 占比", "判定" };
+                fracs = new[] { 0.21, 0.105, 0.115, 0.105, 0.185, 0.095, 0.11, 0.075 };
+                aligns = new[]
+                {
+                    A.TextAlignmentTypeValues.Left, A.TextAlignmentTypeValues.Right, A.TextAlignmentTypeValues.Center,
+                    A.TextAlignmentTypeValues.Right, A.TextAlignmentTypeValues.Center, A.TextAlignmentTypeValues.Right,
+                    A.TextAlignmentTypeValues.Center, A.TextAlignmentTypeValues.Center
+                };
                 foreach (var it in chunk)
                 {
-                    string lbl = Trunc($"#{it.Index} {it.Name}", 12);
+                    string lbl = Trunc($"#{it.Index} {it.Name}", 11);
+                    string cpkCol = it.CpkText != "—"
+                        ? $"{it.CpkText} ({it.TolUsageText})"
+                        : it.TolUsageText;
+                    var (stColor, stFill) = StatusBadgeColors(it.Status);
                     rows.Add(new TableRowSpec(
-                        new[] { lbl, it.NomText, it.ActualText, it.RangeText },
-                        StatusColor(it.Status)));
+                        new[] { lbl, it.NomText, it.TolText, it.ActualText, it.MinMaxText, it.RangeText, cpkCol, it.StatusLabel },
+                        stColor,
+                        CellFills: new[] { null, null, null, null, null, null, null, stFill },
+                        CellColors: new[] { null, null, null, null, null, null, null, stColor },
+                        CellBolds: new[] { false, false, false, true, false, false, false, true }));
                 }
             }
             else if (hasRepeats)
             {
-                headers = new[] { "编号 / 特征", "实测均值", "极差(误差)", "单位" };
-                fracs = new[] { 0.42, 0.24, 0.22, 0.12 };
+                headers = new[] { "编号 / 特征", "实测均值", "最小值", "最大值", "极差 R", "单位" };
+                fracs = new[] { 0.30, 0.16, 0.16, 0.16, 0.14, 0.08 };
+                aligns = new[]
+                {
+                    A.TextAlignmentTypeValues.Left, A.TextAlignmentTypeValues.Right, A.TextAlignmentTypeValues.Right,
+                    A.TextAlignmentTypeValues.Right, A.TextAlignmentTypeValues.Right, A.TextAlignmentTypeValues.Center
+                };
                 foreach (var it in chunk)
                 {
-                    string lbl = Trunc($"#{it.Index} {it.Name}", 14);
                     rows.Add(new TableRowSpec(
-                        new[] { lbl, it.ActualText, it.RangeText, it.Unit },
-                        StatusColor(it.Status)));
+                        new[] { Trunc($"#{it.Index} {it.Name}", 14), it.ActualText, it.MinText, it.MaxText, it.RangeText, it.Unit },
+                        null));
                 }
             }
             else if (hasNom)
             {
-                headers = new[] { "编号 / 特征", "标准值", "公差", "实测值" };
-                fracs = new[] { 0.34, 0.20, 0.24, 0.22 };
+                headers = new[] { "编号 / 特征", "标准值", "公差(±)", "实测值", "偏差", "判定" };
+                fracs = new[] { 0.28, 0.15, 0.18, 0.15, 0.14, 0.10 };
+                aligns = new[]
+                {
+                    A.TextAlignmentTypeValues.Left, A.TextAlignmentTypeValues.Right, A.TextAlignmentTypeValues.Center,
+                    A.TextAlignmentTypeValues.Right, A.TextAlignmentTypeValues.Right, A.TextAlignmentTypeValues.Center
+                };
                 foreach (var it in chunk)
                 {
-                    string lbl = Trunc($"#{it.Index} {it.Name}", 11);
+                    var (stColor, stFill) = StatusBadgeColors(it.Status);
                     rows.Add(new TableRowSpec(
-                        new[] { lbl, it.NomText, it.TolText, it.ActualText },
-                        StatusColor(it.Status)));
+                        new[] { Trunc($"#{it.Index} {it.Name}", 13), it.NomText, it.TolText, it.ActualText, it.DevText, it.StatusLabel },
+                        stColor,
+                        CellFills: new[] { null, null, null, null, null, stFill },
+                        CellColors: new[] { null, null, null, null, null, stColor },
+                        CellBolds: new[] { false, false, false, true, false, true }));
                 }
             }
             else
             {
                 headers = new[] { "序号", "测量特征", "实测值", "单位" };
-                fracs = new[] { 0.14, 0.44, 0.28, 0.14 };
+                fracs = new[] { 0.12, 0.48, 0.26, 0.14 };
+                aligns = new[]
+                {
+                    A.TextAlignmentTypeValues.Center, A.TextAlignmentTypeValues.Left,
+                    A.TextAlignmentTypeValues.Right, A.TextAlignmentTypeValues.Center
+                };
                 foreach (var it in chunk)
                 {
                     rows.Add(new TableRowSpec(
-                        new[] { it.Index.ToString(CultureInfo.InvariantCulture), Trunc(it.Name, 14), it.ActualText, it.Unit },
+                        new[] { it.Index.ToString(CultureInfo.InvariantCulture), Trunc(it.Name, 18), it.ActualText, it.Unit },
                         null));
                 }
             }
 
-            int cellFont = chunk.Count > 11 ? 1550 : (chunk.Count > 8 ? 1700 : 1850);
-            double rowH = Math.Min(48, 515.0 / (chunk.Count + 1));
+            bool showSummaryCards = chunk.Count <= 8;
+            double maxTblH = showSummaryCards ? 430.0 : 566.0;
+            int cellFont = headers.Length >= 8 ? (chunk.Count > 9 ? 1200 : 1320) : (chunk.Count > 9 ? 1450 : 1600);
+            double rowH = Math.Min(46.0, maxTblH / (chunk.Count + 1));
             double tblH = rowH * (chunk.Count + 1);
-            sb.AddTable(1176, yTop + 104, 648, tblH, headers, fracs, rows, cellFont, highlightLastCol: false);
+            sb.AddTable(864, yTop + 78, 960, tblH, headers, fracs, rows, cellFont, highlightLastCol: true, colAligns: aligns, compactMargin: headers.Length >= 8);
+
+            // 若行数 <= 8，在表格下方自动填充「本面精度与公差余量 3 格摘要卡」彻底消灭底部留白！
+            if (showSummaryCards)
+            {
+                double sumY = Math.Max(yTop + 78 + tblH + 22, yTop + 532);
+                double sumH = yTop + hCard - sumY - 46;
+                if (sumH >= 96)
+                {
+                    double sw = 308;
+                    double sgap = 18;
+                    var fCards = new (string K, string V, string S, string Col)[]
+                    {
+                        ("本面判定统计", face.PassRateText, $"合格 {face.OkCount} · 风险 {face.RiskCount} · NG {face.NgCount}", face.NgCount > 0 ? AlertRed : (face.RiskCount > 0 ? RiskAmber : OkGreen)),
+                        ("重复性极差上限", face.MaxRangeText, face.MaxTrials >= 2 ? $"{face.MaxTrials} 次重复全项极差上限" : "单次精密实测", BrandBlue),
+                        ("能力与公差边界", face.MinCpkText != "—" ? $"最低 Cpk {face.MinCpkText}" : face.TightestTolText, $"最严公差带 {face.TightestTolText}", BrandNavy)
+                    };
+                    double sx = 864;
+                    foreach (var fc in fCards)
+                    {
+                        sb.AddRect(sx, sumY, sw, sumH, CardSoft, CardBorder, 1.0, rounded: true);
+                        sb.AddRect(sx, sumY, 7, sumH, fc.Col);
+                        sb.AddText(sx + 18, sumY + 12, sw - 28, 26, fc.K, 1500, InkMuted, true);
+                        sb.AddText(sx + 18, sumY + 42, sw - 28, 36, fc.V, 2100, fc.Col, true);
+                        sb.AddText(sx + 18, sumY + 82, sw - 28, 26, fc.S, 1400, InkMuted, false);
+                        sx += sw + sgap;
+                    }
+                }
+            }
 
             string footNote = hasRepeats
-                ? $"注：重复测试 {Math.Max(2, face.MaxTrials)} 次，单位默认 mm（角度为 °）"
-                : (hasNom ? "注：单位默认 mm（角度为 °），数据可在 PPT 内直接编辑" : "注：未提供图纸公差真值，表中为实验室实测值（单位 mm/°）");
-            sb.AddText(1178, yTop + 634, 644, 34, footNote, 1500, InkMuted, false);
+                ? $"注：表格为 PowerPoint 原生可编辑数据；重复测试 {Math.Max(2, face.MaxTrials)} 次，Cpk ≥ 1.33 表示过程能力充足。"
+                : (hasNom ? "注：表格为 PowerPoint 原生可编辑数据，单位默认 mm（角度为 °）。" : "注：未提供图纸公差真值，表中为实验室实测值（单位 mm/°）。");
+            sb.AddText(864, yTop + 654, 960, 30, footNote, 1400, InkMuted, false);
         }
 
         sb.Save();
     }
 
     /* ========================================================================
-     *  02 SOLUTION & CONCLUSION · 测量数据与原理说明（每页最多 10 项）
+     *  02 SOLUTION & CONCLUSION · 测量数据、原理说明与重复性/SPC 双图
      * ======================================================================== */
     private static void BuildDataPrincipleSlide(
-        SlideBuilder sb, LabProposalPayload p, LabFaceDto face, List<LabItemDto> chunk, int chunkIdx, int chunkTotal, int pageNum)
+        SlideBuilder sb, LabProposalPayload p, LabFaceDto face, List<LabItemDto> chunk, int chunkIdx, int chunkTotal, bool includeChart, int pageNum)
     {
-        sb.AddStandardChrome("02  SOLUTION & CONCLUSION", "测量数据与原理说明", pageNum);
+        sb.AddStandardChrome("02  SOLUTION & CONCLUSION", "测量数据、原理说明与精度分析", pageNum);
 
-        const double yTop = 294;
-        const double hCard = 682;
+        const double yTop = 286;
+        const double hCard = 696;
 
-        // 左卡：产品图纸 / 点位示意
-        sb.AddRect(76, yTop, 792, hCard, CardWhite, CardBorder, 1.25);
+        // 左卡：图纸总览 + 结构化光学与打光原理卡片
+        sb.AddRect(76, yTop, 744, hCard, CardWhite, CardBorder, 1.25);
         var (diagBytes, diagExt) = DecodeImageOrNull(face.AnnotatedBlueprintDataUrl);
         if (diagBytes == null) (diagBytes, diagExt) = DecodeImageOrNull(face.AnnotatedShotDataUrl);
         if (diagBytes != null)
-            sb.AddImage(104, yTop + 26, 736, 488, diagBytes, diagExt, cover: false);
+            sb.AddImage(100, yTop + 20, 696, 396, diagBytes, diagExt, cover: false);
 
-        string leftCap = p.HasBlueprint ? "产品图纸｜检测点位示意" : "未提供产品图纸｜检测点位示意";
-        sb.AddText(96, yTop + 536, 752, 58, leftCap, 3400, BrandNavy, bold: true, align: A.TextAlignmentTypeValues.Center);
-        sb.AddText(110, yTop + 602, 724, 60, ShortPrincipleCaption(p.ModelSeries), 1950, InkMuted, bold: false, align: A.TextAlignmentTypeValues.Center);
+        string leftCap = p.HasBlueprint ? $"产品图纸｜{face.Name}检测点位示意" : $"未提供产品图纸｜{face.Name}点位示意";
+        sb.AddText(96, yTop + 424, 704, 42, leftCap, 2500, BrandNavy, bold: true, align: A.TextAlignmentTypeValues.Center);
 
-        // 右卡：测量结论（原理 + 逐项实测结论 + 未提供真值/正光提醒）
-        sb.AddRect(894, yTop, 950, hCard, CardWhite, CardBorder, 1.25);
-        string titleTxt = chunkTotal > 1 ? $"测量结论（{face.Name} · {chunkIdx + 1}/{chunkTotal}）" : $"测量结论（{face.Name}）";
-        sb.AddText(936, yTop + 34, 868, 60, titleTxt, 3600, BrandNavy, bold: true);
+        // 下方结构化光学原理卡（不再是一句孤零零小字！）
+        sb.AddRect(98, yTop + 474, 700, 202, CardSoft, CardBorder, 1.0, rounded: true);
+        sb.AddRect(98, yTop + 474, 8, 202, BrandCyan);
+        sb.AddText(120, yTop + 486, 660, 32, "成像光路、打光策略与装夹要点", 1850, BrandBlue, bold: true);
+        var optLines = (face.OpticalNotes != null && face.OpticalNotes.Count > 0)
+            ? face.OpticalNotes
+            : new List<string> { ShortPrincipleCaption(p.ModelSeries), $"装夹建议：{p.Fixture}" };
+        sb.AddMultiParaText(120, yTop + 524, 662, 144, optLines.Select(l => new ParaSpec("●  " + l, 1600, InkMain, false, SpaceAfterPt: 6)));
 
-        var paras = new List<ParaSpec>
-        {
-            new ParaSpec(p.PrincipleSummary, 2050, InkMuted, false, SpaceAfterPt: 10)
-        };
+        // 右卡：KPI 横条 + 逐项实测结论 + 高清重复性/SPC 趋势双图
+        sb.AddRect(844, yTop, 1000, hCard, CardWhite, CardBorder, 1.25);
+        string titleTxt = chunkTotal > 1 ? $"测量结论与精度趋势（{face.Name} · {chunkIdx + 1}/{chunkTotal}）" : $"测量结论与精度趋势（{face.Name}）";
+        sb.AddText(872, yTop + 22, 560, 44, titleTxt, 2700, BrandNavy, bold: true);
 
-        int lineFont = chunk.Count >= 9 ? 2050 : 2200;
+        // 右上角 3 个精炼指标胶囊（加宽防截断）
+        sb.AddRect(1390, yTop + 24, 166, 36, face.NgCount > 0 ? AlertBg : (face.RiskCount > 0 ? RiskBg : OkBg), rounded: true);
+        sb.AddText(1390, yTop + 29, 166, 26, Trunc(face.PassRateText, 14), 1380, face.NgCount > 0 ? AlertRed : (face.RiskCount > 0 ? RiskAmber : OkGreen), true, A.TextAlignmentTypeValues.Center);
+        sb.AddRect(1564, yTop + 24, 148, 36, InfoBg, rounded: true);
+        sb.AddText(1564, yTop + 29, 148, 26, $"R≤{face.MaxRangeText}", 1380, BrandBlue, true, A.TextAlignmentTypeValues.Center);
+        sb.AddRect(1720, yTop + 24, 104, 36, CardSoft, CardBorder, 1.0, rounded: true);
+        sb.AddText(1720, yTop + 29, 104, 26, $"Cpk {face.MinCpkText}", 1380, BrandNavy, true, A.TextAlignmentTypeValues.Center);
+
+        var (chartBytes, chartExt) = includeChart ? DecodeImageOrNull(face.ChartImageDataUrl) : (null, ".png");
+        bool hasChartImg = chartBytes != null && chartBytes.Length > 0;
+
+        var paras = new List<ParaSpec>();
+        if (!hasChartImg)
+            paras.Add(new ParaSpec(p.PrincipleSummary, 1850, InkMuted, false, SpaceAfterPt: 8));
+
+        int lineFont = hasChartImg
+            ? (chunk.Count >= 6 ? 1680 : 1800)
+            : (chunk.Count >= 9 ? 1900 : 2050);
+
         foreach (var it in chunk)
         {
             string line = string.IsNullOrWhiteSpace(it.ConclusionLine)
@@ -694,93 +1032,204 @@ public static class LabProposalPptxService
                 : it.ConclusionLine;
             if (!string.IsNullOrWhiteSpace(it.Note) && !line.Contains(it.Note, StringComparison.Ordinal))
                 line += $"（{it.Note}）";
-            string col = it.Status == "UNMEAS" ? AlertRed : (it.Status == "RISK" ? RiskAmber : InkMain);
-            paras.Add(new ParaSpec(line, lineFont, col, false, SpaceAfterPt: chunk.Count >= 9 ? 4 : 6));
+            string col = it.Status == "UNMEAS" || it.Status == "NG" ? AlertRed : (it.Status == "RISK" ? RiskAmber : InkMain);
+            paras.Add(new ParaSpec("▸  " + line, lineFont, col, it.Status is "NG" or "RISK", SpaceAfterPt: hasChartImg ? 4 : 6));
         }
 
         bool anyNominal = (face.Items ?? new List<LabItemDto>()).Any(x => x.HasNominal);
         if (!anyNominal && chunk.Count > 0)
-            paras.Add(new ParaSpec("未提供真值，实际误差需自行判断。", 2000, InkMuted, true, SpaceAfterPt: 6));
+            paras.Add(new ParaSpec("未提供真值，实际误差需自行判断。", 1700, InkMuted, true, SpaceAfterPt: 4));
 
         if (!string.IsNullOrWhiteSpace(p.LabNote))
-            paras.Add(new ParaSpec("现场补充说明：" + p.LabNote.Trim(), 1950, BrandBlue, false, SpaceAfterPt: 4));
+            paras.Add(new ParaSpec("现场补充：" + p.LabNote.Trim(), 1650, BrandBlue, false, SpaceAfterPt: 2));
 
-        sb.AddMultiParaText(936, yTop + 106, 872, 554, paras);
+        double textBoxH = hasChartImg ? 268 : 582;
+        sb.AddMultiParaText(872, yTop + 76, 948, textBoxH, paras, lineSpacingPct: 115000);
+
+        if (hasChartImg)
+        {
+            // 底部高清 重复性极差占公差% + 焦点项 SPC 时序趋势双图
+            sb.AddImage(866, yTop + 362, 956, 314, chartBytes!, chartExt, cover: false);
+        }
 
         sb.Save();
     }
 
     /* ========================================================================
-     *  02 SOLUTION & CONCLUSION · 方案结论与设备选型（3 栏 JONVIS 经典版式）
+     *  02 SOLUTION & CONCLUSION · 逐项测点局部高清放大对照（2×2 卡片网格）
+     * ======================================================================== */
+    private static void BuildZoomCompareSlide(
+        SlideBuilder sb, LabProposalPayload p, List<LabItemDto> chunk, int pageIdx, int totalPages, int pageNum)
+    {
+        string title = totalPages > 1 ? $"逐项测点局部高清放大对照（{pageIdx + 1}/{totalPages}）" : "逐项测点局部高清放大对照";
+        sb.AddStandardChrome("02  SOLUTION & CONCLUSION", title, pageNum);
+
+        const double startX = 76;
+        const double startY = 282;
+        const double cardW = 872;
+        const double cardH = 342;
+        const double gapX = 24;
+        const double gapY = 20;
+
+        for (int i = 0; i < chunk.Count && i < 4; i++)
+        {
+            var it = chunk[i];
+            int col = i % 2;
+            int row = i / 2;
+            double cx = startX + col * (cardW + gapX);
+            double cy = startY + row * (cardH + gapY);
+
+            var (stCol, stBg) = StatusBadgeColors(it.Status);
+
+            // 卡片底框与顶部标题条
+            sb.AddRect(cx, cy, cardW, cardH, CardWhite, CardBorder, 1.25);
+            sb.AddRect(cx, cy, cardW, 48, CardSoft);
+            sb.AddRect(cx, cy, 7, 48, stCol);
+
+            string hdrLeft = $"#{it.Index}  {Trunc(it.Name, 16)}";
+            if (!string.IsNullOrWhiteSpace(it.FaceName)) hdrLeft += $"   ·   {it.FaceName}";
+            sb.AddText(cx + 20, cy + 10, 560, 30, hdrLeft, 1950, BrandNavy, bold: true);
+
+            // 右上角判定胶囊 + Cpk
+            string badgeTxt = it.CpkText != "—" ? $"{it.StatusLabel} · Cpk {it.CpkText}" : it.StatusLabel;
+            sb.AddRect(cx + cardW - 196, cy + 8, 180, 32, stBg, rounded: true);
+            sb.AddText(cx + cardW - 196, cy + 12, 180, 24, badgeTxt, 1450, stCol, bold: true, align: A.TextAlignmentTypeValues.Center);
+
+            // 中间局部放大对比图区（y+56..y+256）
+            var (lBytes, lExt) = DecodeImageOrNull(it.LeftCropDataUrl);
+            var (rBytes, rExt) = DecodeImageOrNull(it.RightCropDataUrl);
+            double imgY = cy + 56;
+            double imgH = 202;
+
+            if (lBytes != null && rBytes != null)
+            {
+                // 左右双放大对比：图纸红圈位置 ↔ 实测边缘抓拍
+                sb.AddRect(cx + 14, imgY, 416, imgH, "FFFFFF", CardBorder, 1.0);
+                sb.AddImage(cx + 16, imgY + 2, 412, imgH - 4, lBytes, lExt, cover: false);
+                sb.AddRect(cx + 22, imgY + 8, 126, 26, "132B4F", alphaPct: 78000, rounded: true);
+                sb.AddText(cx + 22, imgY + 11, 126, 20, "图纸标注位置", 1250, "FFFFFF", true, A.TextAlignmentTypeValues.Center);
+
+                sb.AddRect(cx + 442, imgY, 416, imgH, "0F172A", CardBorder, 1.0);
+                sb.AddImage(cx + 444, imgY + 2, 412, imgH - 4, rBytes, rExt, cover: false);
+                sb.AddRect(cx + 450, imgY + 8, 126, 26, BrandBlue, alphaPct: 84000, rounded: true);
+                sb.AddText(cx + 450, imgY + 11, 126, 20, "实测边缘抓拍", 1250, "FFFFFF", true, A.TextAlignmentTypeValues.Center);
+            }
+            else if (rBytes != null || lBytes != null)
+            {
+                var singleBytes = rBytes ?? lBytes!;
+                var singleExt = rBytes != null ? rExt : lExt;
+                string bgHex = rBytes != null ? "0F172A" : "FFFFFF";
+                string tagTxt = rBytes != null ? "实测边缘局部抓拍" : "图纸测点局部放大";
+                sb.AddRect(cx + 14, imgY, cardW - 28, imgH, bgHex, CardBorder, 1.0);
+                sb.AddImage(cx + 18, imgY + 2, cardW - 36, imgH - 4, singleBytes, singleExt, cover: false);
+                sb.AddRect(cx + 24, imgY + 8, 166, 26, BrandBlue, alphaPct: 84000, rounded: true);
+                sb.AddText(cx + 24, imgY + 11, 166, 20, tagTxt, 1250, "FFFFFF", true, A.TextAlignmentTypeValues.Center);
+            }
+
+            // 底部实测指标与工程结论
+            string metricLine = it.HasNominal
+                ? (it.RangeText != "—"
+                    ? $"标称 {it.NomText} ({it.TolText})   |   实测均值 {it.ActualText}{it.Unit}   |   极差 {it.RangeText}{it.Unit} ({it.TolUsageText})"
+                    : $"标称 {it.NomText} ({it.TolText})   |   实测值 {it.ActualText}{it.Unit}   |   偏差 {it.DevText}{it.Unit}")
+                : (it.RangeText != "—"
+                    ? $"实测均值 {it.ActualText}{it.Unit}   |   范围 {it.MinMaxText}   |   极差 {it.RangeText}{it.Unit}"
+                    : $"实测值 {it.ActualText}{it.Unit}   |   定位：{it.LocShort}（未提供图纸公差真值）");
+            sb.AddText(cx + 16, cy + 266, cardW - 32, 30, metricLine, 1550, BrandNavy, bold: true);
+
+            string actLine = !string.IsNullOrWhiteSpace(it.ActionShort) ? it.ActionShort : it.ConclusionLine;
+            sb.AddText(cx + 16, cy + 298, cardW - 32, 34, "说明：" + Trunc(actLine, 48), 1450, it.Status is "NG" or "RISK" ? stCol : InkMuted, false);
+        }
+
+        sb.Save();
+    }
+
+    /* ========================================================================
+     *  02 SOLUTION & CONCLUSION · 方案综合结论与推荐机型选型（全项目合并 1 页）
      * ======================================================================== */
     private static void BuildConclusionModelSlide(
-        SlideBuilder sb, LabProposalPayload p, LabFaceDto face, List<LabItemDto> chunk, int chunkIdx, int chunkTotal, int pageNum)
+        SlideBuilder sb, LabProposalPayload p, List<LabFaceDto> faces, int pageNum)
     {
-        sb.AddStandardChrome("02  SOLUTION & CONCLUSION", "方案结论与设备选型", pageNum);
+        sb.AddStandardChrome("02  SOLUTION & CONCLUSION", "方案综合结论与设备选型", pageNum);
 
-        const double yTop = 294;
-        const double hCard = 682;
+        const double yTop = 286;
+        const double hCard = 696;
+        var sum = p.Summary!;
+        var ms = p.ModelSpec!;
 
-        // 左栏：样品小缩略图 + 检测结论
+        // 左栏：样品小缩略图 + 全项目综合检测结论（分面归纳 + 工艺建议，绝不机械重复！）
         sb.AddRect(76, yTop, 596, hCard, CardWhite, CardBorder, 1.25);
 
-        var (thumbBytes, thumbExt) = DecodeImageOrNull(face.SamplePhotoDataUrl);
-        double textStartY;
+        var firstSamplePhoto = faces.Select(f => f.SamplePhotoDataUrl).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
+        var (thumbBytes, thumbExt) = DecodeImageOrNull(firstSamplePhoto);
+        if (thumbBytes == null) (thumbBytes, thumbExt) = DecodeImageOrNull(faces[0].AnnotatedShotDataUrl);
+
+        double curY;
         if (thumbBytes != null)
         {
-            sb.AddImage(246, yTop + 20, 256, 134, thumbBytes, thumbExt, cover: false);
-            sb.AddText(102, yTop + 166, 220, 48, "检测结论", 3200, BrandNavy, bold: true);
-            string subTag = p.Faces.Count > 1 ? $"样品{ToChineseNum(face.Index)}  {face.Name}" : $"样品一  {p.Sample}";
-            sb.AddText(320, yTop + 172, 330, 42, subTag, 2200, BrandBlue, bold: false, align: A.TextAlignmentTypeValues.Right);
-            textStartY = yTop + 224;
+            sb.AddImage(246, yTop + 18, 256, 132, thumbBytes, thumbExt, cover: false);
+            sb.AddText(100, yTop + 160, 260, 44, "综合检测结论", 3000, BrandNavy, bold: true);
+            sb.AddText(360, yTop + 168, 288, 34, $"{p.Sample} · 共 {sum.TotalItems} 项", 1850, BrandBlue, bold: true, align: A.TextAlignmentTypeValues.Right);
+            curY = yTop + 214;
         }
         else
         {
-            string subTag = p.Faces.Count > 1 ? $"样品{ToChineseNum(face.Index)} · {face.Name}" : $"样品一 · {p.Sample}";
-            sb.AddText(102, yTop + 32, 544, 44, subTag, 2400, BrandBlue, bold: false, align: A.TextAlignmentTypeValues.Center);
-            sb.AddText(102, yTop + 82, 544, 54, "检测结论", 3400, BrandNavy, bold: true);
-            textStartY = yTop + 146;
+            sb.AddText(100, yTop + 28, 548, 46, "综合检测结论", 3200, BrandNavy, bold: true);
+            curY = yTop + 88;
         }
 
-        var paras = new List<ParaSpec>();
-        int fz = chunk.Count >= 8 ? 1750 : 1950;
-        foreach (var it in chunk)
+        var paras = new List<ParaSpec>
         {
-            string line = string.IsNullOrWhiteSpace(it.ConclusionLine)
-                ? $"零件尺寸{it.Index}（{it.Name}）：{it.ActualText}{it.Unit}"
-                : it.ConclusionLine;
-            paras.Add(new ParaSpec(line, fz, InkMain, false, SpaceAfterPt: chunk.Count >= 8 ? 3 : 5));
-        }
-        bool anyNominal = (face.Items ?? new List<LabItemDto>()).Any(x => x.HasNominal);
-        if (!anyNominal && chunk.Count > 0)
-            paras.Add(new ParaSpec("未提供真值，实际误差需自行判断。", 1750, InkMuted, true, SpaceAfterPt: 4));
-        if (!string.IsNullOrWhiteSpace(p.LabNote))
-            paras.Add(new ParaSpec(p.LabNote.Trim(), 1750, BrandBlue, false, SpaceAfterPt: 2));
-
-        sb.AddMultiParaText(102, textStartY, 548, yTop + hCard - textStartY - 16, paras);
-
-        // 中栏：推荐型号深蓝主视觉块
-        sb.AddRect(696, yTop, 608, hCard, BrandBlue);
-        sb.AddText(754, yTop + 56, 492, 48, "推荐型号", 2800, "B7D4FF", bold: false);
-
-        int modelFz = p.ModelCode.Length > 15 ? 3600 : (p.ModelCode.Length > 11 ? 4200 : 4800);
-        sb.AddText(754, yTop + 128, 510, 96, p.ModelCode, modelFz, "FFFFFF", bold: true);
-
-        sb.AddRect(754, yTop + 250, 290, 8, BrandCyan);
-
-        var midParas = new List<ParaSpec>
-        {
-            new ParaSpec(p.ModelSeriesLabel, 2800, "FFFFFF", true, SpaceAfterPt: 14)
+            new ParaSpec(sum.OverallHeadline, 1850, BrandNavy, true, SpaceAfterPt: 10)
         };
+
+        // 按面归纳核心指标（每面 1 行，精炼不啰嗦！）
+        foreach (var f in faces.Take(4))
+        {
+            string fLine = $"●  {f.Name}（{f.Items.Count} 项）：{f.PassRateText}";
+            if (f.MaxRangeText != "—") fLine += $"，最大极差 {f.MaxRangeText}";
+            if (f.MinCpkText != "—") fLine += $"，最低 Cpk {f.MinCpkText}";
+            paras.Add(new ParaSpec(fLine, 1720, InkMain, false, SpaceAfterPt: 7));
+        }
+
+        // 风险与工艺改善建议
+        paras.Add(new ParaSpec("●  " + sum.RiskRecommendation, 1720, sum.NgCount > 0 ? AlertRed : (sum.RiskCount > 0 ? RiskAmber : OkGreen), true, SpaceAfterPt: 8));
+
+        if (!string.IsNullOrWhiteSpace(p.LabNote))
+            paras.Add(new ParaSpec("现场补充：" + p.LabNote.Trim(), 1680, BrandBlue, false, SpaceAfterPt: 6));
+
+        bool anyNom = faces.SelectMany(f => f.Items ?? new List<LabItemDto>()).Any(x => x.HasNominal);
+        if (!anyNom && sum.TotalItems > 0)
+            paras.Add(new ParaSpec("提示：未提供图纸公差真值，实际误差请结合产线验收标准判定。", 1650, InkMuted, true, SpaceAfterPt: 4));
+
+        sb.AddMultiParaText(100, curY, 548, yTop + hCard - curY - 18, paras, lineSpacingPct: 120000);
+
+        // 中栏：推荐型号深蓝主视觉块 + 核心选型依据 3 条
+        sb.AddRect(696, yTop, 608, hCard, BrandBlue);
+        sb.AddText(748, yTop + 38, 504, 40, "推荐检测机型", 2500, "B7D4FF", bold: false);
+
+        int modelFz = p.ModelCode.Length > 15 ? 3400 : (p.ModelCode.Length > 11 ? 4000 : 4600);
+        sb.AddText(748, yTop + 88, 520, 76, p.ModelCode, modelFz, "FFFFFF", bold: true);
+        sb.AddText(748, yTop + 166, 512, 36, $"{p.ModelSeriesLabel}  ·  {ms.RangeShort}", 2050, "D6ECFF", bold: true);
+        sb.AddRect(748, yTop + 214, 240, 7, BrandCyan);
+
+        var midParas = new List<ParaSpec>();
         if (!string.IsNullOrWhiteSpace(p.SensorOption))
-            midParas.Add(new ParaSpec(p.SensorOption.Trim(), 2400, "D6ECFF", false, SpaceAfterPt: 14));
-        midParas.Add(new ParaSpec(p.Fixture, 2500, "FFFFFF", false, SpaceAfterPt: 14));
-        midParas.Add(new ParaSpec($"实测节拍：{p.Cycle}", 2200, "CBE3FF", false, SpaceAfterPt: 18));
-        midParas.Add(new ParaSpec(p.ConsistencyNote, 1950, "A8CCFF", false, SpaceAfterPt: 4));
+            midParas.Add(new ParaSpec($"选配传感器：{p.SensorOption.Trim()}", 1950, "7DD3FC", true, SpaceAfterPt: 8));
+        midParas.Add(new ParaSpec($"工装装夹：{p.Fixture}", 1950, "FFFFFF", false, SpaceAfterPt: 8));
+        midParas.Add(new ParaSpec($"实测节拍：{p.Cycle}    精度：{ms.AccShort}", 1900, "DCEBFF", false, SpaceAfterPt: 10));
+        sb.AddMultiParaText(748, yTop + 236, 512, 140, midParas);
 
-        sb.AddMultiParaText(754, yTop + 290, 502, 360, midParas);
+        // 深蓝卡片内「核心选型依据」块
+        sb.AddRect(736, yTop + 382, 528, 250, "103B84", borderHex: "4B83D8", borderPt: 1.0, rounded: true);
+        sb.AddText(758, yTop + 396, 484, 34, "核心选型依据", 1950, "7DD3FC", bold: true);
+        var reasonParas = (ms.SelectionReasons ?? new List<string>()).Take(3)
+            .Select(r => new ParaSpec("✓  " + r, 1680, "F1F7FF", false, SpaceAfterPt: 7))
+            .ToList();
+        sb.AddMultiParaText(758, yTop + 436, 484, 184, reasonParas, lineSpacingPct: 118000);
 
-        // 右栏：机型官方海报 / 3D 渲染实景图（SC / EC 均用深色底铺满，仅 SPT 浅灰底自适应居中）
+        sb.AddText(748, yTop + 648, 512, 30, p.ConsistencyNote, 1550, "A8CCFF", false);
+
+        // 右栏：机型官方海报 / 3D 渲染实景图
         sb.AddRect(1304, yTop, 540, hCard, p.ModelSeries == "spt" ? "D4DEE9" : "1E293B");
         var (posterBytes, posterExt) = ResolveModelPoster(p, sb.Brand);
         if (posterBytes != null && posterBytes.Length > 0)
@@ -790,27 +1239,128 @@ public static class LabProposalPptxService
     }
 
     /* ========================================================================
-     *  02 SOLUTION & CONCLUSION · 设备外观实物图（自动匹配 SC / EC / SPT）
+     *  02 SOLUTION & CONCLUSION · 推荐机型核心技术参数与配置清单（新增！）
+     * ======================================================================== */
+    private static void BuildModelSpecConfigSlide(SlideBuilder sb, LabProposalPayload p, int pageNum)
+    {
+        sb.AddStandardChrome("02  SOLUTION & CONCLUSION", "推荐机型核心技术参数与配置清单", pageNum);
+
+        const double yTop = 286;
+        const double hCard = 696;
+        var ms = p.ModelSpec!;
+
+        // 左卡：核心亮点 3 格 KPI + 核心技术规格原生表格
+        sb.AddRect(76, yTop, 1020, hCard, CardWhite, CardBorder, 1.25);
+        sb.AddText(100, yTop + 20, 680, 44, $"{p.ModelCode}  核心技术规格", 2700, BrandNavy, bold: true);
+        if (!string.IsNullOrWhiteSpace(ms.Badge))
+        {
+            sb.AddRect(796, yTop + 24, 276, 36, InfoBg, BrandBlue, 1.0, rounded: true);
+            sb.AddText(796, yTop + 29, 276, 26, ms.Badge, 1450, BrandBlue, true, A.TextAlignmentTypeValues.Center);
+        }
+
+        double specTblY = yTop + 78;
+        if (ms.Keynotes != null && ms.Keynotes.Count > 0)
+        {
+            double knX = 100;
+            const double knW = 312;
+            const double knGap = 18;
+            foreach (var kn in ms.Keynotes.Take(3))
+            {
+                sb.AddRect(knX, yTop + 76, knW, 108, CardSoft, CardBorder, 1.0, rounded: true);
+                sb.AddRect(knX, yTop + 76, 6, 108, BrandCyan);
+                sb.AddText(knX + 18, yTop + 86, knW - 28, 46, $"{kn.Val} {kn.Unit}".Trim(), 2700, BrandBlue, bold: true);
+                sb.AddText(knX + 18, yTop + 138, knW - 28, 38, Trunc(kn.Desc, 22), 1450, InkMuted, false);
+                knX += knW + knGap;
+            }
+            specTblY = yTop + 202;
+        }
+
+        var specRows = (ms.Specs ?? new List<LabKvDto>()).Take(8)
+            .Select(s => new TableRowSpec(new[] { s.Key, s.Val }, null, CellBolds: new[] { true, false }))
+            .ToList();
+        if (specRows.Count > 0)
+        {
+            double availH = yTop + hCard - specTblY - 20;
+            double rowH = Math.Min(54.0, availH / (specRows.Count + 1));
+            sb.AddTable(
+                100, specTblY, 972, rowH * (specRows.Count + 1),
+                new[] { "技术参数项", "指标与规格说明" },
+                new[] { 0.24, 0.76 },
+                specRows,
+                1550,
+                highlightLastCol: false,
+                colAligns: new[] { A.TextAlignmentTypeValues.Left, A.TextAlignmentTypeValues.Left });
+        }
+
+        // 右卡：标准配置与选配清单 + 典型适用场景说明
+        sb.AddRect(1120, yTop, 724, hCard, CardWhite, CardBorder, 1.25);
+        sb.AddText(1144, yTop + 20, 480, 44, "标准配置与选配清单", 2700, BrandNavy, bold: true);
+
+        var cfgRows = (ms.ConfigRows ?? new List<LabConfigRowDto>()).Take(6).Select(c =>
+        {
+            bool isOpt = c.Kind.Contains("选配", StringComparison.Ordinal);
+            string kCol = isOpt ? RiskAmber : BrandBlue;
+            string kBg = isOpt ? RiskBg : InfoBg;
+            return new TableRowSpec(
+                new[] { c.Item, c.Spec, c.Qty, c.Kind },
+                kCol,
+                CellFills: new[] { null, null, null, kBg },
+                CellColors: new[] { null, null, null, kCol },
+                CellBolds: new[] { true, false, false, true });
+        }).ToList();
+
+        double cfgTblH = 0;
+        if (cfgRows.Count > 0)
+        {
+            double rowH = Math.Min(64.0, 430.0 / (cfgRows.Count + 1));
+            cfgTblH = rowH * (cfgRows.Count + 1);
+            sb.AddTable(
+                1144, yTop + 78, 676, cfgTblH,
+                new[] { "配置项目", "规格与功能说明", "数量", "类别" },
+                new[] { 0.29, 0.49, 0.11, 0.11 },
+                cfgRows,
+                1420,
+                highlightLastCol: true,
+                colAligns: new[]
+                {
+                    A.TextAlignmentTypeValues.Left, A.TextAlignmentTypeValues.Left,
+                    A.TextAlignmentTypeValues.Center, A.TextAlignmentTypeValues.Center
+                },
+                compactMargin: true);
+        }
+
+        double infoY = Math.Max(yTop + 78 + cfgTblH + 20, yTop + 522);
+        double infoH = yTop + hCard - infoY - 18;
+        if (infoH >= 96)
+        {
+            sb.AddRect(1144, infoY, 676, infoH, CardSoft, CardBorder, 1.0, rounded: true);
+            sb.AddRect(1144, infoY, 8, infoH, BrandBlue);
+            sb.AddText(1168, infoY + 14, 636, 30, $"适用场景：{ms.FitScene}", 1700, BrandBlue, bold: true);
+            sb.AddText(1168, infoY + 48, 636, infoH - 58, ms.Summary, 1520, InkMain, false, lineSpacingPct: 122000);
+        }
+
+        sb.Save();
+    }
+
+    /* ========================================================================
+     *  02 SOLUTION & CONCLUSION · 设备外观实物图（自动匹配 SC / EC / SPT + 底部亮点条）
      * ======================================================================== */
     private static void BuildHardwareOverviewSlide(SlideBuilder sb, LabProposalPayload p, int pageNum)
     {
-        sb.AddStandardChrome("02  SOLUTION & CONCLUSION", "设备外观实物图", pageNum);
+        sb.AddStandardChrome("02  SOLUTION & CONCLUSION", "设备外观与核心硬件结构", pageNum);
 
         if (p.ModelSeries == "ec")
         {
-            // 二次元硬件原理说明（官方标注图：显示器 / 检测平台 / 钣金外壳 / 控制面板 + 正光 / 激光位移传感器）
             if (sb.Brand.HwEcLeft.Length > 0)
-                sb.AddImage(92, 276, 770, 594, sb.Brand.HwEcLeft, ".jpg", cover: false);
+                sb.AddImage(108, 268, 740, 496, sb.Brand.HwEcLeft, ".jpg", cover: false);
             if (sb.Brand.HwEcRight.Length > 0)
-                sb.AddImage(964, 304, 836, 524, sb.Brand.HwEcRight, ".jpg", cover: false);
-            sb.AddText(110, 916, 1320, 46, "此页为二次元硬件原理说明，不代表选型二次元型号外观", 2600, BrandNavy, false);
+                sb.AddImage(984, 286, 800, 464, sb.Brand.HwEcRight, ".jpg", cover: false);
         }
         else if (p.ModelSeries == "spt")
         {
-            // 3D 大理石平台硬件原理说明
-            sb.AddRect(84, 294, 720, 600, "D5DFE9", CardBorder, 1.2);
+            sb.AddRect(84, 282, 700, 488, "D5DFE9", CardBorder, 1.2);
             if (sb.Brand.PosterSpt.Length > 0)
-                sb.AddImage(104, 310, 680, 568, sb.Brand.PosterSpt, ".jpg", cover: false);
+                sb.AddImage(104, 296, 660, 460, sb.Brand.PosterSpt, ".jpg", cover: false);
 
             var specs = new (string No, string Title, string Desc)[]
             {
@@ -819,118 +1369,205 @@ public static class LabProposalPptxService
                 ("03", "精密直线运动模组", "最大移动行程可达 400mm，载重 15kg，支持多工位自动扫描"),
                 ("04", "工业视觉测量软件", "自动完成平面度、台阶高度、轮廓度及 GD&T 批量判定与报表导出")
             };
-            double sy = 294;
+            double sy = 282;
             foreach (var sp in specs)
             {
-                sb.AddRect(852, sy, 990, 134, CardWhite, CardBorder, 1.2);
-                sb.AddRect(876, sy + 28, 76, 76, BrandBlue);
-                sb.AddText(876, sy + 42, 76, 48, sp.No, 2800, "FFFFFF", true, A.TextAlignmentTypeValues.Center);
-                sb.AddText(976, sy + 22, 840, 42, sp.Title, 2600, BrandNavy, true);
-                sb.AddText(976, sy + 68, 840, 54, sp.Desc, 1950, InkMuted, false);
-                sy += 155;
+                sb.AddRect(824, sy, 1018, 108, CardWhite, CardBorder, 1.2);
+                sb.AddRect(844, sy + 20, 68, 68, BrandBlue);
+                sb.AddText(844, sy + 32, 68, 44, sp.No, 2500, "FFFFFF", true, A.TextAlignmentTypeValues.Center);
+                sb.AddText(932, sy + 14, 886, 36, sp.Title, 2300, BrandNavy, true);
+                sb.AddText(932, sy + 54, 886, 44, sp.Desc, 1750, InkMuted, false);
+                sy += 126;
             }
-            sb.AddText(84, 922, 1400, 46, "此页为 3D 精密测量平台硬件原理说明，不代表最终定制型号外观", 2500, BrandNavy, false);
         }
         else
         {
-            // 一键式闪测仪硬件原理说明（完全还原官方标注：设备正光 / 测量按钮 / 钣金外壳 / 检测平台 / 相机 / 双远心镜头）
             if (sb.Brand.HwScLeft.Length > 0)
-                sb.AddImage(296, 266, 384, 608, sb.Brand.HwScLeft, ".png", cover: false);
+                sb.AddImage(316, 264, 336, 514, sb.Brand.HwScLeft, ".png", cover: false);
             if (sb.Brand.HwScRight.Length > 0)
-                sb.AddImage(936, 214, 680, 680, sb.Brand.HwScRight, ".png", cover: false);
+                sb.AddImage(984, 224, 570, 566, sb.Brand.HwScRight, ".png", cover: false);
 
-            // 左侧机台引线标注（可编辑原生线条 + 文字）
-            sb.AddCalloutLeft(126, 482, 372, "设备正光");
-            sb.AddCalloutLeft(126, 668, 378, "测量按钮");
-            sb.AddCalloutRight(580, 392, 826, "钣金外壳");
-            sb.AddCalloutRight(520, 610, 772, "检测平台");
+            sb.AddCalloutLeft(116, 448, 376, "设备正光");
+            sb.AddCalloutLeft(116, 610, 384, "测量按钮");
+            sb.AddCalloutRight(576, 368, 816, "钣金外壳");
+            sb.AddCalloutRight(520, 558, 766, "检测平台");
 
-            // 右侧光学剖面引线标注
-            sb.AddCalloutLeft(924, 304, 1188, "相机");
-            sb.AddCalloutRight(1352, 412, 1690, "双远心镜头");
-
-            sb.AddText(126, 920, 1400, 46, "此页为闪测仪硬件原理说明，不代表选型闪测仪型号外观", 2600, BrandNavy, false);
+            sb.AddCalloutLeft(940, 304, 1188, "相机");
+            sb.AddCalloutRight(1344, 404, 1684, "双远心镜头");
         }
+
+        // 底部 3 格核心硬件亮点条（彻底消除下方空白！）
+        var bento = p.ModelSpec?.Bento;
+        if (bento != null && bento.Count > 0)
+        {
+            double bx = 76;
+            const double bw = 572;
+            const double bgap = 26;
+            const double by = 796;
+            const double bh = 158;
+            foreach (var b in bento.Take(3))
+            {
+                sb.AddRect(bx, by, bw, bh, CardWhite, CardBorder, 1.2);
+                sb.AddRect(bx, by, 8, bh, BrandCyan);
+                sb.AddText(bx + 24, by + 16, 48, 34, b.No, 2200, BrandBlue, true);
+                sb.AddText(bx + 76, by + 16, bw - 96, 34, b.Title, 2100, BrandNavy, true);
+                sb.AddText(bx + 24, by + 58, bw - 44, 88, b.Desc, 1550, InkMuted, false, lineSpacingPct: 122000);
+                bx += bw + bgap;
+            }
+        }
+
+        string footCaption = p.ModelSeries switch
+        {
+            "ec" => "注：此页为二次元硬件原理说明，不代表选型二次元型号最终外观。",
+            "spt" => "注：此页为 3D 精密测量平台硬件原理说明，不代表最终定制型号外观。",
+            _ => "注：此页为闪测仪硬件原理说明，不代表选型闪测仪型号最终外观。"
+        };
+        sb.AddText(76, 972, 1500, 34, footCaption, 1700, InkMuted, false);
 
         sb.Save();
     }
 
     /* ========================================================================
-     *  02 SOLUTION & CONCLUSION · 设备检测流程（5步水平流程图）
+     *  02 SOLUTION & CONCLUSION · 设备检测流程与软件/MES 能力（上下填实零空白！）
      * ======================================================================== */
-    private static void BuildWorkflowSlide(SlideBuilder sb, int pageNum)
+    private static void BuildWorkflowSlide(SlideBuilder sb, LabProposalPayload p, int pageNum)
     {
-        sb.AddStandardChrome("02  SOLUTION & CONCLUSION", "设备检测流程", pageNum);
+        sb.AddStandardChrome("02  SOLUTION & CONCLUSION", "设备检测流程与软件能力", pageNum);
 
-        var steps = new (string No, string Title)[]
+        bool isEc = p.ModelSeries == "ec";
+        var steps = new (string No, string Title, string Desc, string Time)[]
         {
-            ("01", "上料"),
-            ("02", "触发测量"),
-            ("03", "程序执行"),
-            ("04", "软件自动判定\nOK/NG"),
-            ("05", "生成报表")
+            ("01", "工件上料", "平放超白载物玻璃，免繁琐精定位", "约 1.0 s"),
+            ("02", "一键触发", "轻按机身 OPEN 键 / 脚踏 / 外部信号", "约 0.2 s"),
+            ("03", "自动成像提取", isEc ? "三轴 CNC 寻边聚焦与特征拟合" : "双远心光学成像与全轮廓自动寻边", isEc ? "按程序路径" : "约 1.5 s"),
+            ("04", "公差自动判定", "全项实时比对公差，红绿高亮预警", "约 0.2 s"),
+            ("05", "报表与追溯", "自动存盘并输出 Excel / PDF / SPC", "约 0.3 s")
         };
 
-        const double cardY = 416;
-        const double cardW = 304;
-        const double cardH = 126;
-        const double gap = 64;
-        double x = 82;
+        const double cardY = 296;
+        const double cardW = 312;
+        const double cardH = 264;
+        const double gap = 52;
+        double x = 76;
 
         for (int i = 0; i < steps.Length; i++)
         {
-            sb.AddRect(x, cardY, cardW, cardH, CardWhite, CardBorder, 1.4, rounded: true);
-            sb.AddRect(x + 22, cardY + 30, 64, 64, BrandCyan, rounded: true);
-            sb.AddText(x + 22, cardY + 42, 64, 42, steps[i].No, 2400, "FFFFFF", true, A.TextAlignmentTypeValues.Center);
-            sb.AddText(x + 102, cardY + 26, cardW - 116, 76, steps[i].Title, 2400, BrandNavy, true, vAlign: A.TextAnchoringTypeValues.Center, lineSpacingPct: 118000);
+            sb.AddRect(x, cardY, cardW, cardH, CardWhite, CardBorder, 1.3);
+            sb.AddRect(x, cardY, cardW, 7, BrandBlue);
+            sb.AddRect(x + 22, cardY + 24, 58, 58, BrandCyan, rounded: true);
+            sb.AddText(x + 22, cardY + 35, 58, 38, steps[i].No, 2300, "FFFFFF", true, A.TextAlignmentTypeValues.Center);
+            sb.AddText(x + 94, cardY + 30, cardW - 110, 48, steps[i].Title, 2400, BrandNavy, true);
+            sb.AddText(x + 22, cardY + 100, cardW - 44, 96, steps[i].Desc, 1700, InkMuted, false, lineSpacingPct: 126000);
+
+            sb.AddRect(x + 22, cardY + 204, cardW - 44, 38, InfoBg, rounded: true);
+            sb.AddText(x + 22, cardY + 210, cardW - 44, 26, $"典型耗时：{steps[i].Time}", 1550, BrandBlue, true, A.TextAlignmentTypeValues.Center);
 
             if (i < steps.Length - 1)
-            {
-                sb.AddRightArrow(x + cardW + 10, cardY + 46, 44, 34, BrandBlue);
-            }
+                sb.AddRightArrow(x + cardW + 8, cardY + 114, 36, 28, BrandBlue);
             x += cardW + gap;
         }
 
-        // 上料方式子卡片 + 向上箭头
-        sb.AddUpArrow(216, cardY + cardH + 14, 34, 54, BrandBlue);
-        sb.AddRect(82, cardY + cardH + 80, 304, 156, CardWhite, CardBorder, 1.3, rounded: true);
-        sb.AddRect(82, cardY + cardH + 80, 9, 156, BrandCyan);
-        sb.AddText(110, cardY + cardH + 104, 260, 44, "上料方式", 2600, BrandNavy, true);
-        sb.AddText(110, cardY + cardH + 158, 260, 44, "人工上料 / 机械手上料", 2200, InkMuted, false);
+        // 下半页左右双卡：左=上料与工装节拍适配；右=软件核心功能与产线集成能力
+        sb.AddUpArrow(216, cardY + cardH + 10, 28, 36, BrandBlue);
 
-        sb.Save();
-    }
+        const double botY = 612;
+        const double botH = 368;
 
-    /* ========================================================================
-     *  03 INSTALLATION · 特殊说明（01~05，已修复编号与文案）
-     * ======================================================================== */
-    private static void BuildSpecialNotesSlide(SlideBuilder sb, LabProposalPayload p, int pageNum)
-    {
-        sb.AddStandardChrome("03  INSTALLATION", "特殊说明", pageNum);
-
-        var notes = new[]
+        // 左卡：上料方式与工装节拍适配
+        sb.AddRect(76, botY, 616, botH, CardWhite, CardBorder, 1.25);
+        sb.AddRect(76, botY, 10, botH, BrandCyan);
+        sb.AddText(110, botY + 24, 550, 44, "上料方式与工装节拍适配", 2600, BrandNavy, true);
+        sb.AddMultiParaText(110, botY + 84, 554, 260, new[]
         {
-            $"本方案样品（{p.Sample}）工装要求：{p.Fixture}。",
-            "技术调试仅对方案内约定的可测尺寸、可检缺陷负责；实际测试产品需与寄送样品一致。",
-            "产品存在油污、灰尘、毛刺等不符合测试条件的情况时，检测效果无法保证。",
-            "减少恶劣环境与外界强光干扰，定期清洁镜头和玻璃镜面。",
-            "上下料时垂直取放，避免零件滑动划伤玻璃。"
+            new ParaSpec("●  上料方式：支持人工随放随测，亦可对接机械手/流水线自动化上下料", 1800, InkMain, false, SpaceAfterPt: 12),
+            new ParaSpec($"●  本项目工装：{p.Fixture}", 1800, BrandBlue, true, SpaceAfterPt: 12),
+            new ParaSpec($"●  单件实测节拍：{p.Cycle}（一次触发同步输出全部测量项）", 1800, InkMain, false, SpaceAfterPt: 12),
+            new ParaSpec("●  换型效率：调用已保存产品程序，3 秒内一键切线，零门槛上手", 1750, InkMuted, false, SpaceAfterPt: 0)
+        }, lineSpacingPct: 124000);
+
+        // 右卡：软件核心功能与产线集成能力（2×2 卡片网格）
+        sb.AddRect(716, botY, 1128, botH, CardWhite, CardBorder, 1.25);
+        sb.AddText(748, botY + 24, 960, 44, "JONVIS 测量软件核心功能与产线集成", 2600, BrandNavy, true);
+
+        var feats = new (string No, string Title, string Desc)[]
+        {
+            ("F1", "一键同屏批量全检", "支持多件同时摆放，自动识别方向与角度，一次按键完成全部零件与全尺寸并行测量。"),
+            ("F2", "CAD 图纸导入快速编程", "支持直接导入 DXF / CAD 工程图纸提取名义值与公差带，大幅缩短新零件编程周期。"),
+            ("F3", "实时 SPC 制程能力追溯", "自动统计均值、极差、Cp / Cpk 与趋势直方图，异常漂移即时声光提醒并留存历史批次。"),
+            ("F4", "多格式报表与 MES 对接", "一键导出 Excel / CSV / PDF 品质报告，支持 TCP/IP、RS232、PLC-IO 及工厂 MES 数据上传。")
         };
 
-        double y = 300;
-        for (int i = 0; i < notes.Length; i++)
+        for (int i = 0; i < feats.Length; i++)
         {
-            sb.AddRect(92, y, 86, 86, BrandBlue);
-            sb.AddText(92, y + 18, 86, 50, $"{i + 1:D2}", 3400, "FFFFFF", true, A.TextAlignmentTypeValues.Center);
-            sb.AddText(218, y + 12, 1610, 68, notes[i], 2600, InkMain, false, vAlign: A.TextAnchoringTypeValues.Center);
-            y += 128;
+            int col = i % 2;
+            int row = i / 2;
+            double fx = 748 + col * 542;
+            double fy = botY + 82 + row * 136;
+            sb.AddRect(fx, fy, 520, 120, CardSoft, CardBorder, 1.0, rounded: true);
+            sb.AddRect(fx + 14, fy + 16, 46, 36, BrandBlue, rounded: true);
+            sb.AddText(fx + 14, fy + 21, 46, 26, feats[i].No, 1550, "FFFFFF", true, A.TextAlignmentTypeValues.Center);
+            sb.AddText(fx + 72, fy + 18, 434, 34, feats[i].Title, 2000, BrandNavy, true);
+            sb.AddText(fx + 16, fy + 60, 488, 52, feats[i].Desc, 1520, InkMuted, false, lineSpacingPct: 120000);
         }
 
         sb.Save();
     }
 
     /* ========================================================================
-     *  03 INSTALLATION · 系统安装与运行环境
+     *  03 INSTALLATION · 特殊说明与交付保障（结构化卡片 + 底部交付里程碑条）
+     * ======================================================================== */
+    private static void BuildSpecialNotesSlide(SlideBuilder sb, LabProposalPayload p, int pageNum)
+    {
+        sb.AddStandardChrome("03  INSTALLATION", "特殊说明与交付保障", pageNum);
+
+        var notes = new (string Head, string Body)[]
+        {
+            ("工装与装夹边界", $"本方案样品（{p.Sample}）工装要求：{p.Fixture}。"),
+            ("检测范围约定", "技术调试仅对方案内约定的可测尺寸、可检缺陷负责；实际产线测试产品需与寄送样品状态一致。"),
+            ("来料表面洁净度", "产品存在油污、灰尘、明显毛刺或严重变形等不符合测试条件情况时，光学检测效果无法保证。"),
+            ("环境与光学维护", "避免恶劣粉尘环境与外界强直射光干扰，定期使用专用无尘拭镜纸清洁镜头及载物玻璃面。"),
+            ("取放料操作规范", "上下料时请垂直轻拿轻放，严禁金属零件在光学载物玻璃表面拖拽滑动造成划伤。")
+        };
+
+        double y = 286;
+        for (int i = 0; i < notes.Length; i++)
+        {
+            sb.AddRect(76, y, 1768, 96, CardWhite, CardBorder, 1.15);
+            sb.AddRect(76, y, 92, 96, BrandBlue);
+            sb.AddText(76, y + 24, 92, 48, $"{i + 1:D2}", 3100, "FFFFFF", true, A.TextAlignmentTypeValues.Center);
+            sb.AddText(194, y + 14, 360, 32, notes[i].Head, 2100, BrandNavy, true);
+            sb.AddText(194, y + 50, 1624, 38, notes[i].Body, 1850, InkMain, false);
+            y += 108;
+        }
+
+        // 底部交付与售后保障里程碑条（填实底部并提升客户成交信心！）
+        sb.AddRect(76, 842, 1768, 140, BrandNavy, rounded: true);
+        sb.AddText(106, 856, 480, 34, "项目交付与售后服务保障", 2050, "7DD3FC", true);
+
+        var milestones = new (string Step, string Title, string Desc)[]
+        {
+            ("STEP 1", "免费寄样实测验证", "复刻产线工况，出据真实数据与精度报告"),
+            ("STEP 2", "上门安装与精密校准", "现场水平校正、标准标定与首件程序联调"),
+            ("STEP 3", "操作与编程专项培训", "手把手交付建模编程、维护与报表导出"),
+            ("STEP 4", "整机质保 · 快速响应", "长三角/珠三角服务网点，24h 技术响应支持")
+        };
+        double mx = 106;
+        const double mw = 412;
+        const double mgap = 22;
+        foreach (var m in milestones)
+        {
+            sb.AddRect(mx, 898, mw, 70, "1D3B6B", rounded: true);
+            sb.AddText(mx + 14, 904, 90, 24, m.Step, 1300, "63C7F7", true);
+            sb.AddText(mx + 96, 902, mw - 108, 28, m.Title, 1700, "FFFFFF", true);
+            sb.AddText(mx + 14, 934, mw - 26, 28, m.Desc, 1380, "CBE3FF", false);
+            mx += mw + mgap;
+        }
+
+        sb.Save();
+    }
+
+    /* ========================================================================
+     *  03 INSTALLATION · 系统安装与运行环境（无缝横向渐变护底）
      * ======================================================================== */
     private static void BuildInstallEnvSlide(SlideBuilder sb, int pageNum)
     {
@@ -955,11 +1592,9 @@ public static class LabProposalPptxService
             x += cw + gap;
         }
 
-        // 底部暗景激光横幅 + 空间与维护要求
         sb.AddRect(92, 566, 1736, 390, "101828");
         if (sb.Brand.EnvBanner.Length > 0)
             sb.AddImage(92, 566, 1736, 390, sb.Brand.EnvBanner, ".jpg", cover: true);
-        // 左侧深色文字护底横向渐变遮罩（0% 不透明过渡，消除硬竖缝）
         sb.AddHorizontalGradientRect(92, 566, 1120, 390, "0B1324", 86000, 66000, 52000, 0);
 
         sb.AddText(146, 610, 560, 56, "空间与维护要求", 3400, "FFFFFF", true);
@@ -975,22 +1610,148 @@ public static class LabProposalPptxService
     }
 
     /* ========================================================================
+     *  04 NOTES & RECORD · 多次重复测试原始明细表（原生可编辑矩阵 + 超差标红！）
+     * ======================================================================== */
+    private static void BuildRawRepeatabilitySlide(
+        SlideBuilder sb, List<LabItemDto> items, int startTrial, int endTrial, int maxTrials, int rawIdx, int rawTotal, int pageNum)
+    {
+        string rangeTag = $"第 #{startTrial + 1}–#{endTrial} 次";
+        string title = rawTotal > 1
+            ? $"重复性测试原始明细表（{rangeTag} · {rawIdx}/{rawTotal}）"
+            : $"重复性测试原始明细表（共 {maxTrials} 次）";
+        sb.AddStandardChrome("04  RAW DATA & RECORD", title, pageNum);
+
+        int tCols = endTrial - startTrial;
+        var (headers, fracs, aligns, rows) = BuildRawMatrixRows(items, startTrial, endTrial);
+
+        double maxH = 626;
+        double rowH = Math.Min(48.0, maxH / (rows.Count + 1));
+        int fontSz = tCols >= 10 ? (rows.Count > 10 ? 1150 : 1280) : 1380;
+        sb.AddTable(76, 294, 1768, rowH * (rows.Count + 1), headers, fracs, rows, fontSz, highlightLastCol: true, colAligns: aligns, compactMargin: true);
+
+        sb.AddText(76, 944, 1768, 34, $"注：表中为连续 {maxTrials} 次重复测量逐次原始数值（单位 mm / °）；浅红高亮单元格表示该次实测超出图纸公差上下限。", 1500, InkMuted, false);
+        sb.Save();
+    }
+
+    private static void BuildRawRepeatabilityStackedSlide(
+        SlideBuilder sb, List<LabItemDto> items, int maxTrials, int pageNum)
+    {
+        sb.AddStandardChrome("04  RAW DATA & RECORD", $"重复性测试原始明细表（全 {maxTrials} 次）", pageNum);
+
+        int mid = Math.Min(10, maxTrials);
+        var b1 = BuildRawMatrixRows(items, 0, mid);
+        double rowH1 = Math.Min(40.0, 292.0 / (b1.Rows.Count + 1));
+        sb.AddText(76, 282, 600, 30, $"第 #1–#{mid} 次原始实测值", 1800, BrandBlue, true);
+        sb.AddTable(76, 314, 1768, rowH1 * (b1.Rows.Count + 1), b1.Headers, b1.Fracs, b1.Rows, 1180, highlightLastCol: true, colAligns: b1.Aligns, compactMargin: true);
+
+        double y2 = 314 + rowH1 * (b1.Rows.Count + 1) + 22;
+        var b2 = BuildRawMatrixRows(items, mid, maxTrials);
+        double rowH2 = Math.Min(40.0, (932.0 - y2 - 32) / (b2.Rows.Count + 1));
+        sb.AddText(76, y2, 600, 30, $"第 #{mid + 1}–#{maxTrials} 次原始实测值", 1800, BrandBlue, true);
+        sb.AddTable(76, y2 + 32, 1768, rowH2 * (b2.Rows.Count + 1), b2.Headers, b2.Fracs, b2.Rows, 1180, highlightLastCol: true, colAligns: b2.Aligns, compactMargin: true);
+
+        sb.AddText(76, 946, 1768, 32, $"注：表中为连续 {maxTrials} 次重复测量逐次原始数值（单位 mm / °）；浅红高亮单元格表示该次实测超出图纸公差上下限。", 1450, InkMuted, false);
+        sb.Save();
+    }
+
+    private static (string[] Headers, double[] Fracs, A.TextAlignmentTypeValues[] Aligns, List<TableRowSpec> Rows)
+        BuildRawMatrixRows(List<LabItemDto> items, int startTrial, int endTrial)
+    {
+        int tCols = endTrial - startTrial;
+        int totalCols = 1 + tCols + 3; // 特征 + #k..#m + 均值 + 极差 + 判定
+        var headers = new string[totalCols];
+        var fracs = new double[totalCols];
+        var aligns = new A.TextAlignmentTypeValues[totalCols];
+
+        headers[0] = "编号 / 特征";
+        fracs[0] = 0.16;
+        aligns[0] = A.TextAlignmentTypeValues.Left;
+
+        double trialFrac = 0.63 / Math.Max(1, tCols);
+        for (int t = 0; t < tCols; t++)
+        {
+            headers[1 + t] = $"#{startTrial + t + 1}";
+            fracs[1 + t] = trialFrac;
+            aligns[1 + t] = A.TextAlignmentTypeValues.Right;
+        }
+
+        headers[1 + tCols] = "均值";
+        headers[2 + tCols] = "极差 R";
+        headers[3 + tCols] = "判定";
+        fracs[1 + tCols] = 0.08;
+        fracs[2 + tCols] = 0.075;
+        fracs[3 + tCols] = 0.055;
+        aligns[1 + tCols] = A.TextAlignmentTypeValues.Right;
+        aligns[2 + tCols] = A.TextAlignmentTypeValues.Right;
+        aligns[3 + tCols] = A.TextAlignmentTypeValues.Center;
+
+        var rows = new List<TableRowSpec>();
+        foreach (var it in items)
+        {
+            var cells = new string[totalCols];
+            var fills = new string?[totalCols];
+            var colors = new string?[totalCols];
+            var bolds = new bool[totalCols];
+
+            cells[0] = Trunc($"#{it.Index} {it.Name}", 10);
+            bolds[0] = true;
+
+            bool hasTol = it.Lsl.HasValue && it.Usl.HasValue && it.Usl.Value > it.Lsl.Value;
+            for (int t = 0; t < tCols; t++)
+            {
+                int ti = startTrial + t;
+                if (it.Trials != null && ti < it.Trials.Count)
+                {
+                    double v = it.Trials[ti];
+                    cells[1 + t] = v.ToString("F4", CultureInfo.InvariantCulture);
+                    if (hasTol && (v < it.Lsl!.Value - 1e-9 || v > it.Usl!.Value + 1e-9))
+                    {
+                        fills[1 + t] = AlertBg;
+                        colors[1 + t] = AlertRed;
+                        bolds[1 + t] = true;
+                    }
+                }
+                else
+                {
+                    cells[1 + t] = "—";
+                }
+            }
+
+            cells[1 + tCols] = it.ActualText;
+            bolds[1 + tCols] = true;
+            cells[2 + tCols] = it.RangeText;
+
+            var (stCol, stBg) = StatusBadgeColors(it.Status);
+            cells[3 + tCols] = it.StatusLabel;
+            fills[3 + tCols] = stBg;
+            colors[3 + tCols] = stCol;
+            bolds[3 + tCols] = true;
+
+            rows.Add(new TableRowSpec(cells, stCol, fills, colors, bolds));
+        }
+
+        return (headers, fracs, aligns, rows);
+    }
+
+    /* ========================================================================
      *  04 NOTES & RECORD · 修改记录（原生 8 行表格）
      * ======================================================================== */
     private static void BuildRevisionLogSlide(SlideBuilder sb, LabProposalPayload p, int pageNum)
     {
         sb.AddStandardChrome("04  NOTES & RECORD", "修改记录", pageNum);
 
+        var sum = p.Summary!;
         var headers = new[] { "序号", "变更日期", "变更内容", "变更理由", "责任人" };
-        var fracs = new[] { 0.08, 0.16, 0.42, 0.20, 0.14 };
+        var fracs = new[] { 0.08, 0.15, 0.45, 0.18, 0.14 };
+        string v1Desc = $"{p.Sample}检测方案初版（{p.ModelCode} · {sum.TotalFaces}面 {sum.TotalItems}项）";
         var rows = new List<TableRowSpec>
         {
-            new TableRowSpec(new[] { "1", p.Date, $"{p.Sample}检测方案初版（{p.ModelCode}）", "方案编写", p.Engineer }, null)
+            new TableRowSpec(new[] { "1", p.Date, v1Desc, "方案编写", p.Engineer }, null)
         };
         for (int i = 2; i <= 8; i++)
             rows.Add(new TableRowSpec(new[] { i.ToString(CultureInfo.InvariantCulture), "", "", "", "" }, null));
 
-        sb.AddTable(76, 344, 1768, 560, headers, fracs, rows, 2000, highlightLastCol: false, centerAll: true);
+        sb.AddTable(76, 336, 1768, 576, headers, fracs, rows, 1950, highlightLastCol: false, centerAll: true);
         sb.Save();
     }
 
@@ -999,7 +1760,6 @@ public static class LabProposalPptxService
      * ======================================================================== */
     private static (byte[]? Bytes, string Ext) ResolveModelPoster(LabProposalPayload p, BrandAssets brand)
     {
-        // 如果前端传来了匹配该具体型号的独立渲染图，且不是通用占位，则使用之；否则用对应系列高颜值官方实拍海报
         var (customBytes, customExt) = DecodeImageOrNull(p.ModelPosterDataUrl);
         if (customBytes != null) return (customBytes, customExt);
 
@@ -1018,13 +1778,13 @@ public static class LabProposalPptxService
         _ => "使用一键式闪测仪双远心光学系统，对平面轮廓自动提取测量。"
     };
 
-    private static string? StatusColor(string? st) => st switch
+    private static (string TextHex, string BgHex) StatusBadgeColors(string? st) => st switch
     {
-        "OK" => OkGreen,
-        "NG" => AlertRed,
-        "RISK" => RiskAmber,
-        "UNMEAS" => AlertRed,
-        _ => null
+        "OK" => (OkGreen, OkBg),
+        "NG" => (AlertRed, AlertBg),
+        "RISK" => (RiskAmber, RiskBg),
+        "UNMEAS" => (AlertRed, AlertBg),
+        _ => (BrandBlue, InfoBg)
     };
 
     private static string Trunc(string s, int maxChars)
@@ -1048,9 +1808,6 @@ public static class LabProposalPptxService
         _ => n.ToString(CultureInfo.InvariantCulture)
     };
 
-    /// <summary>
-    /// 解码 data:image/...;base64,...；若为 WebP / BMP / TIFF 等非 PPTX 通用格式，自动转码为 PNG/JPEG，确保 PowerPoint/WPS 100% 兼容。
-    /// </summary>
     private static (byte[]? Bytes, string Ext) DecodeImageOrNull(string? dataUrl)
     {
         if (string.IsNullOrWhiteSpace(dataUrl)) return (null, ".png");
@@ -1073,7 +1830,6 @@ public static class LabProposalPptxService
             if (mime.Contains("jpeg") || mime.Contains("jpg")) return (raw, ".jpg");
             if (mime.Contains("png")) return (raw, ".png");
 
-            // WebP / BMP / GIF 等统一经 WIC 转成 PNG（保留透明通道，100% 兼容 PowerPoint & WPS）
             using var msIn = new MemoryStream(raw);
             var dec = BitmapDecoder.Create(msIn, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
             var frame = dec.Frames[0];
@@ -1095,8 +1851,8 @@ public static class LabProposalPptxService
         {
             using var ms = new MemoryStream(bytes);
             var dec = BitmapDecoder.Create(ms, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
-            var f = dec.Frames[0];
-            return (Math.Max(1, f.PixelWidth), Math.Max(1, f.PixelHeight));
+            var frame = dec.Frames[0];
+            return (Math.Max(1, frame.PixelWidth), Math.Max(1, frame.PixelHeight));
         }
         catch
         {
@@ -1105,7 +1861,7 @@ public static class LabProposalPptxService
     }
 
     /* ========================================================================
-     *  内部资源缓存 & OpenXML 幻灯片构造器
+     *  品牌素材预载器 & SlideBuilder
      * ======================================================================== */
     private sealed class BrandAssets
     {
@@ -1148,8 +1904,20 @@ public static class LabProposalPptxService
         }
     }
 
-    private sealed record ParaSpec(string Text, int SizeHundredths, string ColorHex, bool Bold = false, int SpaceAfterPt = 6, A.TextAlignmentTypeValues? Align = null);
-    private sealed record TableRowSpec(string[] Cells, string? StatusColorHex);
+    private sealed record ParaSpec(
+        string Text,
+        int SizeHundredths,
+        string ColorHex,
+        bool Bold = false,
+        int SpaceAfterPt = 6,
+        A.TextAlignmentTypeValues? Align = null);
+
+    private sealed record TableRowSpec(
+        string[] Cells,
+        string? StatusColorHex,
+        string?[]? CellFills = null,
+        string?[]? CellColors = null,
+        bool[]? CellBolds = null);
 
     private sealed class SlideBuilder
     {
@@ -1186,21 +1954,17 @@ public static class LabProposalPptxService
         public void AddStandardChrome(string kicker, string title, int pageNum)
         {
             SetBackgroundColor(CanvasBg);
-            // 顶部青色细条
             AddRect(0, 0, 1920, 10, BrandCyan);
-            // 底部品牌深蓝页脚条
             AddRect(0, 1034, 1920, 46, BrandBlue);
             AddText(72, 1041, 820, 32, "浙江匠选科技有限公司｜专注自动化领域16年", 1600, "FFFFFF", false);
             AddText(1734, 1041, 114, 32, $"{pageNum:D2}", 1700, "FFFFFF", true, A.TextAlignmentTypeValues.Right);
 
-            // 右上角 JONVIS 匠选 LOGO
             if (Brand.LogoBlue.Length > 0)
                 AddImage(1490, 96, 354, 84, Brand.LogoBlue, ".png", cover: false);
 
-            // 左侧章节标题区
-            AddText(76, 102, 1180, 48, kicker, 3400, BrandBlue, false);
-            AddText(76, 166, 1300, 74, title, 4500, BrandNavy, true);
-            AddRect(76, 248, 134, 8, BrandCyan);
+            AddText(76, 98, 1280, 46, kicker, 3100, BrandBlue, false);
+            AddText(76, 158, 1340, 74, title, 4300, BrandNavy, true);
+            AddRect(76, 240, 134, 8, BrandCyan);
         }
 
         public void AddRect(
@@ -1314,7 +2078,7 @@ public static class LabProposalPptxService
 
         public void AddCalloutLeft(double textX, double y, double dotX, string label)
         {
-            AddText(textX, y - 34, dotX - textX - 18, 36, label, 2400, BrandBlue, true);
+            AddText(textX, y - 34, dotX - textX - 18, 36, label, 2300, BrandBlue, true);
             AddRect(textX, y + 4, dotX - textX, 3, BrandBlue);
             AddPresetShape(dotX - 8, y - 4, 18, 18, A.ShapeTypeValues.Ellipse, BrandBlue);
         }
@@ -1323,7 +2087,7 @@ public static class LabProposalPptxService
         {
             AddPresetShape(dotX - 8, y - 4, 18, 18, A.ShapeTypeValues.Ellipse, BrandBlue);
             AddRect(dotX, y + 4, endX - dotX, 3, BrandBlue);
-            AddText(dotX + 24, y - 34, endX - dotX - 10, 36, label, 2400, BrandBlue, true, A.TextAlignmentTypeValues.Right);
+            AddText(dotX + 24, y - 34, endX - dotX - 10, 36, label, 2300, BrandBlue, true, A.TextAlignmentTypeValues.Right);
         }
 
         public void AddText(
@@ -1409,7 +2173,6 @@ public static class LabProposalPptxService
 
             if (cover)
             {
-                // 裁剪居中铺满目标矩形（避免拉伸变形）
                 if (imgAspect > boxAspect)
                 {
                     double cropFrac = (1.0 - boxAspect / imgAspect) / 2.0;
@@ -1425,7 +2188,6 @@ public static class LabProposalPptxService
             }
             else
             {
-                // 等比缩放居中放入目标矩形（不裁剪、不变形）
                 if (imgAspect > boxAspect)
                 {
                     drawW = w;
@@ -1472,7 +2234,9 @@ public static class LabProposalPptxService
             List<TableRowSpec> rows,
             int fontSizeHundredths,
             bool highlightLastCol = false,
-            bool centerAll = false)
+            bool centerAll = false,
+            A.TextAlignmentTypeValues[]? colAligns = null,
+            bool compactMargin = false)
         {
             uint id = _nextId++;
             int cols = headers.Length;
@@ -1488,8 +2252,10 @@ public static class LabProposalPptxService
             var hdrRow = new A.TableRow { Height = rowH };
             for (int c = 0; c < cols; c++)
             {
-                var align = (centerAll || c > 0) ? A.TextAlignmentTypeValues.Center : A.TextAlignmentTypeValues.Left;
-                hdrRow.Append(BuildCell(headers[c], fontSizeHundredths, "FFFFFF", bold: true, fillHex: BrandHeader, align: align));
+                var align = colAligns != null && c < colAligns.Length
+                    ? (colAligns[c] == A.TextAlignmentTypeValues.Left ? A.TextAlignmentTypeValues.Left : A.TextAlignmentTypeValues.Center)
+                    : ((centerAll || c > 0) ? A.TextAlignmentTypeValues.Center : A.TextAlignmentTypeValues.Left);
+                hdrRow.Append(BuildCell(headers[c], fontSizeHundredths, "FFFFFF", bold: true, fillHex: BrandHeader, align: align, compactMargin));
             }
             tbl.Append(hdrRow);
 
@@ -1497,19 +2263,29 @@ public static class LabProposalPptxService
             for (int r = 0; r < rows.Count; r++)
             {
                 var spec = rows[r];
-                string bg = (r % 2 == 1) ? ZebraRow : CardWhite;
+                string defaultBg = (r % 2 == 1) ? ZebraRow : CardWhite;
                 var tr = new A.TableRow { Height = rowH };
                 for (int c = 0; c < cols; c++)
                 {
                     string val = c < spec.Cells.Length ? spec.Cells[c] : "";
-                    var align = centerAll
-                        ? A.TextAlignmentTypeValues.Center
-                        : (c == 0 ? A.TextAlignmentTypeValues.Left : A.TextAlignmentTypeValues.Right);
-                    string colHex = (highlightLastCol && c == cols - 1 && !string.IsNullOrEmpty(spec.StatusColorHex))
-                        ? spec.StatusColorHex!
-                        : InkMain;
-                    bool isBold = highlightLastCol && c == cols - 1 && !string.IsNullOrEmpty(spec.StatusColorHex);
-                    tr.Append(BuildCell(val, fontSizeHundredths, colHex, bold: isBold, fillHex: bg, align: align));
+                    var align = colAligns != null && c < colAligns.Length
+                        ? colAligns[c]
+                        : (centerAll ? A.TextAlignmentTypeValues.Center : (c == 0 ? A.TextAlignmentTypeValues.Left : A.TextAlignmentTypeValues.Right));
+
+                    string cellFill = (spec.CellFills != null && c < spec.CellFills.Length && !string.IsNullOrEmpty(spec.CellFills[c]))
+                        ? spec.CellFills[c]!
+                        : defaultBg;
+
+                    string colHex = (spec.CellColors != null && c < spec.CellColors.Length && !string.IsNullOrEmpty(spec.CellColors[c]))
+                        ? spec.CellColors[c]!
+                        : ((highlightLastCol && c == cols - 1 && !string.IsNullOrEmpty(spec.StatusColorHex))
+                            ? spec.StatusColorHex!
+                            : InkMain);
+
+                    bool isBold = (spec.CellBolds != null && c < spec.CellBolds.Length && spec.CellBolds[c])
+                        || (highlightLastCol && c == cols - 1 && !string.IsNullOrEmpty(spec.StatusColorHex));
+
+                    tr.Append(BuildCell(val, fontSizeHundredths, colHex, bold: isBold, fillHex: cellFill, align: align, compactMargin));
                 }
                 tbl.Append(tr);
             }
@@ -1525,8 +2301,10 @@ public static class LabProposalPptxService
             _tree.Append(gf);
         }
 
-        private static A.TableCell BuildCell(string text, int fontSize, string textHex, bool bold, string fillHex, A.TextAlignmentTypeValues align)
+        private static A.TableCell BuildCell(string text, int fontSize, string textHex, bool bold, string fillHex, A.TextAlignmentTypeValues align, bool compact)
         {
+            int lrPad = compact ? 38100 : 76200;
+            int tbPad = compact ? 25400 : 38100;
             var tcPr = new A.TableCellProperties(
                 new A.LeftBorderLineProperties(new A.SolidFill(new A.RgbColorModelHex { Val = "CFDCEB" })) { Width = 12700 },
                 new A.RightBorderLineProperties(new A.SolidFill(new A.RgbColorModelHex { Val = "CFDCEB" })) { Width = 12700 },
@@ -1535,10 +2313,10 @@ public static class LabProposalPptxService
                 new A.SolidFill(new A.RgbColorModelHex { Val = fillHex }))
             {
                 Anchor = A.TextAnchoringTypeValues.Center,
-                LeftMargin = 76200,
-                RightMargin = 76200,
-                TopMargin = 38100,
-                BottomMargin = 38100
+                LeftMargin = lrPad,
+                RightMargin = lrPad,
+                TopMargin = tbPad,
+                BottomMargin = tbPad
             };
 
             var rPr = new A.RunProperties(
