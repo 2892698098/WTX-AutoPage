@@ -680,6 +680,7 @@
     drawerOpen: true,         // Step 2 右侧大字清单默认展开，支持一键折叠
     drawerScope: "cur",       // "cur" | "all"
     drawerSortUnbound: true,  // 待标点项自动置顶
+    drawerTableOpen: false,   // Step 2 已有数据时默认收起粘贴框，释放清单可视高度
     aiDrawerOpen: false,
     ocrStatus: { available: false, bundled: false, engineLabel: "检测中…", message: "" },
     ocrBusy: false,
@@ -890,8 +891,10 @@
     } else if (kind === "tablePaste") {
       cs.aiDrawerOpen = false;
       cs.drawerOpen = true;
+      cs.drawerTableOpen = true;
       if (cs.edStep !== 2) $("drawer")?.classList.add("is-overlay");
       renderControls();
+      renderDrawer();
       setTimeout(() => $("tablePaste")?.focus({ preventScroll: true }), 120);
     } else if (kind === "bp") {
       $("inBp")?.click();
@@ -935,6 +938,11 @@
       vr.shotOk ? "必需 · 已就绪" : "必需 · 缺少",
       vr.shotOk ? `已导入：${v.right.name || "实测截图"} (${v.right.w}×${v.right.h})` : "拖入 BMP / PNG / JPG，或点击下方框选截屏",
       vr.shotOk ? `${vr.shotCount} 张` : "0 张");
+    const shotTh = $("gsShotThumb");
+    if (shotTh) {
+      if (vr.shotOk && v.right.src) { shotTh.src = v.right.src; shotTh.classList.add("on"); }
+      else { shotTh.removeAttribute("src"); shotTh.classList.remove("on"); }
+    }
     if ($("cpShot")) $("cpShot").style.display = vr.shotOk ? "" : "none";
 
     setCard("gsTable", "gsTableTag", "gsTableSub", "gsTableCnt",
@@ -952,6 +960,11 @@
       bpOk ? "可选 · 已导入" : "可选 · 未导入",
       bpOk ? `已导入：${cs.left.name || "客户图纸"}${cs.left.pdfPages > 1 ? ` (共 ${cs.left.pdfPages} 页)` : ""}` : "留空自动进入单图标注模式，导入后自动双屏联动",
       bpOk ? `${cs.left.w}×${cs.left.h}` : "");
+    const bpTh = $("gsBpThumb");
+    if (bpTh) {
+      if (bpOk && cs.left.src) { bpTh.src = cs.left.src; bpTh.classList.add("on"); }
+      else { bpTh.removeAttribute("src"); bpTh.classList.remove("on"); }
+    }
     if ($("btnS1Ocr")) $("btnS1Ocr").style.display = bpOk ? "" : "none";
     if ($("cpBp")) $("cpBp").style.display = bpOk ? "" : "none";
 
@@ -3364,6 +3377,11 @@
       $("smartAlertMsg").textContent = `【${curV.name}】检测到 ${curV.smartZeroIds.length} 项标准值为 0（疑似假 NG）`;
     } else al.classList.remove("show");
 
+    const tblDrop = $("drawerTableDrop");
+    const showTblBox = !!(cs.drawerTableOpen || curV.items.length === 0 || curV.smartZeroIds.length > 0);
+    if (tblDrop) tblDrop.classList.toggle("is-collapsed", !showTblBox);
+    if ($("btnToggleTableBox")) $("btnToggleTableBox").classList.toggle("on", showTblBox);
+
     const all = allItemsWithView();
     let list = cs.drawerScope === "all" ? all.slice() : all.filter(x => x.view.id === curV.id);
     const bound = list.filter(x => x.item.rightPin || x.item.leftPin).length;
@@ -3403,8 +3421,11 @@
           </span>
         </div>
         <div class="it-bot">
-          <span class="it-nums">标 ${fmtNum(item.nom, 3)} · 测 <b>${fmtNum(item.actual, 3)}</b> ${u}${item.trials?.length >= 2 ? ` · R ${fmtNum(item.range, 4)}` : ""}${item.outOfTolCount ? ` · ⚠${item.outOfTolCount}超` : ""}</span>
-          <div style="display:flex;align-items:center;gap:4px;">
+          <span class="it-nums">
+            <span>实测 <b>${fmtNum(item.actual, 4)}</b> ${u}</span>
+            <small>标 ${fmtNum(item.nom, 3)}${item.trials?.length >= 2 ? ` · R ${fmtNum(item.range, 4)}` : ""}${item.outOfTolCount ? ` · ⚠${item.outOfTolCount}超` : ""}</small>
+          </span>
+          <div style="display:flex;align-items:center;gap:4px;flex:none;">
             <select class="st-sel st-${item.status}">${stOpts}</select>
             <button type="button" class="mini-btn it-del" title="删除" style="height:28px;padding:0 8px;">×</button>
           </div>
@@ -12017,7 +12038,7 @@ ${slides.join("\n")}
   async function refreshHistoryCountOnly() {
     await fetchHistoryItems();
     if ($("projMenuPop")?.classList.contains("on")) renderHistoryModalList();
-    if ($("rightEmpty") && $("rightEmpty").style.display !== "none") renderRecentPanel(cachedHistoryItems);
+    renderRecentPanel(cachedHistoryItems);
   }
 
   async function refreshRecentProjects() {
@@ -12137,12 +12158,12 @@ ${slides.join("\n")}
         </div>
       </div>
       <div class="ri-acts">
-        <button type="button" class="btn btn-primary btn-sm" data-act="open">${isCur ? "当前编辑" : "继续编辑"}</button>
+        <button type="button" class="btn btn-primary btn-sm" data-act="open">${isCur ? "继续编辑" : "打开编辑"}</button>
         <div class="ri-more">
-          <button type="button" class="btn btn-outline btn-sm" data-act="report"${p.hasReport ? "" : " disabled"} title="${p.hasReport ? "直接打开已导出的离线 H5 报告" : "尚未导出过 H5 报告"}">打开报告</button>
-          ${compact ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-act="dup" title="复制为新项目副本">复制</button>`}
-          ${bridge ? `<button type="button" class="btn btn-ghost btn-sm" data-act="reveal" title="在资源管理器中打开项目目录">位置</button>` : ""}
-          <button type="button" class="btn btn-ghost btn-sm" data-act="del" title="删除此历史记录">删除</button>
+          <button type="button" class="btn btn-outline btn-sm" data-act="report"${p.hasReport ? "" : " disabled"} title="${p.hasReport ? "直接打开已导出的离线 H5 报告" : "尚未导出过 H5 报告"}">报告</button>
+          ${compact ? "" : `<button type="button" class="ri-ico-btn" data-act="dup" title="复制为新项目副本">⧉</button>`}
+          ${bridge ? `<button type="button" class="ri-ico-btn" data-act="reveal" title="在资源管理器中打开项目目录">📁</button>` : ""}
+          <button type="button" class="ri-ico-btn is-danger" data-act="del" title="删除此历史记录">🗑</button>
         </div>
       </div>`;
 
@@ -12398,6 +12419,11 @@ ${slides.join("\n")}
     $("btnS2OpenShot")?.addEventListener("click", e => { e.stopPropagation(); openShotMenu(e.currentTarget); });
     $("btnS2BackStep1")?.addEventListener("click", () => setEdStep(1));
     $("btnS2QuickPick")?.addEventListener("click", () => $("inShot")?.click());
+    $("btnToggleTableBox")?.addEventListener("click", () => {
+      cs.drawerTableOpen = !cs.drawerTableOpen;
+      renderDrawer();
+      if (cs.drawerTableOpen) setTimeout(() => $("tablePaste")?.focus(), 40);
+    });
     $("btnDrawerSortUnbound")?.addEventListener("click", () => {
       cs.drawerSortUnbound = !cs.drawerSortUnbound;
       renderControls(); renderDrawer();
@@ -13398,7 +13424,7 @@ ${slides.join("\n")}
     const sendBtn = $("aiSendBtn"), stopBtn = $("aiStopBtn"), inp = $("aiInput");
     if (sendBtn) sendBtn.style.display = aiState.streaming ? "none" : "inline-flex";
     if (stopBtn) stopBtn.style.display = aiState.streaming ? "inline-flex" : "none";
-    if (inp) inp.placeholder = aiState.streaming ? "AI 正在回复中…" : "向 AI 提问（Enter 发送 · Shift+Enter 换行）…";
+    if (inp) inp.placeholder = aiState.streaming ? "AI 正在回复中…" : "向 AI 提问或写结论（Enter 发送）…";
   }
 
   function renderAiMessages(keepScrollBottom = true) {

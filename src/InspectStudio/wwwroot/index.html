@@ -98,7 +98,10 @@
               <span class="pill pill-warn" id="gsShotTag">必需 · 缺少</span>
             </div>
             <div class="mc-file">
-              <span id="gsShotSub">拖入 BMP / PNG / JPG，或点击下方框选截屏</span>
+              <div class="mc-file-l">
+                <img class="mc-thumb" id="gsShotThumb" alt=""/>
+                <span class="mc-file-txt" id="gsShotSub">拖入 BMP / PNG / JPG，或点击下方框选截屏</span>
+              </div>
               <span class="mono mc-badge" id="gsShotCnt">0 张</span>
             </div>
             <div class="mc-acts">
@@ -145,7 +148,10 @@
               <span class="pill pill-muted" id="gsBpTag">可选 · 未导入</span>
             </div>
             <div class="mc-file">
-              <span id="gsBpSub">导入后支持左右双屏联动对比与纯本地离线 OCR 识图</span>
+              <div class="mc-file-l">
+                <img class="mc-thumb" id="gsBpThumb" alt=""/>
+                <span class="mc-file-txt" id="gsBpSub">导入后支持左右双屏联动对比与纯本地离线 OCR 识图</span>
+              </div>
               <span class="mono mc-badge" id="gsBpBadge"></span>
             </div>
             <div class="mc-acts">
@@ -327,9 +333,10 @@
 
           <div class="drawer-list-head">
             <span id="drawerListCount" class="dl-cnt">0 项</span>
-            <div style="display:flex;gap:6px;align-items:center;">
+            <div style="display:flex;gap:5px;align-items:center;">
+              <button type="button" class="mini-btn" id="btnToggleTableBox" title="展开/收起数据表粘贴框">📋 导表</button>
               <button type="button" class="mini-btn on" id="btnDrawerSortUnbound" title="待标点项自动置顶，便于逐项标完">待标置顶</button>
-              <button type="button" class="mini-btn accent" id="btnDrawerAddItem">＋ 手动加项</button>
+              <button type="button" class="mini-btn accent" id="btnDrawerAddItem" title="手动新增一项">＋ 加项</button>
             </div>
           </div>
           <div class="drawer-body" id="drawerList"></div>
@@ -661,7 +668,7 @@
           </label>
         </div>
         <div class="ai-input-shell">
-          <textarea id="aiInput" rows="1" placeholder="向 AI 提问测量数据、生成客户沟通结论（Enter 发送）…"></textarea>
+          <textarea id="aiInput" rows="1" placeholder="向 AI 提问或写结论（Enter 发送）…"></textarea>
           <button type="button" class="ai-send-btn" id="aiSendBtn" title="发送消息 (Enter)">发送 ↑</button>
           <button type="button" class="ai-stop-btn" id="aiStopBtn" style="display:none;" title="停止生成">⏹ 停止</button>
         </div>
