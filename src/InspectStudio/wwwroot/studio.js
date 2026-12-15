@@ -663,7 +663,8 @@
       items: [],            // 本面检测项清单
       smartZeroIds: [],
       jx: null,             // 本面闪测仪 .jx 矢量程序 { name, refW, refH, mmPerPx, showLayer, showLabels, elements: [...] }
-      samplePhoto: ""       // 本面样品实物照片（实验室检测方案选填）
+      samplePhoto: "",      // 本面样品实物照片（实验室检测方案选填）
+      samplePhotoName: ""   // 本面样品实物照文件名
     };
   }
 
@@ -710,7 +711,8 @@
     bindKbdIdx: 0,
     bindRenderedIds: [],
     editPinItemId: null,
-    lastOcrResult: null
+    lastOcrResult: null,
+    folderScan: { path: "", name: "", matchedCount: 0, ignoredFiles: [], multiFace: false }
   };
 
   // 初始化默认第一个测量面「正面」
@@ -881,7 +883,11 @@
   function triggerMissingFix(viewId, kind) {
     if (viewId && viewId !== cs.activeViewId) switchActiveView(viewId);
     closeAllPopovers(false);
-    if (kind === "shot") {
+    if (kind === "folder") {
+      pickMaterialFolder();
+    } else if (kind === "rescan") {
+      rescanMaterialFolder();
+    } else if (kind === "shot") {
       $("inShot")?.click();
     } else if (kind === "shotCap") {
       if (bridge) bridgeRequest({ type: "startShot", slot: "shot" });
@@ -919,24 +925,83 @@
     const vr = getViewReadiness(v);
     const pr = getProjectReadiness();
     const bpOk = pr.bpOk;
+    const hasSamplePh = !!(v.samplePhoto && v.samplePhoto.length > 20);
+    const fs = cs.folderScan || {};
+    const hasFolder = !!(fs.name || fs.path);
 
-    // 1. Step 1 四张大字素材卡片实时状态
-    const setCard = (cardId, tagId, subId, badgeId, state, tagCls, tagTxt, subTxt, badgeTxt) => {
-      const card = $(cardId), tag = $(tagId), subEl = $(subId), bEl = $(badgeId);
-      if (card) {
-        card.classList.toggle("is-done", state === "done");
-        card.classList.toggle("is-miss", state === "miss");
+    // 1. Step 1 主入口「选择素材文件夹」Hero Card 实时状态
+    const hero = $("folderHero");
+    if (hero) {
+      hero.classList.toggle("is-ready", vr.ready);
+      hero.classList.toggle("is-warn", hasFolder && !vr.ready);
+    }
+    if ($("fhTitle")) {
+      $("fhTitle").textContent = hasFolder ? `已关联素材文件夹：${fs.name}` : "一键选择检测素材文件夹";
+    }
+    const statsPill = $("fhStatsPill");
+    if (statsPill) {
+      if (hasFolder) {
+        statsPill.style.display = "";
+        statsPill.className = "pill " + (vr.ready ? "pill-ok" : "pill-warn");
+        statsPill.textContent = `已识别 ${fs.matchedCount || 0} 个文件${fs.multiFace ? ` · ${cs.views.length} 个测量面` : ""}`;
+      } else {
+        statsPill.style.display = "none";
+      }
+    }
+    if ($("fhSub")) {
+      if (hasFolder && vr.ready) {
+        $("fhSub").textContent = `【${v.name}】必需文件已齐备！可直接进入「② 标点校对」，或继续补放可选文件后点「重新扫描」`;
+      } else if (hasFolder && !vr.ready) {
+        $("fhSub").textContent = `扫描完成，但【${v.name}】还缺必需文件：${vr.missing.map(m => m.short).join("、")}。补进该文件夹后点「重新扫描」即可`;
+      } else {
+        $("fhSub").textContent = "把本次检测的实测截图、数据表格、图纸、.jx 程序与实物照放进同一个文件夹，选一次自动归类导入";
+      }
+    }
+    if ($("fhPathRow")) $("fhPathRow").style.display = fs.path ? "" : "none";
+    if ($("fhPathVal") && fs.path) $("fhPathVal").textContent = fs.path;
+    if ($("btnPickFolder")) $("btnPickFolder").textContent = hasFolder ? "📂 更换文件夹" : "📂 选择素材文件夹";
+    if ($("btnRescanFolder")) $("btnRescanFolder").style.display = (bridge && fs.path) ? "" : "none";
+    if ($("btnOpenFolder")) $("btnOpenFolder").style.display = (bridge && fs.path) ? "" : "none";
+
+    // 2. 文件夹应备文件清单头部摘要 & 忽略文件提示
+    if ($("fcFaceName")) $("fcFaceName").textContent = v.name;
+    const reqDoneCnt = (vr.shotOk ? 1 : 0) + (vr.tblOk ? 1 : 0);
+    const optDoneCnt = (bpOk ? 1 : 0) + (vr.jxOk ? 1 : 0) + (hasSamplePh ? 1 : 0);
+    const fcSum = $("fcSummaryPill");
+    if (fcSum) {
+      fcSum.className = "pill " + (reqDoneCnt === 2 ? "pill-ok" : "pill-warn");
+      fcSum.textContent = reqDoneCnt === 2
+        ? `必需 2/2 已齐备 · 可选 ${optDoneCnt}/3`
+        : `必需 ${reqDoneCnt}/2 · 还缺 ${2 - reqDoneCnt} 项`;
+    }
+    const ignEl = $("fcIgnoredNote");
+    if (ignEl) {
+      if (fs.ignoredFiles && fs.ignoredFiles.length) {
+        ignEl.style.display = "";
+        ignEl.textContent = `本次扫描略过非素材文件：${fs.ignoredFiles.join("、")}`;
+      } else {
+        ignEl.style.display = "none";
+      }
+    }
+
+    // 3. 5 行「文件夹应备文件清单」实时状态
+    const setRow = (rowId, tagId, subId, badgeId, state, tagCls, tagTxt, subTxt, badgeTxt) => {
+      const row = $(rowId), tag = $(tagId), subEl = $(subId), bEl = $(badgeId);
+      if (row) {
+        row.classList.toggle("is-done", state === "done");
+        row.classList.toggle("is-opt-done", state === "opt-done");
+        row.classList.toggle("is-miss", state === "miss");
       }
       if (tag) { tag.className = "pill " + tagCls; tag.textContent = tagTxt; }
       if (subEl) subEl.textContent = subTxt;
       if (bEl) bEl.textContent = badgeTxt;
     };
 
-    setCard("gsShot", "gsShotTag", "gsShotSub", "gsShotCnt",
+    setRow("gsShot", "gsShotTag", "gsShotSub", "gsShotCnt",
       vr.shotOk ? "done" : "miss",
       vr.shotOk ? "pill-ok" : "pill-warn",
-      vr.shotOk ? "必需 · 已就绪" : "必需 · 缺少",
-      vr.shotOk ? `已导入：${v.right.name || "实测截图"} (${v.right.w}×${v.right.h})` : "拖入 BMP / PNG / JPG，或点击下方框选截屏",
+      vr.shotOk ? "必需 · 已找到" : "必需 · 缺少",
+      vr.shotOk ? `${v.right.name || "实测截图"} (${v.right.w}×${v.right.h})` : "未检测到实测截图 — 放入 .bmp / .png 或点右侧截屏",
       vr.shotOk ? `${vr.shotCount} 张` : "0 张");
     const shotTh = $("gsShotThumb");
     if (shotTh) {
@@ -945,20 +1010,20 @@
     }
     if ($("cpShot")) $("cpShot").style.display = vr.shotOk ? "" : "none";
 
-    setCard("gsTable", "gsTableTag", "gsTableSub", "gsTableCnt",
+    setRow("gsTable", "gsTableTag", "gsTableSub", "gsTableCnt",
       vr.tblOk ? "done" : "miss",
       vr.tblOk ? "pill-ok" : "pill-warn",
-      vr.tblOk ? "必需 · 已就绪" : "必需 · 缺少",
-      vr.tblOk ? `已解析：${v.tableName || "实测数据表"} · 自动算出均值、极差与 Cpk` : "拖入 CSV / XLSX 或点下方粘贴表格",
+      vr.tblOk ? "必需 · 已找到" : "必需 · 缺少",
+      vr.tblOk ? `${v.tableName || "实测数据表"} · 已算出均值、极差与 Cpk` : "未检测到数据表 — 放入 .xlsx / .csv 或点右侧直接粘贴",
       vr.tblOk ? (v.maxTrials >= 2 ? `${v.items.length}项×${v.maxTrials}次` : `${v.items.length} 项`) : "0 项");
     if ($("cpTable")) $("cpTable").style.display = vr.tblOk ? "" : "none";
     if ($("btnS1JxGen")) $("btnS1JxGen").style.display = (!vr.tblOk && vr.jxOk) ? "" : "none";
 
-    setCard("gsBp", "gsBpTag", "gsBpSub", "gsBpBadge",
-      bpOk ? "done" : "opt",
+    setRow("gsBp", "gsBpTag", "gsBpSub", "gsBpBadge",
+      bpOk ? "opt-done" : "opt",
       bpOk ? "pill-brand" : "pill-muted",
-      bpOk ? "可选 · 已导入" : "可选 · 未导入",
-      bpOk ? `已导入：${cs.left.name || "客户图纸"}${cs.left.pdfPages > 1 ? ` (共 ${cs.left.pdfPages} 页)` : ""}` : "留空自动进入单图标注模式，导入后自动双屏联动",
+      bpOk ? "可选 · 已找到" : "可选 · 未放入",
+      bpOk ? `${cs.left.name || "客户图纸"}${cs.left.pdfPages > 1 ? ` (共 ${cs.left.pdfPages} 页)` : ""}` : "未放入工程图纸（不放可单图标注，放入后支持双屏对比与离线 OCR）",
       bpOk ? `${cs.left.w}×${cs.left.h}` : "");
     const bpTh = $("gsBpThumb");
     if (bpTh) {
@@ -968,39 +1033,55 @@
     if ($("btnS1Ocr")) $("btnS1Ocr").style.display = bpOk ? "" : "none";
     if ($("cpBp")) $("cpBp").style.display = bpOk ? "" : "none";
 
-    const hasSamplePh = !!(v.samplePhoto && v.samplePhoto.length > 20);
-    const optDone = vr.jxOk || hasSamplePh;
-    const optSubParts = [];
-    if (vr.jxOk) optSubParts.push(`.jx 程序：${v.jx.name || "program.jx"} (${vr.jxCnt} 个矢量)`);
-    if (hasSamplePh) optSubParts.push(`已传【${v.name}】样品实物照`);
-    setCard("gsJx", "gsJxTag", "gsJxSub", "gsJxBadge",
-      optDone ? "done" : "opt",
-      optDone ? "pill-brand" : "pill-muted",
-      optDone ? "可选 · 已配置" : "可选 · 未导入",
-      optSubParts.length ? optSubParts.join(" · ") : "未上传实物照时，方案 PPT 自动使用实测图兜底",
-      vr.jxOk ? `${vr.jxCnt} 矢量` : (hasSamplePh ? "实物照 ✓" : ""));
+    setRow("gsJx", "gsJxTag", "gsJxSub", "gsJxBadge",
+      vr.jxOk ? "opt-done" : "opt",
+      vr.jxOk ? "pill-brand" : "pill-muted",
+      vr.jxOk ? "可选 · 已找到" : "可选 · 未放入",
+      vr.jxOk ? `${v.jx.name || "program.jx"} · 已叠矢量层，支持一键关联` : "未放入 .jx 程序（无 .jx 也可在下一步直接点图手工标点）",
+      vr.jxOk ? `${vr.jxCnt} 矢量` : "");
     if ($("cpJx")) $("cpJx").style.display = vr.jxOk ? "" : "none";
 
-    // 2. 顶部 3 步状态圆点
+    setRow("gsSample", "gsSampleTag", "gsSampleSub", "gsSampleBadge",
+      hasSamplePh ? "opt-done" : "opt",
+      hasSamplePh ? "pill-brand" : "pill-muted",
+      hasSamplePh ? "可选 · 已找到" : "可选 · 未放入",
+      hasSamplePh ? `${v.samplePhotoName || `【${v.name}】样品实物照`} · 将写入方案 PPT 封面与实物页` : "未放入实物照（未上传时，方案 PPT 自动使用实测截图兜底）",
+      hasSamplePh ? "已就绪" : "");
+    const spTh = $("gsSampleThumb");
+    if (spTh) {
+      if (hasSamplePh) { spTh.src = v.samplePhoto; spTh.classList.add("on"); }
+      else { spTh.removeAttribute("src"); spTh.classList.remove("on"); }
+    }
+
+    // 4. 顶部 3 步状态圆点
     const step1Done = cs.views.some(x => getViewReadiness(x).ready);
     const step2Done = pr.allCount > 0 && pr.boundCnt >= pr.allCount;
     $("stepBtn1")?.classList.toggle("done", step1Done);
     $("stepBtn2")?.classList.toggle("done", step2Done);
     $("stepBtn3")?.classList.toggle("done", step1Done && !!(cs.meta.customer || "").trim());
 
-    // 3. 常驻 18px 大字引导条（始终明确告知「下一步做什么」）
+    // 5. 常驻 18px 大字引导条（始终明确告知「下一步做什么」）
     const gb = $("v2GuideBanner"), tag = $("v2GbTag"), msg = $("v2GbMsg"), acts = $("v2GbActs");
     if (!gb || !tag || !msg || !acts) return;
 
     if (cs.edStep === 1) {
       if (!vr.ready) {
         const missNames = vr.missing.map(m => m.short).join("、");
-        gb.className = "guide-banner is-warn";
-        tag.textContent = "第 1 步 · 缺件";
-        msg.innerHTML = `【${esc(v.name)}】还差必需素材：${esc(missNames)}<span class="gb-sub">拖入窗口或点击下方卡片补齐即可进入标点</span>`;
-        const firstKind = vr.missing[0]?.kind === "shot" ? "shot" : "table";
-        const firstLabel = firstKind === "shot" ? "📁 立即选截图 →" : "📁 立即选数据表 →";
-        acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-fix="${firstKind}">${firstLabel}</button>`;
+        const isFreshBlank = !vr.shotOk && !vr.tblOk && !bpOk && !vr.jxOk && !hasFolder;
+        gb.className = isFreshBlank ? "guide-banner" : "guide-banner is-warn";
+        if (isFreshBlank) {
+          tag.textContent = "第 1 步 · 选文件夹";
+          msg.innerHTML = `请选择本次检测的素材文件夹<span class="gb-sub">自动识别里面的截图、数据表、图纸、.jx 与实物照</span>`;
+          acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-fix="folder">📂 选择素材文件夹 →</button>`;
+        } else {
+          tag.textContent = "第 1 步 · 缺件";
+          msg.innerHTML = `【${esc(v.name)}】还缺必需文件：${esc(missNames)}<span class="gb-sub">${fs.path ? "补进文件夹后点「重新扫描」，或点下方行末快捷补充" : "选择素材文件夹或按下方清单补齐即可进入标点"}</span>`;
+          const firstKind = vr.missing[0]?.kind === "shot" ? "shot" : "table";
+          const firstLabel = firstKind === "shot" ? "补选截图" : "补选数据表";
+          acts.innerHTML = (bridge && fs.path)
+            ? `<button type="button" class="btn btn-primary btn-sm" data-gb-fix="rescan">↻ 重新扫描文件夹</button><button type="button" class="btn btn-outline btn-sm" data-gb-fix="${firstKind}">${firstLabel}</button>`
+            : `<button type="button" class="btn btn-primary btn-sm" data-gb-fix="folder">📂 选择素材文件夹</button><button type="button" class="btn btn-outline btn-sm" data-gb-fix="${firstKind}">${firstLabel}</button>`;
+        }
       } else {
         gb.className = "guide-banner is-ok";
         tag.textContent = "第 1 步 · 已齐备";
@@ -2505,6 +2586,374 @@
     toast(`【${v.name}】已导入 ${r.count} 项${r.maxTrials >= 2 ? ` × ${r.maxTrials} 次` : ""}${jxMatched > 0 ? ` · 已自动关联 ${jxMatched} 项 .jx 矢量！` : " · 直接在图上点击即可弹窗绑定尺寸"}`);
   }
 
+  /* ========================================================================
+     5.5 素材文件夹一键选择 / 重新扫描 / 拖入文件夹智能归类
+     ======================================================================== */
+  const RX_SAMPLE_PHOTO = /(实物|样品|样件|外观|实拍|产品照|照片|sample|photo|product|real)/i;
+  const RX_BLUEPRINT_IMG = /(图纸|气泡|工程图|蓝图|尺寸图|图档|cad|dwg|drawing|blueprint|spec)/i;
+  const IGNORED_SUBDIRS = new Set(["output", "export", "exports", "report", "reports", "报告", "导出", "输出", "backup", "bak", "old", "历史", "node_modules", "__macosx", "temp", "tmp"]);
+
+  function probeImgDimensions(src) {
+    return new Promise(resolve => {
+      if (!src) return resolve({ w: 0, h: 0 });
+      const img = new Image();
+      img.onload = () => resolve({ w: img.naturalWidth || 1000, h: img.naturalHeight || 750 });
+      img.onerror = () => resolve({ w: 0, h: 0 });
+      img.src = src;
+    });
+  }
+
+  async function pickMaterialFolder() {
+    closeAllPopovers(false);
+    if (bridge) {
+      const btn = $("btnPickFolder");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await bridgeRequest({ type: "pickFolder", initialDir: cs.folderScan?.path || "" });
+        if (res && res.ok) {
+          await applyScannedFolderPayload(res);
+        } else if (res && !res.cancelled && res.message) {
+          toast("扫描文件夹失败：" + res.message);
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+      return;
+    }
+    $("inFolder")?.click();
+  }
+
+  async function rescanMaterialFolder() {
+    closeAllPopovers(false);
+    const dir = cs.folderScan?.path || "";
+    if (!bridge || !dir) return pickMaterialFolder();
+    const btn = $("btnRescanFolder");
+    if (btn) btn.disabled = true;
+    try {
+      const res = await bridgeRequest({ type: "scanFolder", folderPath: dir });
+      if (res && res.ok) {
+        await applyScannedFolderPayload(res, { isRescan: true });
+      } else {
+        toast((res && res.message) || "重新扫描失败，请重新选择文件夹");
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function revealMaterialFolder() {
+    const dir = cs.folderScan?.path || "";
+    if (!bridge || !dir) return;
+    const res = await bridgeRequest({ type: "revealFolder", folderPath: dir });
+    if (res && !res.ok && res.message) toast(res.message);
+  }
+
+  async function applyScannedFolderPayload(res, opts = {}) {
+    if (!res || !res.ok) return;
+    const prevPath = cs.folderScan?.path || "";
+    const prevName = cs.folderScan?.name || "";
+    const isSameFolder = !!(opts.isRescan || (prevPath && res.folderPath && prevPath.toLowerCase() === res.folderPath.toLowerCase()));
+    cs.folderScan = {
+      path: res.folderPath || "",
+      name: res.folderName || "素材文件夹",
+      matchedCount: Number(res.matchedCount) || 0,
+      ignoredFiles: Array.isArray(res.ignoredFiles) ? res.ignoredFiles : [],
+      multiFace: !!res.multiFace
+    };
+
+    // 若项目尚未自定义命名（或沿用上一个文件夹自动命名），自动同步新文件夹名称
+    const wasAutoTitle = !cs.title || cs.title === "未命名检测报告" || (prevName && cs.title === `${prevName} 检测报告`);
+    if (cs.folderScan.name && wasAutoTitle) {
+      cs.title = `${cs.folderScan.name} 检测报告`;
+    }
+
+    // 1. 共享客户工程图纸
+    if (res.blueprint && res.blueprint.ok && res.blueprint.src) {
+      const bp = res.blueprint;
+      const unchangedBp = isSameFolder && cs.left.name === bp.fileName && cs.left.src;
+      if (!unchangedBp) {
+        cs.left.diskPath = bp.path || "";
+        cs.left.pdfPages = bp.pdfPages || 1;
+        cs.left.pdfPage = 0;
+        cs.left._pdfB64 = "";
+        cs.left.src = bp.src;
+        cs.left.name = bp.fileName || "客户图纸";
+        const dim = (bp.width > 0 && bp.height > 0) ? { w: bp.width, h: bp.height } : await probeImgDimensions(bp.src);
+        cs.left.w = dim.w || 1000;
+        cs.left.h = dim.h || 750;
+      }
+    }
+
+    // 2. 各测量面素材导入（支持单面平铺 & 多面子文件夹）
+    const facesIn = Array.isArray(res.faces) ? res.faces : [];
+    const importedViews = [];
+    const projectWasBlank = cs.views.length === 1 && !cs.views[0].right.src && cs.views[0].items.length === 0 && !cs.views[0].jx;
+
+    if (res.multiFace && facesIn.length > 0 && (projectWasBlank || !isSameFolder)) {
+      const nextViews = [];
+      for (const f of facesIn) {
+        const fname = (f.name || "").trim() || `面${nextViews.length + 1}`;
+        const existing = isSameFolder ? cs.views.find(x => x.name === fname) : null;
+        nextViews.push({ face: f, view: existing || createView(fname) });
+      }
+      cs.views = nextViews.map(x => x.view);
+      for (const { face, view } of nextViews) {
+        await populateViewFromScan(view, face, isSameFolder);
+        importedViews.push(view);
+      }
+    } else if (facesIn.length > 0) {
+      for (let i = 0; i < facesIn.length; i++) {
+        const f = facesIn[i];
+        let tv = null;
+        if (f.name) {
+          tv = cs.views.find(x => x.name === f.name);
+          if (!tv) {
+            if (i === 0 && projectWasBlank) { tv = cs.views[0]; tv.name = f.name; }
+            else { tv = createView(f.name); cs.views.push(tv); }
+          }
+        } else {
+          tv = activeView();
+        }
+        await populateViewFromScan(tv, f, isSameFolder);
+        importedViews.push(tv);
+      }
+    }
+
+    if (importedViews.length) {
+      cs.activeViewId = importedViews[0].id;
+      const av = activeView();
+      if ($("tablePaste")) $("tablePaste").value = av.rawTableText || "";
+    }
+
+    renderAll();
+    renderLabSampleStrip();
+    requestAnimationFrame(() => {
+      if (hasBlueprint()) fitPane("left");
+      if (activeView().right.src) fitPane("right");
+      updateTransforms();
+    });
+    recordHistory(`${opts.isRescan ? "重新扫描" : "导入"}素材文件夹：${cs.folderScan.name}`);
+    scheduleAutoSave();
+
+    const vr = getViewReadiness(activeView());
+    const missNames = vr.missing.map(m => m.short).join("、");
+    if (vr.ready) {
+      toast(`✅ 已从「${cs.folderScan.name}」自动识别 ${cs.folderScan.matchedCount} 个文件${cs.folderScan.multiFace ? `（${importedViews.length} 个面）` : ""}，必需素材已齐备！`);
+    } else if (cs.folderScan.matchedCount === 0) {
+      toast(`⚠ 「${cs.folderScan.name}」中未找到可识别的检测素材，请参考下方清单放入截图与数据表`);
+    } else {
+      toast(`📂 已扫描「${cs.folderScan.name}」（识别 ${cs.folderScan.matchedCount} 个文件），还缺必需项：${missNames}`);
+    }
+  }
+
+  async function populateViewFromScan(tv, f, isSameFolder) {
+    // 2.1 实测截图
+    const shotsIn = Array.isArray(f.shots) ? f.shots : [];
+    if (shotsIn.length > 0) {
+      if (!isSameFolder && tv.shots.length > 0) {
+        tv.shots = [];
+        tv.activeShotId = "";
+        tv.right = { src: "", name: "", w: 0, h: 0, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
+      }
+      for (const sh of shotsIn) {
+        if (!sh || !sh.src) continue;
+        const dim = (sh.width > 0 && sh.height > 0) ? { w: sh.width, h: sh.height } : await probeImgDimensions(sh.src);
+        let entry = tv.shots.find(s => s.name === sh.fileName);
+        if (entry) {
+          entry.src = sh.src;
+          if (dim.w > 0) { entry.w = dim.w; entry.h = dim.h; }
+        } else {
+          entry = {
+            id: "sh" + (++cs.seq) + "_" + Math.random().toString(36).slice(2, 5),
+            src: sh.src,
+            name: sh.fileName || `${tv.name}截图_${tv.shots.length + 1}.png`,
+            w: dim.w || 1000,
+            h: dim.h || 750
+          };
+          tv.shots.push(entry);
+        }
+      }
+      const activeShot = tv.shots.find(s => s.id === tv.activeShotId) || tv.shots[0];
+      if (activeShot) {
+        tv.activeShotId = activeShot.id;
+        tv.right.src = activeShot.src;
+        tv.right.name = activeShot.name;
+        tv.right.w = activeShot.w || 1000;
+        tv.right.h = activeShot.h || 750;
+      }
+    }
+
+    // 2.2 闪测 .jx 程序
+    if (f.jx && f.jx.text) {
+      try {
+        const parsed = parseJxXmlText(f.jx.text, f.jx.fileName || "program.jx", tv.right.w, tv.right.h);
+        if (parsed.elements.length > 0) tv.jx = parsed;
+      } catch {}
+    }
+
+    // 2.3 实测数据表格（若重新扫描且表内容未变，保留原有标点不重置）
+    if (f.table && f.table.text) {
+      const sameTable = isSameFolder && tv.items.length > 0 && tv.rawTableText === f.table.text;
+      if (!sameTable) {
+        const r = parseTableIntoView(tv, f.table.text, true);
+        if (r.ok) {
+          const sheetTag = f.table.sheetName ? ` (${f.table.sheetName})` : "";
+          tv.tableName = `${f.table.fileName || "实测数据表"}${sheetTag}`;
+        }
+      }
+    }
+
+    // 2.4 若同时有 .jx 与表格，自动匹配矢量层
+    if (tv.jx && tv.items.length > 0) autoMatchJxToItems(tv, false);
+
+    // 2.5 样品实物照
+    if (f.samplePhoto && f.samplePhoto.src) {
+      tv.samplePhoto = f.samplePhoto.src;
+      tv.samplePhotoName = f.samplePhoto.fileName || `${tv.name}样品实物照`;
+    }
+  }
+
+  async function scanBrowserEntriesToPayload(items, rootFolderName) {
+    // items: [{ file: File, relPath: "subdir/name.ext" | "name.ext" }]
+    const buckets = new Map();
+    const getBucket = key => {
+      if (!buckets.has(key)) buckets.set(key, { name: key, shots: [], tables: [], blueprints: [], jxs: [], samplePhotos: [], ignored: [] });
+      return buckets.get(key);
+    };
+    const rootB = getBucket("");
+
+    for (const it of items) {
+      const f = it.file;
+      if (!f) continue;
+      const name = f.name || "";
+      if (!name || name.startsWith("~$") || name.startsWith(".") || /^(thumbs\.db|desktop\.ini)$/i.test(name)) continue;
+      const parts = String(it.relPath || name).replace(/\\/g, "/").split("/").filter(Boolean);
+      let dirKey = "";
+      if (parts.length >= 2) {
+        const sub = parts[0];
+        if (sub.startsWith(".") || sub.startsWith("_") || IGNORED_SUBDIRS.has(sub.toLowerCase())) continue;
+        if (parts.length > 2) continue; // 只扫描根和一级子目录
+        dirKey = sub;
+      }
+      const b = getBucket(dirKey);
+      const ext = (name.match(/\.[^.]+$/)?.[0] || "").toLowerCase();
+      const stem = name.replace(/\.[^.]+$/, "");
+      if (ext === ".jx") b.jxs.push(f);
+      else if ([".xlsx", ".xls", ".csv", ".tsv"].includes(ext)) b.tables.push(f);
+      else if (ext === ".pdf") b.blueprints.push(f);
+      else if ((f.type && f.type.startsWith("image/")) || /\.(bmp|png|jpe?g|webp|tif|tiff)$/i.test(ext)) {
+        if (RX_SAMPLE_PHOTO.test(stem)) b.samplePhotos.push(f);
+        else if (RX_BLUEPRINT_IMG.test(stem)) b.blueprints.push(f);
+        else b.shots.push(f);
+      } else {
+        b.ignored.push(name);
+      }
+    }
+
+    const subKeys = [...buckets.keys()].filter(k => k !== "").sort();
+    const hasMaterial = b => b.shots.length || b.tables.length || b.jxs.length || b.samplePhotos.length;
+    const matSubs = subKeys.map(k => buckets.get(k)).filter(hasMaterial);
+    const multiFace = matSubs.length > 0;
+
+    const faceList = [];
+    if (multiFace) {
+      if (hasMaterial(rootB)) faceList.push({ name: matSubs.some(x => x.name === "正面") ? "主面" : "正面", b: rootB });
+      for (const sb of matSubs) faceList.push({ name: sb.name, b: sb });
+    } else {
+      faceList.push({ name: "", b: rootB });
+    }
+
+    let matchedCount = 0;
+    const ignoredAll = [...rootB.ignored];
+    const pickBp = rootB.blueprints[0] || matSubs.flatMap(x => x.blueprints)[0] || null;
+    let blueprintObj = null;
+    if (pickBp) {
+      if (/\.pdf$/i.test(pickBp.name)) {
+        if (bridge) {
+          const b64 = await readFileAsDataUrl(pickBp);
+          const pr = await bridgeRequest({ type: "parseDrawing", filename: pickBp.name, dataBase64: b64, renderOnly: true, page: 0 });
+          if (pr && pr.ok && pr.preview_uri) {
+            blueprintObj = { ok: true, fileName: pickBp.name, src: pr.preview_uri, pdfPages: pr.source_meta?.pdf_pages || 1 };
+            matchedCount++;
+          }
+        }
+      } else {
+        const src = await readFileAsDataUrl(pickBp);
+        const dim = await probeImgDimensions(src);
+        blueprintObj = { ok: true, fileName: pickBp.name, src, width: dim.w, height: dim.h, pdfPages: 1 };
+        matchedCount++;
+      }
+    }
+
+    const facesOut = [];
+    for (const { name, b } of faceList) {
+      if (b !== rootB) ignoredAll.push(...b.ignored);
+      const shotsOut = [];
+      for (const sf of b.shots.slice(0, 12)) {
+        const src = await readFileAsDataUrl(sf);
+        const dim = await probeImgDimensions(src);
+        shotsOut.push({ fileName: sf.name, src, width: dim.w, height: dim.h });
+        matchedCount++;
+      }
+      let tableOut = null;
+      if (b.tables.length) {
+        const tf = b.tables[0];
+        if (/\.xlsx?$/i.test(tf.name) && bridge) {
+          const b64 = await readFileAsDataUrl(tf);
+          const sr = await bridgeRequest({ type: "parseSpreadsheet", filename: tf.name, dataBase64: b64 });
+          if (sr && sr.ok && sr.text) { tableOut = { ok: true, fileName: sr.fileName || tf.name, sheetName: sr.sheetName, text: sr.text }; matchedCount++; }
+        } else if (!/\.xlsx?$/i.test(tf.name)) {
+          tableOut = { ok: true, fileName: tf.name, text: await tf.text() };
+          matchedCount++;
+        }
+      }
+      let jxOut = null;
+      if (b.jxs.length) {
+        jxOut = { fileName: b.jxs[0].name, text: await readFileAsText(b.jxs[0]) };
+        matchedCount++;
+      }
+      let sampleOut = null;
+      if (b.samplePhotos.length) {
+        const src = await readFileAsDataUrl(b.samplePhotos[0]);
+        sampleOut = { fileName: b.samplePhotos[0].name, src };
+        matchedCount++;
+      }
+      facesOut.push({ name, shots: shotsOut, table: tableOut, jx: jxOut, samplePhoto: sampleOut });
+    }
+
+    return {
+      ok: true,
+      folderPath: "",
+      folderName: rootFolderName || "素材文件夹",
+      multiFace,
+      matchedCount,
+      ignoredFiles: [...new Set(ignoredAll)].slice(0, 12),
+      blueprint: blueprintObj,
+      faces: facesOut
+    };
+  }
+
+  async function readDirectoryEntryFiles(dirEntry, prefix = "", depth = 0) {
+    const out = [];
+    if (!dirEntry || depth > 2) return out;
+    const reader = dirEntry.createReader();
+    const readBatch = () => new Promise(res => reader.readEntries(res, () => res([])));
+    while (true) {
+      const batch = await readBatch();
+      if (!batch || !batch.length) break;
+      for (const ent of batch) {
+        if (ent.isFile) {
+          const file = await new Promise(res => ent.file(res, () => res(null)));
+          if (file) out.push({ file, relPath: prefix ? `${prefix}/${ent.name}` : ent.name });
+        } else if (ent.isDirectory && depth < 1) {
+          const sub = await readDirectoryEntryFiles(ent, prefix ? `${prefix}/${ent.name}` : ent.name, depth + 1);
+          out.push(...sub);
+        }
+      }
+    }
+    return out;
+  }
+
   function setOcrBusy(busy, label) {
     cs.ocrBusy = busy;
     const pill = $("ocrPill");
@@ -3589,6 +4038,7 @@
 
   function loadTwoFaceDemo() {
     cs.projectId = ""; cs.title = "精密连接件(正面+侧面)-检测报告";
+    cs.folderScan = { path: "", name: "", matchedCount: 0, ignoredFiles: [], multiFace: false };
     cs.meta.customer = "廊坊精密五金示范客户"; cs.meta.sample = "阶梯连接件(正+侧)";
     cs.meta.model = "JX-SCC100X80-19X16"; cs.meta.engineer = "应用工程师";
     cs.meta.cycle = "2.42 s / 面"; cs.meta.fixture = "正面免工装，侧面配简易 L 型靠山块";
@@ -3666,6 +4116,7 @@
     const v1 = createView("正面", "v1");
     cs.views = [v1]; cs.activeViewId = v1.id;
     cs.activeItemId = null; cs.pendingPin = null; cs.ghostPin = null; cs.selectedJxId = null; cs.hoverJxId = null; cs.onionOpacity = 0;
+    cs.folderScan = { path: "", name: "", matchedCount: 0, ignoredFiles: [], multiFace: false };
     $("tablePaste").value = "";
     closeAllPopovers(false);
     setSaveStatus("idle", "就绪");
@@ -11924,15 +12375,18 @@ ${slides.join("\n")}
         right: { src: v.right.src, name: v.right.name, w: v.right.w, h: v.right.h, rot: v.right.rot, flipX: v.right.flipX },
         align: v.align, tableName: v.tableName, rawTableText: v.rawTableText, maxTrials: v.maxTrials, items: v.items,
         jx: v.jx || null,
-        samplePhoto: v.samplePhoto || ""
+        samplePhoto: v.samplePhoto || "",
+        samplePhotoName: v.samplePhotoName || ""
       })),
-      syncView: cs.syncView
+      syncView: cs.syncView,
+      folderScan: cs.folderScan || null
     };
   }
 
   function restoreState(d, id) {
     cs.projectId = id || "";
     cs.title = d.title || "未命名检测报告";
+    cs.folderScan = d.folderScan ? { path: d.folderScan.path || "", name: d.folderScan.name || "", matchedCount: Number(d.folderScan.matchedCount) || 0, ignoredFiles: Array.isArray(d.folderScan.ignoredFiles) ? d.folderScan.ignoredFiles : [], multiFace: !!d.folderScan.multiFace } : { path: "", name: "", matchedCount: 0, ignoredFiles: [], multiFace: false };
     cs.meta = { ...cs.meta, ...(d.meta || {}) };
     cs.left = { ...cs.left, ...(d.left || {}), tx: 0, ty: 0, scale: 1, rot: 0, flipX: false, diskPath: "", _pdfB64: "" };
     if (Array.isArray(d.views) && d.views.length) {
@@ -12411,7 +12865,24 @@ ${slides.join("\n")}
       }
     });
 
-    // Step 1 & Step 2 快捷按钮
+    // Step 1 文件夹一键选择 / 重新扫描 / 打开目录 & 快捷按钮
+    $("btnPickFolder")?.addEventListener("click", pickMaterialFolder);
+    $("btnRescanFolder")?.addEventListener("click", rescanMaterialFolder);
+    $("btnOpenFolder")?.addEventListener("click", revealMaterialFolder);
+    $("inFolder")?.addEventListener("change", async e => {
+      const files = [...(e.target.files || [])];
+      e.target.value = "";
+      if (!files.length) return;
+      const firstRel = String(files[0].webkitRelativePath || "");
+      const rootName = firstRel.includes("/") ? firstRel.split("/")[0] : "素材文件夹";
+      const entries = files.map(f => {
+        const rp = String(f.webkitRelativePath || f.name);
+        const rel = rp.startsWith(rootName + "/") ? rp.slice(rootName.length + 1) : f.name;
+        return { file: f, relPath: rel };
+      });
+      const payload = await scanBrowserEntriesToPayload(entries, rootName);
+      await applyScannedFolderPayload(payload);
+    });
     $("btnS1Ocr")?.addEventListener("click", runLocalOcr);
     $("btnS1JxGen")?.addEventListener("click", () => generateItemsFromJx(activeView()));
     $("btnS1SamplePhoto")?.addEventListener("click", () => { samplePhotoPickViewId = cs.activeViewId; $("inSamplePhoto")?.click(); });
@@ -12660,7 +13131,9 @@ ${slides.join("\n")}
         const target = cs.views.find(v => v.id === samplePhotoPickViewId) || activeView();
         if (target) {
           target.samplePhoto = durl;
+          target.samplePhotoName = f.name || "样品实物照";
           renderLabSampleStrip();
+          renderGuidanceUi();
           scheduleAutoSave();
           toast(`已为【${target.name}】设置样品实物图`);
         }
@@ -12879,17 +13352,54 @@ ${slides.join("\n")}
     $("rdCancel").addEventListener("click", () => $("reviewModal").classList.remove("on"));
     $("rdApply").addEventListener("click", applyReviewModal);
 
-    // 全局拖放（支持一次拖入多个文件：.jx → 矢量程序层，CSV/XLSX → 表格，PDF → 共享图纸，图片/BMP → 截图素材库）
+    // 全局拖放（支持直接拖入整个检测素材文件夹，也支持一次拖入多个文件自动归类）
+    let dragDepth = 0;
+    document.addEventListener("dragenter", e => {
+      e.preventDefault();
+      dragDepth++;
+      $("folderHero")?.classList.add("is-drag");
+    });
+    document.addEventListener("dragleave", () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) $("folderHero")?.classList.remove("is-drag");
+    });
     document.addEventListener("dragover", e => e.preventDefault());
     document.addEventListener("drop", async e => {
       e.preventDefault();
+      dragDepth = 0;
+      $("folderHero")?.classList.remove("is-drag");
+
+      // 优先检测是否拖入了文件夹
+      const dtItems = [...(e.dataTransfer?.items || [])];
+      const dirEntries = dtItems.map(it => typeof it.webkitGetAsEntry === "function" ? it.webkitGetAsEntry() : null).filter(ent => ent && ent.isDirectory);
+      if (dirEntries.length > 0) {
+        const rootDir = dirEntries[0];
+        const items = await readDirectoryEntryFiles(rootDir, "", 0);
+        const payload = await scanBrowserEntriesToPayload(items, rootDir.name || "素材文件夹");
+        await applyScannedFolderPayload(payload);
+        return;
+      }
+
       const files = [...(e.dataTransfer?.files || [])];
       if (!files.length) return;
       for (const f of files) {
+        const stem = (f.name || "").replace(/\.[^.]+$/, "");
         if (/\.jx$/i.test(f.name)) await handleJxFile(f);
-        else if (/\.(csv|tsv|txt|xlsx)$/i.test(f.name)) await handleTableFile(f);
+        else if (/\.(csv|tsv|txt|xlsx?)$/i.test(f.name)) await handleTableFile(f);
         else if (/\.pdf$/i.test(f.name)) await handleBlueprintFile(f);
-        else if ((f.type && f.type.startsWith("image/")) || /\.(bmp|png|jpe?g|webp|tif|tiff)$/i.test(f.name)) addShotToActiveView(await readFileAsDataUrl(f), f.name);
+        else if ((f.type && f.type.startsWith("image/")) || /\.(bmp|png|jpe?g|webp|tif|tiff)$/i.test(f.name)) {
+          if (RX_SAMPLE_PHOTO.test(stem)) {
+            const v = activeView();
+            v.samplePhoto = await readFileAsDataUrl(f);
+            v.samplePhotoName = f.name;
+            renderLabSampleStrip(); renderGuidanceUi(); scheduleAutoSave();
+            toast(`已归类为【${v.name}】样品实物照：${f.name}`);
+          } else if (RX_BLUEPRINT_IMG.test(stem)) {
+            await handleBlueprintFile(f);
+          } else {
+            addShotToActiveView(await readFileAsDataUrl(f), f.name);
+          }
+        }
       }
     });
 
@@ -13913,7 +14423,7 @@ ${slides.join("\n")}
     await loadAiConfig();
     setOcrBusy(false);
     refreshRecentProjects();
-    window.InspectStudio = { cs, setEdStep, setUiScale, loadTwoFaceDemo, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, openExportMetaModal, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
+    window.InspectStudio = { cs, setEdStep, setUiScale, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, openExportMetaModal, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
   }
 
   boot();

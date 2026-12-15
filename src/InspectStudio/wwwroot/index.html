@@ -73,7 +73,7 @@
        ====================================================================== -->
   <main class="main single-mode" id="mainStage">
 
-    <!-- ==================== STEP 1: 放素材（2×2 大字卡片 + 最近项目） ==================== -->
+    <!-- ==================== STEP 1: 放素材（一键选文件夹 + 文件夹应备文件清单 + 最近项目） ==================== -->
     <section class="step-view on" id="stepView1" aria-label="第1步 放素材">
       <div class="s1-inner">
         <div class="s1-bar">
@@ -81,108 +81,166 @@
             <div class="face-tabs" id="faceTabs" role="tablist" aria-label="测量面切换"></div>
             <button type="button" class="btn btn-outline btn-sm" id="btnEmptyDemo">⚡ 载入双面演示样例</button>
           </div>
-          <span class="s1-tip">💡 把截图、Excel/CSV、图纸 PDF 或 .jx 直接拖进窗口即可自动归类 · 随时按 <b>Ctrl+V</b> 粘贴</span>
+          <span class="s1-tip">💡 可直接把整个素材文件夹或单个文件拖进窗口 · 随时按 <b>Ctrl+V</b> 粘贴截图/表格</span>
         </div>
 
-        <div class="mat-grid" id="emptyCard">
-          <!-- 卡片 1：实测截图 / 原图 BMP（必需） -->
-          <div class="mat-card is-miss" id="gsShot">
-            <div class="mc-top">
-              <div class="mc-title">
-                <div class="mc-ico">📷</div>
-                <div>
-                  <h3>实测截图 / 原图 BMP</h3>
-                  <p>闪测仪或二次元软件测量界面截图（必需）</p>
-                </div>
+        <!-- 主入口：一键选择检测素材文件夹 -->
+        <div class="folder-hero" id="folderHero">
+          <div class="fh-main">
+            <div class="fh-ico" aria-hidden="true">📂</div>
+            <div class="fh-text">
+              <div class="fh-title-row">
+                <h2 id="fhTitle">一键选择检测素材文件夹</h2>
+                <span class="pill pill-brand" id="fhStatsPill" style="display:none;"></span>
               </div>
-              <span class="pill pill-warn" id="gsShotTag">必需 · 缺少</span>
-            </div>
-            <div class="mc-file">
-              <div class="mc-file-l">
-                <img class="mc-thumb" id="gsShotThumb" alt=""/>
-                <span class="mc-file-txt" id="gsShotSub">拖入 BMP / PNG / JPG，或点击下方框选截屏</span>
+              <p class="fh-sub" id="fhSub">把本次检测的实测截图、数据表格、图纸、.jx 程序与实物照放进同一个文件夹，选一次自动归类导入</p>
+              <div class="fh-path-row" id="fhPathRow" style="display:none;">
+                <span class="fh-path-lbl">当前文件夹</span>
+                <code class="fh-path-val" id="fhPathVal"></code>
               </div>
-              <span class="mono mc-badge" id="gsShotCnt">0 张</span>
             </div>
-            <div class="mc-acts">
-              <button type="button" class="btn btn-primary btn-sm" id="btnEmptyCap">📷 框选截屏</button>
-              <button type="button" class="btn btn-outline btn-sm" id="btnEmptyPickShot">📁 选择本地图片</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="cpShot" style="display:none;">🗂 管理多图</button>
+          </div>
+          <div class="fh-acts">
+            <button type="button" class="btn btn-primary fh-pick-btn" id="btnPickFolder">📂 选择素材文件夹</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnRescanFolder" style="display:none;" title="补齐文件后重新扫描该文件夹">↻ 重新扫描</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnOpenFolder" style="display:none;" title="在资源管理器中打开该文件夹">📁 打开目录</button>
+          </div>
+        </div>
+
+        <!-- 文件夹内应包含的文件清单（实时勾选已找到 / 缺少 + 命名规则提醒 + 单项快捷补齐） -->
+        <div class="folder-checklist" id="emptyCard">
+          <div class="fc-head">
+            <div class="fc-head-l">
+              <h3>文件夹里应该包含哪些文件？</h3>
+              <span class="pill pill-warn" id="fcSummaryPill">必需 2 项 · 待补齐</span>
+            </div>
+            <div class="fc-head-r">
+              <span>当前测量面：<b id="fcFaceName">正面</b></span>
+              <span class="fc-sep">·</span>
+              <span>缺件可补进文件夹后点「重新扫描」，或点右侧单项补充</span>
             </div>
           </div>
 
-          <!-- 卡片 2：实测数据表格（必需） -->
-          <div class="mat-card is-miss" id="gsTable">
-            <div class="mc-top">
-              <div class="mc-title">
-                <div class="mc-ico">📊</div>
-                <div>
-                  <h3>实测数据表格</h3>
-                  <p>支持直接拖入 CSV / XLSX 或从 Excel 复制粘贴（必需）</p>
+          <div class="fc-list">
+            <!-- 清单项 1：实测截图 / 原图 BMP（必需） -->
+            <div class="fc-row is-miss" id="gsShot">
+              <div class="fc-col-tag">
+                <span class="pill pill-warn" id="gsShotTag">必需 · 缺少</span>
+              </div>
+              <div class="fc-col-info">
+                <div class="fc-name"><span class="fc-ico">📷</span><b>实测截图 / 测量原图</b></div>
+                <div class="fc-rule">放入 <code>.bmp</code> <code>.png</code> <code>.jpg</code> — 闪测仪/二次元软件测量界面截图（普通图片自动归此类）</div>
+              </div>
+              <div class="fc-col-status">
+                <div class="fc-file-box">
+                  <img class="mc-thumb" id="gsShotThumb" alt=""/>
+                  <span class="mc-file-txt" id="gsShotSub">未检测到实测截图 — 放入 .bmp / .png 或点右侧截屏</span>
+                  <span class="mono mc-badge" id="gsShotCnt">0 张</span>
                 </div>
               </div>
-              <span class="pill pill-warn" id="gsTableTag">必需 · 缺少</span>
+              <div class="fc-col-acts">
+                <button type="button" class="btn btn-outline btn-xs" id="btnEmptyCap">📷 截屏</button>
+                <button type="button" class="btn btn-outline btn-xs" id="btnEmptyPickShot">选图</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="cpShot" style="display:none;">管理多图</button>
+              </div>
             </div>
-            <div class="mc-file">
-              <span id="gsTableSub">拖入表格文件或点下方粘贴，自动计算均值、极差与 Cpk</span>
-              <span class="mono mc-badge" id="gsTableCnt">0 项</span>
+
+            <!-- 清单项 2：实测数据表格（必需） -->
+            <div class="fc-row is-miss" id="gsTable">
+              <div class="fc-col-tag">
+                <span class="pill pill-warn" id="gsTableTag">必需 · 缺少</span>
+              </div>
+              <div class="fc-col-info">
+                <div class="fc-name"><span class="fc-ico">📊</span><b>实测数据表格</b></div>
+                <div class="fc-rule">放入 <code>.xlsx</code> <code>.xls</code> <code>.csv</code> — 测量软件导出的数据表（自动算均值、极差与 Cpk）</div>
+              </div>
+              <div class="fc-col-status">
+                <div class="fc-file-box">
+                  <span class="mc-file-txt" id="gsTableSub">未检测到数据表 — 放入 .xlsx / .csv 或点右侧直接粘贴</span>
+                  <span class="mono mc-badge" id="gsTableCnt">0 项</span>
+                </div>
+              </div>
+              <div class="fc-col-acts">
+                <button type="button" class="btn btn-outline btn-xs" id="btnEmptyPasteTbl">📋 粘贴</button>
+                <button type="button" class="btn btn-outline btn-xs" id="btnEmptyPickTbl">选表</button>
+                <button type="button" class="btn btn-ok btn-xs" id="btnS1JxGen" style="display:none;">按 .jx 生成</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="cpTable" style="display:none;">查看尺寸</button>
+              </div>
             </div>
-            <div class="mc-acts">
-              <button type="button" class="btn btn-primary btn-sm" id="btnEmptyPickTbl">📁 选表格文件</button>
-              <button type="button" class="btn btn-outline btn-sm" id="btnEmptyPasteTbl">📋 粘贴表格</button>
-              <button type="button" class="btn btn-ok btn-sm" id="btnS1JxGen" style="display:none;">⚡ 按 .jx 生成项</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="cpTable" style="display:none;">查看尺寸项</button>
+
+            <!-- 清单项 3：客户工程图纸（可选 · 全项目共享） -->
+            <div class="fc-row" id="gsBp">
+              <div class="fc-col-tag">
+                <span class="pill pill-muted" id="gsBpTag">可选 · 未放入</span>
+              </div>
+              <div class="fc-col-info">
+                <div class="fc-name"><span class="fc-ico">📐</span><b>客户工程图纸</b><span class="fc-mini-note">全项目共享</span></div>
+                <div class="fc-rule">放入 <code>.pdf</code>，或文件名含 <b>「图纸 / 气泡 / CAD / 工程图」</b> 的图片；留空自动单图标注</div>
+              </div>
+              <div class="fc-col-status">
+                <div class="fc-file-box">
+                  <img class="mc-thumb" id="gsBpThumb" alt=""/>
+                  <span class="mc-file-txt" id="gsBpSub">未放入工程图纸（不放可单图标注，放入后支持双屏对比与离线 OCR）</span>
+                  <span class="mono mc-badge" id="gsBpBadge"></span>
+                </div>
+              </div>
+              <div class="fc-col-acts">
+                <button type="button" class="btn btn-outline btn-xs" id="btnEmptyPickBp">选图纸</button>
+                <button type="button" class="btn btn-outline btn-xs" id="btnEmptyCapBp">截屏</button>
+                <button type="button" class="btn btn-outline btn-xs" id="btnS1Ocr" style="display:none;">🔍 OCR</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="cpBp" style="display:none;">管理</button>
+              </div>
+            </div>
+
+            <!-- 清单项 4：闪测 .jx 检测程序（可选） -->
+            <div class="fc-row" id="gsJx">
+              <div class="fc-col-tag">
+                <span class="pill pill-muted" id="gsJxTag">可选 · 未放入</span>
+              </div>
+              <div class="fc-col-info">
+                <div class="fc-name"><span class="fc-ico">⚡</span><b>闪测 .jx 检测程序</b></div>
+                <div class="fc-rule">放入 <code>.jx</code> 程序文件 — 自动在实测图上叠加矢量轮廓，一键自动关联免手动标点</div>
+              </div>
+              <div class="fc-col-status">
+                <div class="fc-file-box">
+                  <span class="mc-file-txt" id="gsJxSub">未放入 .jx 程序（无 .jx 也可在下一步直接点图手工标点）</span>
+                  <span class="mono mc-badge" id="gsJxBadge"></span>
+                </div>
+              </div>
+              <div class="fc-col-acts">
+                <button type="button" class="btn btn-outline btn-xs" id="btnEmptyPickJx">选 .jx</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="cpJx" style="display:none;">管理</button>
+              </div>
+            </div>
+
+            <!-- 清单项 5：样品实物照片（可选） -->
+            <div class="fc-row" id="gsSample">
+              <div class="fc-col-tag">
+                <span class="pill pill-muted" id="gsSampleTag">可选 · 未放入</span>
+              </div>
+              <div class="fc-col-info">
+                <div class="fc-name"><span class="fc-ico">📸</span><b>样品实物照片</b></div>
+                <div class="fc-rule">文件名含 <b>「实物 / 样品 / 外观 / 照片 / sample」</b> 的图片 — 写入实验室方案 PPT 实物展示页</div>
+              </div>
+              <div class="fc-col-status">
+                <div class="fc-file-box">
+                  <img class="mc-thumb" id="gsSampleThumb" alt=""/>
+                  <span class="mc-file-txt" id="gsSampleSub">未放入实物照（未上传时，方案 PPT 自动使用实测截图兜底）</span>
+                  <span class="mono mc-badge" id="gsSampleBadge"></span>
+                </div>
+              </div>
+              <div class="fc-col-acts">
+                <button type="button" class="btn btn-outline btn-xs" id="btnS1SamplePhoto">选实物照</button>
+              </div>
             </div>
           </div>
 
-          <!-- 卡片 3：客户工程图纸（可选 · 全项目共享） -->
-          <div class="mat-card" id="gsBp">
-            <div class="mc-top">
-              <div class="mc-title">
-                <div class="mc-ico">📐</div>
-                <div>
-                  <h3>客户工程图纸（全项目共享）</h3>
-                  <p>PDF / 图片，留空自动进入单图标注模式（可选）</p>
-                </div>
-              </div>
-              <span class="pill pill-muted" id="gsBpTag">可选 · 未导入</span>
+          <div class="fc-foot">
+            <div class="fc-foot-tip">
+              <span>💡</span>
+              <span><b>多面检测目录建议：</b>单面检测把上述文件平铺在文件夹里即可；若需测多面，可在文件夹内建 <code>正面/</code>、<code>侧面/</code> 等子文件夹分别放入对应截图与数据表，工程图纸放根目录即可自动全项目共享。</span>
             </div>
-            <div class="mc-file">
-              <div class="mc-file-l">
-                <img class="mc-thumb" id="gsBpThumb" alt=""/>
-                <span class="mc-file-txt" id="gsBpSub">导入后支持左右双屏联动对比与纯本地离线 OCR 识图</span>
-              </div>
-              <span class="mono mc-badge" id="gsBpBadge"></span>
-            </div>
-            <div class="mc-acts">
-              <button type="button" class="btn btn-outline btn-sm" id="btnEmptyPickBp">📁 选择图纸</button>
-              <button type="button" class="btn btn-outline btn-sm" id="btnEmptyCapBp">📷 截屏图纸</button>
-              <button type="button" class="btn btn-outline btn-sm" id="btnS1Ocr" style="display:none;">🔍 离线 OCR 识图</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="cpBp" style="display:none;">管理图纸</button>
-            </div>
-          </div>
-
-          <!-- 卡片 4：闪测 .jx 程序 & 样品实物照片（可选） -->
-          <div class="mat-card" id="gsJx">
-            <div class="mc-top">
-              <div class="mc-title">
-                <div class="mc-ico">✨</div>
-                <div>
-                  <h3>闪测 .jx 程序 &amp; 样品实物照片</h3>
-                  <p>导入 .jx 自动叠矢量层免标点；传实物照让方案 PPT 更真实（可选）</p>
-                </div>
-              </div>
-              <span class="pill pill-muted" id="gsJxTag">可选 · 未导入</span>
-            </div>
-            <div class="mc-file">
-              <span id="gsJxSub">未上传实物照时，方案 PPT 自动使用实测图兜底</span>
-              <span class="mono mc-badge" id="gsJxBadge"></span>
-            </div>
-            <div class="mc-acts">
-              <button type="button" class="btn btn-outline btn-sm" id="btnEmptyPickJx">⚡ 导入 .jx 程序</button>
-              <button type="button" class="btn btn-outline btn-sm" id="cpJx" style="display:none;">管理 .jx 矢量</button>
-              <button type="button" class="btn btn-outline btn-sm" id="btnS1SamplePhoto">📸 本面样品实物照</button>
-            </div>
+            <div class="fc-ignored" id="fcIgnoredNote" style="display:none;"></div>
           </div>
         </div>
 
@@ -970,6 +1028,7 @@
 </div>
 
 <!-- 隐藏文件选择器 -->
+<input type="file" id="inFolder" webkitdirectory directory multiple hidden/>
 <input type="file" id="inShot" accept="image/*,.bmp,.tif,.tiff" multiple hidden/>
 <input type="file" id="inBp" accept=".pdf,image/*" hidden/>
 <input type="file" id="inTable" accept=".xlsx,.csv,.tsv,.txt" hidden/>
