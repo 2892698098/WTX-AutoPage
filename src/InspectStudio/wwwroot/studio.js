@@ -2297,6 +2297,32 @@
       scaleSamples.sort((a, b) => a - b);
       mmPerPx = +scaleSamples[Math.floor(scaleSamples.length / 2)].toFixed(7);
     }
+    // 解析 ProjectDataInfo > Tasks 模板示教锚点（RingCircle / LineInRect），用于当 drawListInfo 保存的是最后一次任意角度测量位姿时，
+    // 精准反求「末次测量位姿 → 模板示教位姿」的 2D 刚体变换 (R, t)
+    const taskAnchors = new Map();
+    doc.querySelectorAll("ProjectDataInfo > Tasks > MeasureTaskDto").forEach(t => {
+      const tid = parseInt(jxTextOf(t, "Id", "0"), 10);
+      const ttype = jxTextOf(t, "Type", "");
+      if (tid <= 0) return;
+      if (ttype === "RingCircle") {
+        const x = Number(jxTextOf(t, "RingCenterColOriginal", "0")), y = Number(jxTextOf(t, "RingCenterRowOriginal", "0"));
+        if (x > 0 && y > 0) taskAnchors.set(tid, { x, y, w: 4 });
+      } else if (ttype === "LineInRect") {
+        const x = Number(jxTextOf(t, "LineInRectCol", "0")), y = Number(jxTextOf(t, "LineInRectRow", "0"));
+        if (x > 0 && y > 0) taskAnchors.set(tid, { x, y, w: 1 });
+      }
+    });
+    const rigidPairs = [];
+    for (const el of elements) {
+      const ta = taskAnchors.get(el.id);
+      if (!ta) continue;
+      if (el.type === "Circle" && el.points.length >= 1) rigidPairs.push({ src: el.points[0], dst: ta, w: 4 });
+      else if (el.type === "Line" && el.points.length >= 2) {
+        rigidPairs.push({ src: { x: (el.points[0].x + el.points[1].x) / 2, y: (el.points[0].y + el.points[1].y) / 2 }, dst: ta, w: 1 });
+      }
+    }
+    const tplXform = fitJxRigid2D(rigidPairs);
+
     // 推断原始坐标系尺寸（区分闪测仪 1:1 全景像素 vs 二次元 UWC4000 大行程机台拼接坐标）
     const hasBounds = Number.isFinite(minX) && Number.isFinite(maxX) && maxX > minX;
     const isStageCoords = hasBounds && (is2dCmm || minX < -300 || minY < -300 || maxX > Math.max(refWHint, 5472) * 1.15 || maxY > Math.max(refHHint, 3648) * 1.15);
@@ -2323,7 +2349,257 @@
       refW = Math.ceil(maxX * 1.05); refH = Math.ceil(maxY * 1.05);
     }
 
-    return { name: fileName || "program.jx", refW, refH, mmPerPx, is2dCmm, isStageCoords, showLayer: true, showLabels: true, elements };
+    return { name: fileName || "program.jx", refW, refH, mmPerPx, is2dCmm, isStageCoords, tplXform, showLayer: true, showLabels: true, elements };
+  }
+
+  function fitJxRigid2D(pairs) {
+    if (!pairs || pairs.length < 2) return null;
+    let sw = 0, sx = 0, sy = 0, tx = 0, ty = 0;
+    for (const p of pairs) {
+      const w = p.w || 1;
+      sw += w; sx += w * p.src.x; sy += w * p.src.y; tx += w * p.dst.x; ty += w * p.dst.y;
+    }
+    sx /= sw; sy /= sw; tx /= sw; ty /= sw;
+    let cSum = 0, sSum = 0;
+    for (const p of pairs) {
+      const w = p.w || 1;
+      const ax = p.src.x - sx, ay = p.src.y - sy;
+      const bx = p.dst.x - tx, by = p.dst.y - ty;
+      cSum += w * (ax * bx + ay * by);
+      sSum += w * (ax * by - ay * bx);
+    }
+    const ang = Math.atan2(sSum, cSum);
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    return { ang, ca, sa, tx: tx - (ca * sx - sa * sy), ty: ty - (sa * sx + ca * sy) };
+  }
+
+  // 闪测仪 .jx 矢量自动刚体配准到实测底图（解决 drawListInfo 保存末次运行随机角度/平移导致与 相机1.bmp 错位的问题）
+  async function autoAlignJxToShotAsync(jx, imgSrc, view) {
+    if (!jx || jx.isStageCoords || !jx.elements?.length || !imgSrc) return false;
+    if (jx._alignedToSrc === imgSrc) return false;
+    try {
+      const img = await loadHtmlImageAsync(imgSrc);
+      const W = img.naturalWidth || img.width || 0;
+      const H = img.naturalHeight || img.height || 0;
+      if (W < 200 || H < 200) return false;
+
+      // 采样 .jx 中所有真实几何元素（圆周与直线段，不含尺寸标注偏移线）
+      const samples = [];
+      for (const e of jx.elements) {
+        if ((e.type === "Circle" || e.type === "CircleArc") && e.points?.length >= 1 && e.radius > 2) {
+          const cx = e.points[0].x, cy = e.points[0].y, r = e.radius;
+          for (let k = 0; k < 24; k++) {
+            const a = (k / 24) * Math.PI * 2;
+            samples.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), w: 1.5 });
+          }
+        } else if (e.type === "Line" && e.points?.length >= 2) {
+          const p0 = e.points[0], p1 = e.points[1];
+          for (let k = 0; k <= 10; k++) {
+            const t = k / 10;
+            samples.push({ x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t, w: 1.0 });
+          }
+        }
+      }
+      if (samples.length < 8) return false;
+
+      const dw = 684, dh = Math.max(120, Math.round(H * (dw / W)));
+      const sx = dw / W, sy = dh / H;
+      const cv = document.createElement("canvas");
+      cv.width = dw; cv.height = dh;
+      const ctx = cv.getContext("2d");
+      ctx.drawImage(img, 0, 0, dw, dh);
+      const rgba = ctx.getImageData(0, 0, dw, dh).data;
+
+      const gray = new Uint8Array(dw * dh);
+      for (let i = 0; i < dw * dh; i++) {
+        gray[i] = Math.round(0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]);
+      }
+
+      // 从四边漫水填充排除远心镜头圆形黑色暗角边框，只保留背光视野内的工件剪影
+      const outer = new Uint8Array(dw * dh);
+      const q = new Int32Array(dw * dh);
+      let qh = 0, qt = 0;
+      const pushOuter = idx => { if (!outer[idx] && gray[idx] < 115) { outer[idx] = 1; q[qt++] = idx; } };
+      for (let x = 0; x < dw; x++) { pushOuter(x); pushOuter((dh - 1) * dw + x); }
+      for (let y = 0; y < dh; y++) { pushOuter(y * dw); pushOuter(y * dw + dw - 1); }
+      while (qh < qt) {
+        const cur = q[qh++];
+        const x = cur % dw, y = (cur - x) / dw;
+        if (x > 0) pushOuter(cur - 1);
+        if (x + 1 < dw) pushOuter(cur + 1);
+        if (y > 0) pushOuter(cur - dw);
+        if (y + 1 < dh) pushOuter(cur + dw);
+      }
+
+      // 计算视野内暗色工件质心与主轴角（兼容无 Tasks 模板锚点的旧 .jx）
+      let fgCnt = 0, fgSumX = 0, fgSumY = 0;
+      const fgPts = [];
+      for (let y = 2; y < dh - 2; y++) {
+        for (let x = 2; x < dw - 2; x++) {
+          const i = y * dw + x;
+          if (!outer[i] && gray[i] < 110) {
+            fgCnt++; fgSumX += x; fgSumY += y;
+            if ((fgCnt & 3) === 0) fgPts.push(x, y);
+          }
+        }
+      }
+      if (fgCnt < 40) return false; // 非暗轮廓背光图，跳过自动吸附以免误伤
+      const bmpCx = (fgSumX / fgCnt) / sx, bmpCy = (fgSumY / fgCnt) / sy;
+
+      let bxx = 0, byy = 0, bxy = 0;
+      const bmx = fgSumX / fgCnt, bmy = fgSumY / fgCnt;
+      for (let i = 0; i < fgPts.length; i += 2) {
+        const ux = fgPts[i] - bmx, uy = fgPts[i + 1] - bmy;
+        bxx += ux * ux; byy += uy * uy; bxy += ux * uy;
+      }
+      const bmpPcaAng = 0.5 * Math.atan2(2 * bxy, bxx - byy);
+
+      let gCx = 0, gCy = 0, gW = 0;
+      for (const p of samples) { gCx += p.x * p.w; gCy += p.y * p.w; gW += p.w; }
+      gCx /= gW; gCy /= gW;
+      let gxx = 0, gyy = 0, gxy = 0;
+      for (const p of samples) {
+        const ux = p.x - gCx, uy = p.y - gCy;
+        gxx += ux * ux * p.w; gyy += uy * uy * p.w; gxy += ux * uy * p.w;
+      }
+      const jxPcaAng = 0.5 * Math.atan2(2 * gxy, gxx - gyy);
+
+      // 构造多尺度平滑边缘能量图（严格屏蔽外部黑角边缘）
+      const edge0 = new Float32Array(dw * dh);
+      for (let y = 2; y < dh - 2; y++) {
+        for (let x = 2; x < dw - 2; x++) {
+          const i = y * dw + x;
+          if (outer[i] || outer[i - 1] || outer[i + 1] || outer[i - dw] || outer[i + dw]) continue;
+          const mag = Math.hypot(gray[i + 1] - gray[i - 1], gray[i + dw] - gray[i - dw]);
+          if (mag > 45) edge0[i] = Math.min(255, mag);
+        }
+      }
+      const blurMap = (src, rad) => {
+        const tmp = new Float32Array(dw * dh), out = new Float32Array(dw * dh), k = 2 * rad + 1;
+        for (let y = 0; y < dh; y++) {
+          let acc = 0, row = y * dw;
+          for (let x = 0; x < dw; x++) {
+            if (x === 0) { for (let dx = -rad; dx <= rad; dx++) acc += src[row + Math.max(0, Math.min(dw - 1, dx))]; }
+            else { acc += src[row + Math.min(dw - 1, x + rad)] - src[row + Math.max(0, x - rad - 1)]; }
+            tmp[row + x] = acc / k;
+          }
+        }
+        for (let x = 0; x < dw; x++) {
+          let acc = 0;
+          for (let y = 0; y < dh; y++) {
+            if (y === 0) { for (let dy = -rad; dy <= rad; dy++) acc += tmp[Math.max(0, Math.min(dh - 1, dy)) * dw + x]; }
+            else { acc += tmp[Math.min(dh - 1, y + rad) * dw + x] - tmp[Math.max(0, y - rad - 1) * dw + x]; }
+            out[y * dw + x] = acc / k;
+          }
+        }
+        return out;
+      };
+      const edgeCoarse = blurMap(blurMap(edge0, 9), 9);
+      const edgeMid = blurMap(edge0, 3);
+      const edgeFine = blurMap(edge0, 1);
+
+      const evalScore = (map, ang, tx, ty) => {
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        let sum = 0, wsum = 0;
+        for (const p of samples) {
+          const ix = Math.round((ca * p.x - sa * p.y + tx) * sx);
+          const iy = Math.round((sa * p.x + ca * p.y + ty) * sy);
+          if (ix >= 1 && ix < dw - 1 && iy >= 1 && iy < dh - 1) sum += map[iy * dw + ix] * p.w;
+          wsum += p.w;
+        }
+        return sum / Math.max(1, wsum);
+      };
+
+      const idFineScore = evalScore(edgeFine, 0, 0, 0);
+      const cands = [{ ang: 0, tx: 0, ty: 0 }];
+      const pushPoseAtBmpCenter = a => {
+        const ca = Math.cos(a), sa = Math.sin(a);
+        cands.push({ ang: a, tx: bmpCx - (ca * gCx - sa * gCy), ty: bmpCy - (sa * gCx + ca * gCy) });
+      };
+      if (jx.tplXform) {
+        cands.push({ ang: jx.tplXform.ang, tx: jx.tplXform.tx, ty: jx.tplXform.ty });
+        pushPoseAtBmpCenter(jx.tplXform.ang);
+        pushPoseAtBmpCenter(jx.tplXform.ang + Math.PI);
+      }
+      pushPoseAtBmpCenter(bmpPcaAng - jxPcaAng);
+      pushPoseAtBmpCenter(bmpPcaAng - jxPcaAng + Math.PI);
+
+      let best = { ang: 0, tx: 0, ty: 0, score: evalScore(edgeCoarse, 0, 0, 0) };
+      for (const c of cands) {
+        const ca0 = Math.cos(c.ang), sa0 = Math.sin(c.ang);
+        const curCx = ca0 * gCx - sa0 * gCy + c.tx, curCy = sa0 * gCx + ca0 * gCy + c.ty;
+        for (let daDeg = -6; daDeg <= 6; daDeg += 2) {
+          const a = c.ang + daDeg * Math.PI / 180;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const bTx = curCx - (ca * gCx - sa * gCy), bTy = curCy - (sa * gCx + ca * gCy);
+          for (let dx = -160; dx <= 160; dx += 32) {
+            for (let dy = -160; dy <= 160; dy += 32) {
+              const sc = evalScore(edgeCoarse, a, bTx + dx, bTy + dy);
+              if (sc > best.score) best = { ang: a, tx: bTx + dx, ty: bTy + dy, score: sc };
+            }
+          }
+        }
+      }
+
+      const refine = (cur, map, rPos, stepPos, rAngDeg, stepAngDeg) => {
+        let b = { ...cur, score: evalScore(map, cur.ang, cur.tx, cur.ty) };
+        const ca0 = Math.cos(cur.ang), sa0 = Math.sin(cur.ang);
+        const curCx = ca0 * gCx - sa0 * gCy + cur.tx, curCy = sa0 * gCx + ca0 * gCy + cur.ty;
+        for (let da = -rAngDeg; da <= rAngDeg + 1e-6; da += stepAngDeg) {
+          const a = cur.ang + da * Math.PI / 180;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const bTx = curCx - (ca * gCx - sa * gCy), bTy = curCy - (sa * gCx + ca * gCy);
+          for (let dx = -rPos; dx <= rPos; dx += stepPos) {
+            for (let dy = -rPos; dy <= rPos; dy += stepPos) {
+              const sc = evalScore(map, a, bTx + dx, bTy + dy);
+              if (sc > b.score) b = { ang: a, tx: bTx + dx, ty: bTy + dy, score: sc };
+            }
+          }
+        }
+        return b;
+      };
+      best = refine(best, edgeMid, 40, 8, 2.0, 0.5);
+      best = refine(best, edgeFine, 12, 2, 0.8, 0.2);
+
+      jx._alignedToSrc = imgSrc;
+      jx.refW = W;
+      jx.refH = H;
+
+      // 若原始坐标已经贴合工件边缘（误差极小），保持原坐标不动；仅在明显错位且新配准显著更优时应用刚体变换
+      if (idFineScore >= 40 && idFineScore >= best.score * 0.85) return false;
+      if (best.score < 30 || best.score < idFineScore + 15) return false;
+
+      const ca = Math.cos(best.ang), sa = Math.sin(best.ang);
+      const xformPt = p => ({ x: +(ca * p.x - sa * p.y + best.tx).toFixed(2), y: +(sa * p.x + ca * p.y + best.ty).toFixed(2) });
+      for (const el of jx.elements) {
+        el.points = (el.points || []).map(xformPt);
+        const nc = xformPt({ x: el.cx || 0, y: el.cy || 0 });
+        el.cx = nc.x; el.cy = nc.y;
+        if (el.startRadian != null) el.startRadian = +(el.startRadian + best.ang).toFixed(6);
+        if (el.endRadian != null) el.endRadian = +(el.endRadian + best.ang).toFixed(6);
+      }
+      jx.alignInfo = {
+        applied: true,
+        angDeg: +(best.ang * 180 / Math.PI).toFixed(2),
+        tx: +best.tx.toFixed(1),
+        ty: +best.ty.toFixed(1),
+        beforeScore: +idFineScore.toFixed(1),
+        afterScore: +best.score.toFixed(1)
+      };
+
+      // 同步刷新本面已关联该 .jx 的标点坐标
+      if (view && Array.isArray(view.items)) {
+        for (const it of view.items) {
+          if (it.jxId) {
+            const el = jx.elements.find(e => e.id === it.jxId);
+            if (el) it.rightPin = jxElemToRightPin(el, jx, W, H);
+          }
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // 二次元大行程 .jx 矢量自动生成暗场 CAD 全览底图（使全部测点、放大切片与 H5 交互 1:1 落位）
@@ -2412,8 +2688,15 @@
   function jxElemToRightPin(elem, jx, imgW, imgH) {
     const rw = Math.max(1, (jx && jx.refW) || imgW || 5472);
     const rh = Math.max(1, (jx && jx.refH) || imgH || 3648);
-    if ((elem.type === "Line" || elem.type === "Distance" || elem.type === "XDistance" || elem.type === "YDistance") && elem.points && elem.points.length >= 2) {
-      const p1 = elem.points[0], p2 = elem.points[1];
+    const isDist = elem.type === "Distance" || elem.type === "XDistance" || elem.type === "YDistance";
+    if ((elem.type === "Line" || isDist) && elem.points && elem.points.length >= 2) {
+      let p1 = elem.points[0], p2 = elem.points[1];
+      // 若距离标注自带清晰的错层标注线 [p2, p3] 且完全位于视野安全区内，优先将标号落在错层标注线上，避免多条平行尺寸标号堆叠
+      if (isDist && elem.points.length >= 4) {
+        const q1 = elem.points[2], q2 = elem.points[3];
+        const inSafe = p => p.x >= rw * 0.08 && p.x <= rw * 0.92 && p.y >= rh * 0.08 && p.y <= rh * 0.92;
+        if (inSafe(q1) && inSafe(q2)) { p1 = q1; p2 = q2; }
+      }
       return {
         type: "line",
         u1: clamp(p1.x / rw, 0.005, 0.995), v1: clamp(p1.y / rh, 0.005, 0.995),
@@ -2544,7 +2827,7 @@
     toast(`已从 ${jx.name} 一键生成并绑定 ${created.length} 个检测项`);
   }
 
-  function applyImportedJxText(xmlText, fileName) {
+  async function applyImportedJxText(xmlText, fileName) {
     const v = activeView();
     try {
       const parsed = parseJxXmlText(xmlText, fileName, v.right.w, v.right.h);
@@ -2562,6 +2845,8 @@
           else { wfEntry = { id: "sh" + (++cs.seq) + "_wf", src: wfUrl, name: wfName, w: parsed.refW, h: parsed.refH }; v.shots.unshift(wfEntry); }
           v.activeShotId = wfEntry.id; v.right.src = wfEntry.src; v.right.name = wfEntry.name; v.right.w = wfEntry.w; v.right.h = wfEntry.h;
         }
+      } else if (v.right.src) {
+        await autoAlignJxToShotAsync(v.jx, v.right.src, v);
       }
       if (parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
         cs.meta.model = "JX-EC3020";
@@ -2572,13 +2857,14 @@
       renderAll();
       recordHistory(`导入 .jx 程序（${parsed.elements.length} 矢量）`);
       scheduleAutoSave();
+      const alignHint = v.jx?.alignInfo?.applied ? ` · 已自动刚体贴合工件(${v.jx.alignInfo.angDeg}°)` : "";
       const calHint = parsed.mmPerPx > 0 ? ` · 自动标定 ${parsed.mmPerPx.toFixed(5)} mm/px` : "";
       if (autoCnt > 0) {
-        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${calHint}），并自动关联 ${autoCnt} 项表格尺寸！`);
+        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${alignHint}${calHint}），并自动关联 ${autoCnt} 项表格尺寸！`);
       } else if (v.items.length === 0) {
-        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${calHint}）· 点图上绿色矢量可查看，或点「④ .jx」一键生成检测项`);
+        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${alignHint}${calHint}）· 点图上绿色矢量可查看，或点「按 .jx 生成」`);
       } else {
-        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${calHint}）· 点击图上绿色矢量即可原地绑定表格尺寸`);
+        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${alignHint}${calHint}）· 点击图上绿色矢量即可原地绑定表格尺寸`);
       }
     } catch (err) {
       toast("解析 .jx 失败：" + err.message);
@@ -2625,14 +2911,18 @@
     v.right.src = entry.src;
     v.right.name = entry.name;
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       entry.w = v.right.w = img.naturalWidth || 1000;
       entry.h = v.right.h = img.naturalHeight || 750;
       if (v.jx && v.jx.elements?.length) {
-        const mx = Math.max(0, ...v.jx.elements.map(e => e.cx || 0));
-        const my = Math.max(0, ...v.jx.elements.map(e => e.cy || 0));
-        if (mx <= v.right.w * 1.05 && my <= v.right.h * 1.05) {
-          v.jx.refW = v.right.w; v.jx.refH = v.right.h;
+        if (!v.jx.isStageCoords) {
+          await autoAlignJxToShotAsync(v.jx, v.right.src, v);
+        } else {
+          const mx = Math.max(0, ...v.jx.elements.map(e => e.cx || 0));
+          const my = Math.max(0, ...v.jx.elements.map(e => e.cy || 0));
+          if (mx <= v.right.w * 1.05 && my <= v.right.h * 1.05) {
+            v.jx.refW = v.right.w; v.jx.refH = v.right.h;
+          }
         }
       }
       v.align = null;
@@ -2976,6 +3266,8 @@
               tv.right.w = wfEntry.w;
               tv.right.h = wfEntry.h;
             }
+          } else if (tv.right.src) {
+            await autoAlignJxToShotAsync(tv.jx, tv.right.src, tv);
           }
           if (parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
             cs.meta.model = "JX-EC3020";
@@ -9219,6 +9511,16 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
         ctx.moveTo(ptX(el.points[2]), ptY(el.points[2]));
         ctx.lineTo(ptX(el.points[3]), ptY(el.points[3]));
         ctx.stroke();
+        // 细虚线尺寸界线（p0→p2, p1→p3），清晰标明标注线指向工件哪两条边
+        ctx.save();
+        ctx.globalAlpha = 0.42;
+        ctx.lineWidth = Math.max(0.8, baseLw * 0.55);
+        ctx.setLineDash([6 / Math.max(0.1, baseScale), 5 / Math.max(0.1, baseScale)]);
+        ctx.beginPath();
+        ctx.moveTo(ptX(el.points[0]), ptY(el.points[0])); ctx.lineTo(ptX(el.points[2]), ptY(el.points[2]));
+        ctx.moveTo(ptX(el.points[1]), ptY(el.points[1])); ctx.lineTo(ptX(el.points[3]), ptY(el.points[3]));
+        ctx.stroke();
+        ctx.restore();
       } else if (Array.isArray(el.points) && el.points.length >= 2) {
         ctx.moveTo(ptX(el.points[0]), ptY(el.points[0]));
         for (let k = 1; k < el.points.length; k++) ctx.lineTo(ptX(el.points[k]), ptY(el.points[k]));
