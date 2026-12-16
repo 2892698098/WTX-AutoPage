@@ -242,6 +242,12 @@ public partial class MainWindow : Window
             Application.Current.Shutdown(code);
             return;
         }
+        if (cli.Length >= 4 && cli[1] == "--scan-folder")
+        {
+            int code = await RunScanFolderCliAsync(cli[2], cli[3]);
+            Application.Current.Shutdown(code);
+            return;
+        }
 
         _inboxDir = Path.Combine(App.DataDirectory, "Inbox");
         Directory.CreateDirectory(_inboxDir);
@@ -1151,6 +1157,41 @@ public partial class MainWindow : Window
             foreach (string tf in txtCandidates) b.Ignored.Add(Path.GetFileName(tf));
         }
 
+        // 智能图像内容兜底识别：若目录已有 .bmp 测量原图，且混入了无关键词的微信/钉钉乱码图（.jpg/.png），
+        // 按纸面高亮度/暗部占比自动区分「客户工程图纸」与「样品实物照」（避免全部堆进实测截图）
+        bool hasBmpShot = b.Shots.Any(p => Path.GetExtension(p).Equals(".bmp", StringComparison.OrdinalIgnoreCase));
+        if (hasBmpShot && (b.Blueprints.Count == 0 || b.SamplePhotos.Count == 0))
+        {
+            var extraImgs = b.Shots
+                .Where(p => !Path.GetExtension(p).Equals(".bmp", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (extraImgs.Count > 0)
+            {
+                var scored = extraImgs
+                    .Select(p => (path: p, score: ComputeDrawingVisualScore(p)))
+                    .OrderByDescending(x => x.score)
+                    .ToList();
+                var consumed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                if (b.Blueprints.Count == 0 && scored[0].score >= 185.0)
+                {
+                    b.Blueprints.Add(scored[0].path);
+                    consumed.Add(scored[0].path);
+                }
+                if (b.SamplePhotos.Count == 0)
+                {
+                    var photoHit = scored.LastOrDefault(x => !consumed.Contains(x.path) && x.score < 185.0);
+                    if (!string.IsNullOrEmpty(photoHit.path))
+                    {
+                        b.SamplePhotos.Add(photoHit.path);
+                        consumed.Add(photoHit.path);
+                    }
+                }
+                if (consumed.Count > 0)
+                    b.Shots.RemoveAll(p => consumed.Contains(p));
+            }
+        }
+
         // 排序优先级：PDF 图纸优先于图片图纸；xlsx/xls 优先于 csv；原始 BMP 优先排在前面
         b.Blueprints.Sort((a, c) =>
         {
@@ -1172,6 +1213,47 @@ public partial class MainWindow : Window
         });
 
         return b;
+    }
+
+    // 极速判断图片更像「白底工程图纸」还是「自然光实物照」：实测图纸分 > 240，实物照 < 135
+    private static double ComputeDrawingVisualScore(string imagePath)
+    {
+        try
+        {
+            var bi = new BitmapImage();
+            bi.BeginInit();
+            bi.UriSource = new Uri(Path.GetFullPath(imagePath));
+            bi.DecodePixelWidth = 160;
+            bi.CacheOption = BitmapCacheOption.OnLoad;
+            bi.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            bi.EndInit();
+            bi.Freeze();
+
+            var conv = new FormatConvertedBitmap(bi, PixelFormats.Bgra32, null, 0);
+            int w = conv.PixelWidth, h = conv.PixelHeight;
+            if (w <= 0 || h <= 0) return 150.0;
+            int stride = w * 4;
+            byte[] buf = new byte[stride * h];
+            conv.CopyPixels(buf, stride, 0);
+
+            int total = w * h, vBright = 0, dark = 0;
+            double sumL = 0;
+            for (int i = 0; i < buf.Length; i += 4)
+            {
+                double l = 0.114 * buf[i] + 0.587 * buf[i + 1] + 0.299 * buf[i + 2];
+                sumL += l;
+                if (l >= 195) vBright++;
+                else if (l <= 75) dark++;
+            }
+            double meanL = sumL / total;
+            double vBrightPct = 100.0 * vBright / total;
+            double darkPct = 100.0 * dark / total;
+            return meanL + vBrightPct * 1.5 - darkPct * 2.0;
+        }
+        catch
+        {
+            return 150.0;
+        }
     }
 
     private (string fileName, string src, int width, int height, string destPath) StageImageFileToInbox(string sourcePath, List<string> newlyAllowed)
@@ -1218,161 +1300,34 @@ public partial class MainWindow : Window
         return (Path.GetFileName(sourcePath), url, imgW, imgH, destPath);
     }
 
+    private async Task<int> RunScanFolderCliAsync(string folderPath, string outJsonPath)
+    {
+        try
+        {
+            _inboxDir = Path.Combine(App.DataDirectory, "Inbox");
+            Directory.CreateDirectory(_inboxDir);
+            string full = Path.GetFullPath(folderPath);
+            if (!Directory.Exists(full)) return 2;
+            var newlyAllowed = new List<string>();
+            var payload = await ScanFolderToObjectAsync(full, newlyAllowed, inlineInboxDir: true);
+            string outFull = Path.GetFullPath(outJsonPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(outFull)!);
+            File.WriteAllText(outFull, Serialize(payload), new UTF8Encoding(false));
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            App.Log("ScanFolderCli", ex);
+            return 3;
+        }
+    }
+
     private async Task HandleScanFolderAsync(string reqId, string folderPath)
     {
         try
         {
             var newlyAllowed = new List<string>();
-            var payload = await Task.Run(async () =>
-            {
-                string folderName = Path.GetFileName(folderPath.TrimEnd('\\', '/'));
-                var rootBucket = ClassifyDirectory(folderPath);
-
-                // 检查一级子文件夹（支持 正面/、侧面/ 等多面目录结构）
-                var subBuckets = new List<DirBucket>();
-                try
-                {
-                    var subDirs = Directory.GetDirectories(folderPath);
-                    Array.Sort(subDirs, StringComparer.OrdinalIgnoreCase);
-                    foreach (string sd in subDirs)
-                    {
-                        string sn = Path.GetFileName(sd.TrimEnd('\\', '/'));
-                        if (string.IsNullOrWhiteSpace(sn) || sn.StartsWith(".") || sn.StartsWith("_") || IgnoredSubfolderNames.Contains(sn))
-                            continue;
-                        var sb = ClassifyDirectory(sd);
-                        if (sb.HasFaceMaterial || sb.Blueprints.Count > 0) subBuckets.Add(sb);
-                        if (subBuckets.Count >= 12) break;
-                    }
-                }
-                catch { }
-
-                bool multiFaceMode = subBuckets.Any(s => s.HasFaceMaterial);
-                var faceBuckets = new List<(string faceName, DirBucket bucket)>();
-                if (multiFaceMode)
-                {
-                    if (rootBucket.HasFaceMaterial)
-                    {
-                        string rootFaceName = subBuckets.Any(s => s.DirName == "正面") ? "主面" : "正面";
-                        faceBuckets.Add((rootFaceName, rootBucket));
-                    }
-                    foreach (var sb in subBuckets.Where(s => s.HasFaceMaterial))
-                        faceBuckets.Add((sb.DirName, sb));
-                }
-                else
-                {
-                    faceBuckets.Add(("", rootBucket));
-                }
-
-                // 选出共享客户工程图纸（根目录优先，其次首个含图纸的子目录）
-                string? bpPath = rootBucket.Blueprints.FirstOrDefault()
-                    ?? subBuckets.SelectMany(s => s.Blueprints).FirstOrDefault();
-
-                object? blueprintObj = null;
-                if (!string.IsNullOrWhiteSpace(bpPath) && File.Exists(bpPath))
-                {
-                    string bpExt = Path.GetExtension(bpPath).ToLowerInvariant();
-                    if (bpExt == ".pdf")
-                    {
-                        string fullBp = Path.GetFullPath(bpPath);
-                        newlyAllowed.Add(fullBp);
-                        string pdfJson = await DrawingOcrService.ParseDrawingAsync(fullBp, renderOnly: true, page: 0);
-                        using var doc = JsonDocument.Parse(pdfJson);
-                        var r = doc.RootElement;
-                        bool ok = r.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True;
-                        string previewUri = r.TryGetProperty("preview_uri", out var pu) ? (pu.GetString() ?? "") : "";
-                        int pages = 1;
-                        if (r.TryGetProperty("source_meta", out var sm) && sm.TryGetProperty("pdf_pages", out var pp))
-                            pages = pp.GetInt32();
-                        string err = r.TryGetProperty("message", out var me) ? (me.GetString() ?? "") : "";
-                        blueprintObj = new { ok, path = fullBp, fileName = Path.GetFileName(fullBp), src = previewUri, pdfPages = pages, message = err };
-                    }
-                    else
-                    {
-                        var st = StageImageFileToInbox(bpPath, newlyAllowed);
-                        blueprintObj = new { ok = true, path = st.destPath, fileName = st.fileName, src = st.src, width = st.width, height = st.height, pdfPages = 1, message = "" };
-                    }
-                }
-
-                var facesOut = new List<object>();
-                var ignoredAll = new List<string>(rootBucket.Ignored);
-                int matchedCount = blueprintObj != null ? 1 : 0;
-
-                foreach (var (faceName, b) in faceBuckets)
-                {
-                    if (!ReferenceEquals(b, rootBucket)) ignoredAll.AddRange(b.Ignored);
-
-                    var shotsOut = new List<object>();
-                    foreach (string sp in b.Shots.Take(12))
-                    {
-                        try
-                        {
-                            var st = StageImageFileToInbox(sp, newlyAllowed);
-                            shotsOut.Add(new { fileName = st.fileName, src = st.src, width = st.width, height = st.height });
-                            matchedCount++;
-                        }
-                        catch { }
-                    }
-
-                    object? tableOut = null;
-                    foreach (string tp in b.Tables)
-                    {
-                        var sr = DrawingOcrService.ReadSpreadsheetFile(tp);
-                        if (sr.Ok && !string.IsNullOrWhiteSpace(sr.Text))
-                        {
-                            tableOut = new { ok = true, fileName = sr.FileName, sheetName = sr.SheetName, rowCount = sr.RowCount, colCount = sr.ColCount, text = sr.Text };
-                            matchedCount++;
-                            break;
-                        }
-                    }
-
-                    object? jxOut = null;
-                    if (b.Jxs.Count > 0)
-                    {
-                        try
-                        {
-                            string jp = b.Jxs[0];
-                            string txt = File.ReadAllText(jp, Encoding.UTF8);
-                            jxOut = new { fileName = Path.GetFileName(jp), text = txt };
-                            matchedCount++;
-                        }
-                        catch { }
-                    }
-
-                    object? sampleOut = null;
-                    if (b.SamplePhotos.Count > 0)
-                    {
-                        try
-                        {
-                            var st = StageImageFileToInbox(b.SamplePhotos[0], newlyAllowed);
-                            sampleOut = new { fileName = st.fileName, src = st.src, width = st.width, height = st.height };
-                            matchedCount++;
-                        }
-                        catch { }
-                    }
-
-                    facesOut.Add(new
-                    {
-                        name = faceName,
-                        shots = shotsOut,
-                        table = tableOut,
-                        jx = jxOut,
-                        samplePhoto = sampleOut
-                    });
-                }
-
-                return new
-                {
-                    ok = true,
-                    folderPath,
-                    folderName,
-                    multiFace = multiFaceMode,
-                    matchedCount,
-                    ignoredFiles = ignoredAll.Distinct(StringComparer.OrdinalIgnoreCase).Take(12).ToList(),
-                    blueprint = blueprintObj,
-                    faces = facesOut
-                };
-            });
-
+            var payload = await ScanFolderToObjectAsync(folderPath, newlyAllowed, inlineInboxDir: false);
             foreach (string p in newlyAllowed) _allowedPaths.Add(p);
             PostWebReply(reqId, Serialize(payload));
         }
@@ -1380,6 +1335,163 @@ public partial class MainWindow : Window
         {
             PostWebReply(reqId, Serialize(new { ok = false, message = "扫描素材文件夹失败：" + ex.Message }));
         }
+    }
+
+    private Task<object> ScanFolderToObjectAsync(string folderPath, List<string> newlyAllowed, bool inlineInboxDir)
+    {
+        return Task.Run(async () =>
+        {
+            string folderName = Path.GetFileName(folderPath.TrimEnd('\\', '/'));
+            var rootBucket = ClassifyDirectory(folderPath);
+
+            // 检查一级子文件夹（支持 正面/、侧面/ 等多面目录结构）
+            var subBuckets = new List<DirBucket>();
+            try
+            {
+                var subDirs = Directory.GetDirectories(folderPath);
+                Array.Sort(subDirs, StringComparer.OrdinalIgnoreCase);
+                foreach (string sd in subDirs)
+                {
+                    string sn = Path.GetFileName(sd.TrimEnd('\\', '/'));
+                    if (string.IsNullOrWhiteSpace(sn) || sn.StartsWith(".") || sn.StartsWith("_") || IgnoredSubfolderNames.Contains(sn))
+                        continue;
+                    var sb = ClassifyDirectory(sd);
+                    if (sb.HasFaceMaterial || sb.Blueprints.Count > 0) subBuckets.Add(sb);
+                    if (subBuckets.Count >= 12) break;
+                }
+            }
+            catch { }
+
+            bool multiFaceMode = subBuckets.Any(s => s.HasFaceMaterial);
+            var faceBuckets = new List<(string faceName, DirBucket bucket)>();
+            if (multiFaceMode)
+            {
+                if (rootBucket.HasFaceMaterial)
+                {
+                    string rootFaceName = subBuckets.Any(s => s.DirName == "正面") ? "主面" : "正面";
+                    faceBuckets.Add((rootFaceName, rootBucket));
+                }
+                foreach (var sb in subBuckets.Where(s => s.HasFaceMaterial))
+                    faceBuckets.Add((sb.DirName, sb));
+            }
+            else
+            {
+                faceBuckets.Add(("", rootBucket));
+            }
+
+            // 选出共享客户工程图纸（根目录优先，其次首个含图纸的子目录）
+            string? bpPath = rootBucket.Blueprints.FirstOrDefault()
+                ?? subBuckets.SelectMany(s => s.Blueprints).FirstOrDefault();
+
+            object? blueprintObj = null;
+            if (!string.IsNullOrWhiteSpace(bpPath) && File.Exists(bpPath))
+            {
+                string bpExt = Path.GetExtension(bpPath).ToLowerInvariant();
+                if (bpExt == ".pdf")
+                {
+                    string fullBp = Path.GetFullPath(bpPath);
+                    newlyAllowed.Add(fullBp);
+                    string pdfJson = await DrawingOcrService.ParseDrawingAsync(fullBp, renderOnly: true, page: 0);
+                    using var doc = JsonDocument.Parse(pdfJson);
+                    var r = doc.RootElement;
+                    bool ok = r.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True;
+                    string previewUri = r.TryGetProperty("preview_uri", out var pu) ? (pu.GetString() ?? "") : "";
+                    int pages = 1;
+                    if (r.TryGetProperty("source_meta", out var sm) && sm.TryGetProperty("pdf_pages", out var pp))
+                        pages = pp.GetInt32();
+                    string err = r.TryGetProperty("message", out var me) ? (me.GetString() ?? "") : "";
+                    blueprintObj = new { ok, path = fullBp, fileName = Path.GetFileName(fullBp), src = previewUri, pdfPages = pages, message = err };
+                }
+                else
+                {
+                    var st = StageImageFileToInbox(bpPath, newlyAllowed);
+                    string srcUrl = inlineInboxDir ? ("/__inbox__/" + Uri.EscapeDataString(Path.GetFileName(st.destPath))) : st.src;
+                    blueprintObj = new { ok = true, path = st.destPath, fileName = st.fileName, src = srcUrl, width = st.width, height = st.height, pdfPages = 1, message = "" };
+                }
+            }
+
+            var facesOut = new List<object>();
+            var ignoredAll = new List<string>(rootBucket.Ignored);
+            int matchedCount = blueprintObj != null ? 1 : 0;
+
+            foreach (var (faceName, b) in faceBuckets)
+            {
+                if (!ReferenceEquals(b, rootBucket)) ignoredAll.AddRange(b.Ignored);
+
+                var shotsOut = new List<object>();
+                foreach (string sp in b.Shots.Take(12))
+                {
+                    try
+                    {
+                        var st = StageImageFileToInbox(sp, newlyAllowed);
+                        string srcUrl = inlineInboxDir ? ("/__inbox__/" + Uri.EscapeDataString(Path.GetFileName(st.destPath))) : st.src;
+                        shotsOut.Add(new { fileName = st.fileName, src = srcUrl, width = st.width, height = st.height });
+                        matchedCount++;
+                    }
+                    catch { }
+                }
+
+                object? tableOut = null;
+                foreach (string tp in b.Tables)
+                {
+                    var sr = DrawingOcrService.ReadSpreadsheetFile(tp);
+                    if (sr.Ok && !string.IsNullOrWhiteSpace(sr.Text))
+                    {
+                        tableOut = new { ok = true, fileName = sr.FileName, sheetName = sr.SheetName, rowCount = sr.RowCount, colCount = sr.ColCount, text = sr.Text };
+                        matchedCount++;
+                        break;
+                    }
+                }
+
+                object? jxOut = null;
+                if (b.Jxs.Count > 0)
+                {
+                    try
+                    {
+                        string jp = b.Jxs[0];
+                        string txt = File.ReadAllText(jp, Encoding.UTF8);
+                        jxOut = new { fileName = Path.GetFileName(jp), text = txt };
+                        matchedCount++;
+                    }
+                    catch { }
+                }
+
+                object? sampleOut = null;
+                if (b.SamplePhotos.Count > 0)
+                {
+                    try
+                    {
+                        var st = StageImageFileToInbox(b.SamplePhotos[0], newlyAllowed);
+                        string srcUrl = inlineInboxDir ? ("/__inbox__/" + Uri.EscapeDataString(Path.GetFileName(st.destPath))) : st.src;
+                        sampleOut = new { fileName = st.fileName, src = srcUrl, width = st.width, height = st.height };
+                        matchedCount++;
+                    }
+                    catch { }
+                }
+
+                facesOut.Add(new
+                {
+                    name = faceName,
+                    shots = shotsOut,
+                    table = tableOut,
+                    jx = jxOut,
+                    samplePhoto = sampleOut
+                });
+            }
+
+            return (object)new
+            {
+                ok = true,
+                folderPath,
+                folderName,
+                inboxDir = inlineInboxDir ? _inboxDir : "",
+                multiFace = multiFaceMode,
+                matchedCount,
+                ignoredFiles = ignoredAll.Distinct(StringComparer.OrdinalIgnoreCase).Take(12).ToList(),
+                blueprint = blueprintObj,
+                faces = facesOut
+            };
+        });
     }
 
     private string HandleExportHtml(JsonElement root)

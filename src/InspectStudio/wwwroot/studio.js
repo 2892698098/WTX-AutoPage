@@ -1939,7 +1939,12 @@
     let maxTrials = 0;
 
     if (stdRowIdx >= 0 && rows[stdRowIdx].length >= 4) {
-      const nameRow = rows[Math.max(0, stdRowIdx - 1)];
+      // 优先选择含「元素名称」的行（兼容二次元表格：第1行 元素名称 Y距离1/直径1，第2行 尺寸名称 Y距离/直径，第3行 标准值）
+      let nameRowIdx = Math.max(0, stdRowIdx - 1);
+      for (let r = stdRowIdx - 1; r >= 0; r--) {
+        if (/元素名称/i.test(rows[r].join("|"))) { nameRowIdx = r; break; }
+      }
+      const nameRow = rows[nameRowIdx];
       const stdRow = rows[stdRowIdx];
       const upRow = upRowIdx >= 0 ? rows[upRowIdx] : [];
       const lowRow = lowRowIdx >= 0 ? rows[lowRowIdx] : [];
@@ -1957,7 +1962,7 @@
       if (nameRow && nameRow !== stdRow) {
         let lblCol = -1;
         for (let c = 0; c < nameRow.length; c++) {
-          if (/^(内容|项目|名称|特征|尺寸|Item|Name|Feature)$/i.test(nameRow[c])) lblCol = c;
+          if (/^(元素名称|尺寸名称|内容|项目|名称|特征|尺寸|Item|Name|Feature)$/i.test(nameRow[c])) lblCol = c;
           else if (lblCol < 0 && /^(序号|No\.?|Index)$/i.test(nameRow[c])) lblCol = c;
         }
         if (lblCol >= 0) nameStartCol = lblCol + 1;
@@ -2099,8 +2104,9 @@
      5.5 闪测仪 .jx 程序文件纯本地 XML 解析、自动关联表格与一键生成检测项
      ======================================================================== */
   const JX_COLORS = {
-    Line: "#33d17a", Distance: "#ffa500", Angle: "#00e5ff", Point: "#ff5252",
-    Circle: "#33d17a", Arc: "#33d17a", Ellipse: "#33d17a", Rectangle: "#33d17a", Ring: "#33d17a"
+    Line: "#33d17a", Distance: "#ffa500", XDistance: "#ffa500", YDistance: "#ffa500",
+    Angle: "#00e5ff", Point: "#ff5252",
+    Circle: "#33d17a", Arc: "#33d17a", CircleArc: "#33d17a", Ellipse: "#33d17a", Rectangle: "#33d17a", Ring: "#33d17a"
   };
 
   function jxDirectChild(el, tag) {
@@ -2163,12 +2169,18 @@
 
     const elements = [];
     const scaleSamples = [];
-    let maxX = 0, maxY = 0;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const ctrlBrand = (doc.querySelector("SavedControllerBrand")?.textContent || "").trim();
+    const is2dCmm = /uwc/i.test(ctrlBrand);
 
     drawNodes.forEach((el, idx) => {
       const id = parseInt(jxTextOf(el, "id", String(idx + 1)), 10) || (idx + 1);
       const type = jxTextOf(el, "graphicType", "Unknown");
-      const name = jxTextOf(el, "name", `元素${id}`);
+      const rawName = jxTextOf(el, "name", `元素${id}`);
+      // 去除二次元/闪测仪名称尾部自带的实测数字（如 "Y距离1  17.5364" → baseName="Y距离1"）
+      const nameValMatch = rawName.match(/^(.+?)\s{2,}([+-]?\d+(?:\.\d+)?)\s*(?:mm|°)?$/i);
+      const name = nameValMatch ? nameValMatch[1].trim() : rawName;
+      const nameEmbeddedVal = nameValMatch ? Number(nameValMatch[2]) : null;
       const points = [];
       const lp = jxDirectChild(el, "listPoint");
       if (lp) {
@@ -2176,6 +2188,8 @@
           const x = Number(jxTextOf(pt, "X", "0")) || 0;
           const y = Number(jxTextOf(pt, "Y", "0")) || 0;
           points.push({ x: +x.toFixed(3), y: +y.toFixed(3) });
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
           if (x > maxX) maxX = x;
           if (y > maxY) maxY = y;
         });
@@ -2204,14 +2218,16 @@
       const endRadian = jxScalarOf(el, "endRadian");
       const angleDeg = Number(jxTextOf(el, "AxisAngleDegrees", "0")) || 0;
 
-      if (type === "Circle" && points.length >= 1 && radius) {
+      if ((type === "Circle" || type === "CircleArc") && points.length >= 1 && radius) {
+        minX = Math.min(minX, points[0].x - radius);
+        minY = Math.min(minY, points[0].y - radius);
         maxX = Math.max(maxX, points[0].x + radius);
         maxY = Math.max(maxY, points[0].y + radius);
       }
 
       // 几何锚点与像素测值
       let cx = 0, cy = 0, pxVal = null;
-      if (type === "Circle" && points.length >= 1) {
+      if ((type === "Circle" || type === "CircleArc") && points.length >= 1) {
         cx = points[0].x; cy = points[0].y;
         if (radius != null && radius > 0) pxVal = +(radius * 2).toFixed(3);
       } else if (points.length >= 2) {
@@ -2219,7 +2235,7 @@
         cy = points.reduce((s, p) => s + p.y, 0) / points.length;
         if (type === "Line" && points.length === 2) {
           pxVal = +Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y).toFixed(3);
-        } else if (type === "Distance" && points.length >= 4) {
+        } else if ((type === "Distance" || type === "XDistance" || type === "YDistance") && points.length >= 4) {
           const l1 = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
           const l2 = Math.hypot(points[3].x - points[2].x, points[3].y - points[2].y);
           pxVal = +((l1 + l2) / 2).toFixed(3);
@@ -2229,7 +2245,7 @@
       }
 
       // 关联 ProcessListModelInfo 真实毫米值 & 标定反推
-      const proc = procByName.get(name) || procById.get(id) || null;
+      const proc = procByName.get(rawName) || procByName.get(name) || procById.get(id) || null;
       let primary = null;
       if (proc && proc.metrics.length) {
         primary = proc.metrics.find(m => m.selected && !["X", "Y", "Z", "Points"].includes(m.key));
@@ -2246,8 +2262,8 @@
         }
       }
       // distanceName 文本中提取数值（如 "距离1  79.1165"）
-      let labelVal = null;
-      if (labels[0]) {
+      let labelVal = nameEmbeddedVal;
+      if (labelVal == null && labels[0]) {
         const lm = labels[0].match(/([+-]?\d+(?:\.\d+)?)\s*(?:mm|°)?\s*$/i);
         if (lm) labelVal = Number(lm[1]);
       }
@@ -2281,15 +2297,106 @@
       scaleSamples.sort((a, b) => a - b);
       mmPerPx = +scaleSamples[Math.floor(scaleSamples.length / 2)].toFixed(7);
     }
-    // 推断原始坐标系尺寸
+    // 推断原始坐标系尺寸（区分闪测仪 1:1 全景像素 vs 二次元 UWC4000 大行程机台拼接坐标）
+    const hasBounds = Number.isFinite(minX) && Number.isFinite(maxX) && maxX > minX;
+    const isStageCoords = hasBounds && (is2dCmm || minX < -300 || minY < -300 || maxX > Math.max(refWHint, 5472) * 1.15 || maxY > Math.max(refHHint, 3648) * 1.15);
     let refW = 5472, refH = 3648;
-    if (refWHint > 0 && refHHint > 0 && maxX <= refWHint * 1.05 && maxY <= refHHint * 1.05) {
+    if (isStageCoords) {
+      // 将二次元机台全视野矢量坐标等比映射到 1600×1100 暗场全览画布（留 10% 边距）
+      refW = 1600; refH = 1100;
+      const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+      const pad = 110;
+      const sc = Math.min((refW - pad * 2) / bw, (refH - pad * 2) / bh);
+      const ox = (refW - bw * sc) / 2 - minX * sc;
+      const oy = (refH - bh * sc) / 2 - minY * sc;
+      for (const el of elements) {
+        el.points = (el.points || []).map(p => ({ x: +(p.x * sc + ox).toFixed(2), y: +(p.y * sc + oy).toFixed(2) }));
+        el.cx = +(el.cx * sc + ox).toFixed(2);
+        el.cy = +(el.cy * sc + oy).toFixed(2);
+        if (el.radius != null) el.radius = +(el.radius * sc).toFixed(2);
+        if (el.radius1 != null) el.radius1 = +(el.radius1 * sc).toFixed(2);
+        if (el.radius2 != null) el.radius2 = +(el.radius2 * sc).toFixed(2);
+      }
+    } else if (refWHint > 0 && refHHint > 0 && maxX <= refWHint * 1.05 && maxY <= refHHint * 1.05) {
       refW = refWHint; refH = refHHint;
-    } else if (maxX > 5472 || maxY > 3648) {
+    } else if (hasBounds && (maxX > 5472 || maxY > 3648)) {
       refW = Math.ceil(maxX * 1.05); refH = Math.ceil(maxY * 1.05);
     }
 
-    return { name: fileName || "program.jx", refW, refH, mmPerPx, showLayer: true, showLabels: true, elements };
+    return { name: fileName || "program.jx", refW, refH, mmPerPx, is2dCmm, isStageCoords, showLayer: true, showLabels: true, elements };
+  }
+
+  // 二次元大行程 .jx 矢量自动生成暗场 CAD 全览底图（使全部测点、放大切片与 H5 交互 1:1 落位）
+  function renderJxWireframeDataUrl(jx) {
+    if (!jx || !jx.elements?.length) return "";
+    const W = jx.refW || 1600, H = jx.refH || 1100;
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext("2d");
+    // 精密暗场光学网格背景
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(148,163,184,0.09)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= W; x += 80) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y <= H; y += 80) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+    // 先绘基础轮廓元素（线/圆/圆弧），再绘尺寸标注线
+    const geomEls = jx.elements.filter(e => !/Distance|Angle|Coordinates/i.test(e.type));
+    const dimEls = jx.elements.filter(e => /Distance|Angle/i.test(e.type));
+
+    for (const e of geomEls) {
+      const pts = e.points || [];
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.6;
+      if ((e.type === "Circle" || e.type === "CircleArc") && pts.length >= 1 && e.radius > 0) {
+        ctx.beginPath();
+        if (e.type === "CircleArc" && e.startRadian != null && e.endRadian != null) {
+          ctx.arc(pts[0].x, pts[0].y, e.radius, e.startRadian, e.endRadian);
+        } else {
+          ctx.arc(pts[0].x, pts[0].y, e.radius, 0, Math.PI * 2);
+        }
+        ctx.stroke();
+        // 圆心十字
+        ctx.strokeStyle = "rgba(56,189,248,0.5)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x - 8, pts[0].y); ctx.lineTo(pts[0].x + 8, pts[0].y);
+        ctx.moveTo(pts[0].x, pts[0].y - 8); ctx.lineTo(pts[0].x, pts[0].y + 8);
+        ctx.stroke();
+      } else if (pts.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+      }
+    }
+    for (const e of dimEls) {
+      const pts = e.points || [];
+      ctx.strokeStyle = "rgba(251,191,36,0.55)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([7, 5]);
+      if (pts.length >= 4) {
+        ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[1].x, pts[1].y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pts[2].x, pts[2].y); ctx.lineTo(pts[3].x, pts[3].y); ctx.stroke();
+      } else if (pts.length >= 2) {
+        ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+
+    // 左上角专业图框角标
+    ctx.fillStyle = "rgba(15,23,42,0.82)";
+    ctx.fillRect(24, 20, 440, 42);
+    ctx.strokeStyle = "rgba(56,189,248,0.35)";
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(24, 20, 440, 42);
+    ctx.fillStyle = "#93c5fd";
+    ctx.font = "bold 16px 'Microsoft YaHei', sans-serif";
+    ctx.fillText(`二次元全视野测量矢量图 · ${jx.name} (${jx.elements.length} 特征)`, 38, 46);
+    return cv.toDataURL("image/png");
   }
 
   function jxFormatVal(elem, jx) {
@@ -2305,7 +2412,7 @@
   function jxElemToRightPin(elem, jx, imgW, imgH) {
     const rw = Math.max(1, (jx && jx.refW) || imgW || 5472);
     const rh = Math.max(1, (jx && jx.refH) || imgH || 3648);
-    if ((elem.type === "Line" || elem.type === "Distance") && elem.points && elem.points.length >= 2) {
+    if ((elem.type === "Line" || elem.type === "Distance" || elem.type === "XDistance" || elem.type === "YDistance") && elem.points && elem.points.length >= 2) {
       const p1 = elem.points[0], p2 = elem.points[1];
       return {
         type: "line",
@@ -2323,24 +2430,72 @@
   }
 
   function normMatchKey(s) {
-    return String(s || "").trim().toLowerCase().replace(/^尺寸\s*/, "").replace(/[\s_\-()（）ΦφR]/g, "");
+    return String(s || "").trim().replace(/\s{2,}[+-]?\d+(?:\.\d+)?\s*(?:mm|°)?$/i, "").toLowerCase().replace(/^尺寸\s*/, "").replace(/[\s_\-()（）ΦφR]/g, "");
   }
 
   function autoMatchJxToItems(view, showToast = false) {
     if (!view || !view.jx || !view.jx.elements?.length || !view.items?.length) return 0;
     const elems = view.jx.elements;
+    const usedIds = new Set(view.items.filter(x => x.jxId).map(x => x.jxId));
     let matched = 0;
+
+    // 别名转换（闪测仪/二次元常见：表格叫 直径1/半径1，.jx 元素叫 圆1/圆弧1）
+    const aliasKeys = raw => {
+      const k = normMatchKey(raw);
+      const out = [k];
+      const mDia = k.match(/^直径(\d+)$/);
+      if (mDia) out.push("圆" + mDia[1]);
+      const mRad = k.match(/^半径(\d+)$/);
+      if (mRad) { out.push("圆弧" + mRad[1]); out.push("圆" + mRad[1]); }
+      return out;
+    };
+
+    const pickCategoryOk = (itemName, elemType) => {
+      if (/直径/i.test(itemName)) return elemType === "Circle" || elemType === "CircleArc";
+      if (/半径/i.test(itemName)) return elemType === "CircleArc" || elemType === "Arc" || elemType === "Circle";
+      if (/角度/i.test(itemName)) return elemType === "Angle";
+      if (/x距离/i.test(itemName)) return elemType === "XDistance" || elemType === "Distance";
+      if (/y距离/i.test(itemName)) return elemType === "YDistance" || elemType === "Distance";
+      if (/距离/i.test(itemName)) return elemType === "Distance" || elemType === "XDistance" || elemType === "YDistance" || elemType === "Line";
+      return elemType !== "Coordinates";
+    };
+
     for (const it of view.items) {
       if (it.jxId && it.rightPin) continue;
-      const kItem = normMatchKey(it.name);
-      let hit = elems.find(e => e.name === it.name)
-        || elems.find(e => kItem && normMatchKey(e.name) === kItem)
-        || elems.find(e => kItem && e.label && normMatchKey(e.label).includes(kItem));
+      const keys = aliasKeys(it.name);
+      const kItem = keys[0];
+      // 1) 精确名 / 归一化名（去尾部测量值）匹配
+      let hit = elems.find(e => !usedIds.has(e.id) && e.name === it.name)
+        || elems.find(e => !usedIds.has(e.id) && kItem && normMatchKey(e.name) === kItem)
+        || elems.find(e => !usedIds.has(e.id) && kItem && e.label && normMatchKey(e.label).includes(kItem));
+
+      // 2) 同类别 + 数值近邻匹配（例如 直径1=7.5152 匹配 圆3 mmVal=7.5152）
+      const refVal = it.nom || it.actual;
+      if (!hit && refVal != null && Math.abs(refVal) > 0.01) {
+        const tol = Math.max(0.05, Math.abs(refVal) * 0.005);
+        let best = null, bestDiff = Infinity;
+        for (const e of elems) {
+          if (usedIds.has(e.id) || !pickCategoryOk(it.name, e.type)) continue;
+          const ev = e.mmVal ?? e.mmStd;
+          if (ev == null) continue;
+          const d = Math.abs(ev - refVal);
+          if (d <= tol && d < bestDiff) { bestDiff = d; best = e; }
+        }
+        if (best) hit = best;
+      }
+
+      // 3) 别名匹配（直径1 → 圆1，半径1 → 圆弧1）
+      if (!hit && keys.length > 1) {
+        hit = elems.find(e => !usedIds.has(e.id) && keys.slice(1).includes(normMatchKey(e.name)));
+      }
+
+      // 4) 纯数字序号兜底
       if (!hit && /^\d+$/.test(kItem)) {
         const num = parseInt(kItem, 10);
-        hit = elems.find(e => e.id === num || normMatchKey(e.name).endsWith(String(num)));
+        hit = elems.find(e => !usedIds.has(e.id) && (e.id === num || normMatchKey(e.name).endsWith(String(num))));
       }
       if (hit) {
+        usedIds.add(hit.id);
         it.rightPin = jxElemToRightPin(hit, view.jx, view.right.w, view.right.h);
         it.shotId = view.activeShotId || "";
         it.jxId = hit.id;
@@ -2398,6 +2553,20 @@
         return;
       }
       v.jx = parsed;
+      if (parsed.isStageCoords) {
+        const wfUrl = renderJxWireframeDataUrl(parsed);
+        if (wfUrl) {
+          const wfName = `二次元全视野矢量图_${parsed.name}.png`;
+          let wfEntry = v.shots.find(s => s.name === wfName);
+          if (wfEntry) { wfEntry.src = wfUrl; wfEntry.w = parsed.refW; wfEntry.h = parsed.refH; }
+          else { wfEntry = { id: "sh" + (++cs.seq) + "_wf", src: wfUrl, name: wfName, w: parsed.refW, h: parsed.refH }; v.shots.unshift(wfEntry); }
+          v.activeShotId = wfEntry.id; v.right.src = wfEntry.src; v.right.name = wfEntry.name; v.right.w = wfEntry.w; v.right.h = wfEntry.h;
+        }
+      }
+      if (parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
+        cs.meta.model = "JX-EC3020";
+        if ($("mModel")) $("mModel").value = cs.meta.model;
+      }
       cs.selectedJxId = null;
       const autoCnt = autoMatchJxToItems(v, false);
       renderAll();
@@ -2783,11 +2952,37 @@
       }
     }
 
-    // 2.2 闪测 .jx 程序
+    // 2.2 闪测 / 二次元 .jx 程序
     if (f.jx && f.jx.text) {
       try {
         const parsed = parseJxXmlText(f.jx.text, f.jx.fileName || "program.jx", tv.right.w, tv.right.h);
-        if (parsed.elements.length > 0) tv.jx = parsed;
+        if (parsed.elements.length > 0) {
+          tv.jx = parsed;
+          // 二次元机台大行程坐标：自动生成暗场 CAD 全览矢量图作为主标注底图（原显微镜局部 BMP 保留在多图列表中随时切换）
+          if (parsed.isStageCoords) {
+            const wfUrl = renderJxWireframeDataUrl(parsed);
+            if (wfUrl) {
+              const wfName = `二次元全视野矢量图_${parsed.name}.png`;
+              let wfEntry = tv.shots.find(s => s.name === wfName);
+              if (wfEntry) {
+                wfEntry.src = wfUrl; wfEntry.w = parsed.refW; wfEntry.h = parsed.refH;
+              } else {
+                wfEntry = { id: "sh" + (++cs.seq) + "_wf", src: wfUrl, name: wfName, w: parsed.refW, h: parsed.refH };
+                tv.shots.unshift(wfEntry);
+              }
+              tv.activeShotId = wfEntry.id;
+              tv.right.src = wfEntry.src;
+              tv.right.name = wfEntry.name;
+              tv.right.w = wfEntry.w;
+              tv.right.h = wfEntry.h;
+            }
+          }
+          if (parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
+            cs.meta.model = "JX-EC3020";
+            if ($("mModel")) $("mModel").value = cs.meta.model;
+            if (!cs.meta.cycle || cs.meta.cycle === "2.4 s / 件") cs.meta.cycle = "自动编程扫描（约 15–30 s / 件）";
+          }
+        }
       } catch {}
     }
 
@@ -2811,6 +3006,32 @@
       tv.samplePhoto = f.samplePhoto.src;
       tv.samplePhotoName = f.samplePhoto.fileName || `${tv.name}样品实物照`;
     }
+  }
+
+  function computeBrowserDrawingScore(dataUrl) {
+    return new Promise(resolve => {
+      const im = new Image();
+      im.onload = () => {
+        try {
+          const W = 120, H = 90;
+          const cv = document.createElement("canvas");
+          cv.width = W; cv.height = H;
+          const ctx = cv.getContext("2d");
+          ctx.drawImage(im, 0, 0, W, H);
+          const d = ctx.getImageData(0, 0, W, H).data;
+          let sumL = 0, vBright = 0, dark = 0, total = W * H;
+          for (let i = 0; i < d.length; i += 4) {
+            const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            sumL += l;
+            if (l >= 195) vBright++;
+            else if (l <= 75) dark++;
+          }
+          resolve((sumL / total) + (100 * vBright / total) * 1.5 - (100 * dark / total) * 2.0);
+        } catch { resolve(150); }
+      };
+      im.onerror = () => resolve(150);
+      im.src = dataUrl;
+    });
   }
 
   async function scanBrowserEntriesToPayload(items, rootFolderName) {
@@ -2847,6 +3068,31 @@
         else b.shots.push(f);
       } else {
         b.ignored.push(name);
+      }
+    }
+
+    // 浏览器端同步支持：若目录已有 .bmp 测量原图且混入无关键词的微信/钉钉乱码图，自动按图像亮度特征区分工程图纸与实物照
+    for (const b of buckets.values()) {
+      const hasBmp = b.shots.some(f => /\.bmp$/i.test(f.name || ""));
+      if (hasBmp && (b.blueprints.length === 0 || b.samplePhotos.length === 0)) {
+        const extras = b.shots.filter(f => !/\.bmp$/i.test(f.name || ""));
+        if (extras.length > 0) {
+          const scored = [];
+          for (const ef of extras) {
+            const durl = await readFileAsDataUrl(ef);
+            scored.push({ file: ef, score: await computeBrowserDrawingScore(durl) });
+          }
+          scored.sort((a, c) => c.score - a.score);
+          const used = new Set();
+          if (b.blueprints.length === 0 && scored[0].score >= 185) {
+            b.blueprints.push(scored[0].file); used.add(scored[0].file);
+          }
+          if (b.samplePhotos.length === 0) {
+            const ph = [...scored].reverse().find(x => !used.has(x.file) && x.score < 185);
+            if (ph) { b.samplePhotos.push(ph.file); used.add(ph.file); }
+          }
+          if (used.size) b.shots = b.shots.filter(f => !used.has(f));
+        }
       }
     }
 
@@ -3344,19 +3590,21 @@
           <line x1="${cx.toFixed(2)}" y1="${(cy - crS).toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + crS).toFixed(2)}" stroke="#ff6b00" stroke-width="${sw(2.2)}"/>
         </g>`;
         lx = cx + r * 1.05 + 12 * invS; ly = cy - r * 0.52;
-      } else if (e.type === "Distance" && pts.length >= 4) {
-        const dStr = pts.slice(0, 4).map(q => `${q.x.toFixed(2)},${q.y.toFixed(2)}`).join(" ");
-        shapes = `<line x1="${pts[0].x.toFixed(2)}" y1="${pts[0].y.toFixed(2)}" x2="${pts[1].x.toFixed(2)}" y2="${pts[1].y.toFixed(2)}" stroke="${col}" stroke-width="${sw(2.2)}"/>
-          <line x1="${pts[2].x.toFixed(2)}" y1="${pts[2].y.toFixed(2)}" x2="${pts[3].x.toFixed(2)}" y2="${pts[3].y.toFixed(2)}" stroke="${col}" stroke-width="${sw(2.2)}"/>
-          <polyline points="${dStr}" fill="none" stroke="rgba(0,0,0,0)" stroke-width="${hitW}"/>`;
+      } else if ((e.type === "Distance" || e.type === "XDistance" || e.type === "YDistance") && pts.length >= 4) {
+        const lineSegs = (stroke, w, op = 1) => `<line x1="${pts[0].x.toFixed(2)}" y1="${pts[0].y.toFixed(2)}" x2="${pts[1].x.toFixed(2)}" y2="${pts[1].y.toFixed(2)}" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${w}" stroke-linecap="round"/>
+          <line x1="${pts[2].x.toFixed(2)}" y1="${pts[2].y.toFixed(2)}" x2="${pts[3].x.toFixed(2)}" y2="${pts[3].y.toFixed(2)}" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${w}" stroke-linecap="round"/>`;
+        shapes = `${lineSegs(col, sw(2.2))}
+          <line x1="${pts[0].x.toFixed(2)}" y1="${pts[0].y.toFixed(2)}" x2="${pts[2].x.toFixed(2)}" y2="${pts[2].y.toFixed(2)}" stroke="${col}" stroke-opacity="0.38" stroke-width="${sw(1.2)}" stroke-dasharray="${sw(6)},${sw(4)}"/>
+          <line x1="${pts[1].x.toFixed(2)}" y1="${pts[1].y.toFixed(2)}" x2="${pts[3].x.toFixed(2)}" y2="${pts[3].y.toFixed(2)}" stroke="${col}" stroke-opacity="0.38" stroke-width="${sw(1.2)}" stroke-dasharray="${sw(6)},${sw(4)}"/>
+          ${lineSegs("rgba(0,0,0,0)", hitW)}`;
         haloHov = `<g class="jx-halo-hov">
-          <polyline points="${dStr}" fill="none" stroke="rgba(56,189,248,0.48)" stroke-width="${sw(10)}" stroke-linecap="round"/>
-          <polyline points="${dStr}" fill="none" stroke="#38bdf8" stroke-width="${sw(3.2)}" stroke-linecap="round"/>
+          ${lineSegs("#38bdf8", sw(10), 0.48)}
+          ${lineSegs("#38bdf8", sw(3.2))}
         </g>`;
         haloSel = `<g class="jx-halo-sel">
-          <polyline class="jx-aura-pulse" points="${dStr}" fill="none" stroke="#ff6b00" stroke-opacity="0.50" stroke-width="${sw(16)}" stroke-linecap="round"/>
-          <polyline points="${dStr}" fill="none" stroke="#ffffff" stroke-width="${sw(7.4)}" stroke-linecap="round"/>
-          <polyline points="${dStr}" fill="none" stroke="#ff6b00" stroke-width="${sw(4.0)}" stroke-linecap="round"/>
+          <g class="jx-aura-pulse">${lineSegs("#ff6b00", sw(16), 0.50)}</g>
+          ${lineSegs("#ffffff", sw(7.4))}
+          ${lineSegs("#ff6b00", sw(4.0))}
         </g>`;
       } else if (pts.length >= 2) {
         const isClosed = (e.type === "Rectangle" || e.type === "Ring") && pts.length > 2;
@@ -6641,20 +6889,12 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
           <line x1="\${cx.toFixed(1)}" y1="\${(cy-crS).toFixed(1)}" x2="\${cx.toFixed(1)}" y2="\${(cy+crS).toFixed(1)}" stroke="#2563eb" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
         </g>\`;
         lx = cx + r * 1.06 + crossR * 0.6; ly = cy - r * 0.45;
-      } else if (e.type === "Distance" && pts.length >= 4) {
-        const dStr = pts.slice(0, 4).map(q => \`\${q.x.toFixed(1)},\${q.y.toFixed(1)}\`).join(" ");
-        shSvg = \`<line x1="\${pts[0].x.toFixed(1)}" y1="\${pts[0].y.toFixed(1)}" x2="\${pts[1].x.toFixed(1)}" y2="\${pts[1].y.toFixed(1)}" stroke="\${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
-          <line x1="\${pts[2].x.toFixed(1)}" y1="\${pts[2].y.toFixed(1)}" x2="\${pts[3].x.toFixed(1)}" y2="\${pts[3].y.toFixed(1)}" stroke="\${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
-          <polyline points="\${dStr}" fill="none" stroke="rgba(0,0,0,0)" stroke-width="\${hitW.toFixed(1)}"/>\`;
-        haloHov = \`<g class="rp-jx-halo-hov">
-          <polyline points="\${dStr}" fill="none" stroke="rgba(56,189,248,0.45)" stroke-width="11" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-          <polyline points="\${dStr}" fill="none" stroke="#38bdf8" stroke-width="3.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-        </g>\`;
-        haloSel = \`<g class="rp-jx-halo-sel">
-          <polyline class="rp-jx-pulse" points="\${dStr}" fill="none" stroke="#38bdf8" stroke-opacity="0.52" stroke-width="18" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-          <polyline points="\${dStr}" fill="none" stroke="#ffffff" stroke-width="8.2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-          <polyline points="\${dStr}" fill="none" stroke="#2563eb" stroke-width="4.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-        </g>\`;
+      } else if ((e.type === "Distance" || e.type === "XDistance" || e.type === "YDistance") && pts.length >= 4) {
+        const rpSeg = (stroke, w, op = 1) => \`<line x1="\${pts[0].x.toFixed(1)}" y1="\${pts[0].y.toFixed(1)}" x2="\${pts[1].x.toFixed(1)}" y2="\${pts[1].y.toFixed(1)}" stroke="\${stroke}" stroke-opacity="\${op}" stroke-width="\${w}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+          <line x1="\${pts[2].x.toFixed(1)}" y1="\${pts[2].y.toFixed(1)}" x2="\${pts[3].x.toFixed(1)}" y2="\${pts[3].y.toFixed(1)}" stroke="\${stroke}" stroke-opacity="\${op}" stroke-width="\${w}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>\`;
+        shSvg = \`\${rpSeg(col, 2.4)}\${rpSeg("rgba(0,0,0,0)", hitW.toFixed(1))}\`;
+        haloHov = \`<g class="rp-jx-halo-hov">\${rpSeg("#38bdf8", 11, 0.45)}\${rpSeg("#38bdf8", 3.6)}</g>\`;
+        haloSel = \`<g class="rp-jx-halo-sel"><g class="rp-jx-pulse">\${rpSeg("#38bdf8", 18, 0.52)}</g>\${rpSeg("#ffffff", 8.2)}\${rpSeg("#2563eb", 4.6)}</g>\`;
       } else if (pts.length >= 2) {
         const isClosed = (e.type === "Rectangle" || e.type === "Ring") && pts.length > 2;
         const tag = isClosed ? "polygon" : "polyline";
@@ -8966,8 +9206,18 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       ctx.lineWidth = isHi ? baseLw * 2.2 : baseLw;
       ctx.globalAlpha = highlightJxId != null ? (isHi ? 1 : 0.42) : 0.92;
       ctx.beginPath();
-      if (t === "circle" && el.radius > 0) {
-        ctx.arc(el.cx * sx, el.cy * sy, el.radius * ((sx + sy) / 2), 0, Math.PI * 2);
+      if ((t === "circle" || t === "circlearc") && el.radius > 0) {
+        if (t === "circlearc" && el.startRadian != null && el.endRadian != null) {
+          ctx.arc(el.cx * sx, el.cy * sy, el.radius * ((sx + sy) / 2), el.startRadian, el.endRadian);
+        } else {
+          ctx.arc(el.cx * sx, el.cy * sy, el.radius * ((sx + sy) / 2), 0, Math.PI * 2);
+        }
+        ctx.stroke();
+      } else if ((t === "distance" || t === "xdistance" || t === "ydistance") && Array.isArray(el.points) && el.points.length >= 4) {
+        ctx.moveTo(ptX(el.points[0]), ptY(el.points[0]));
+        ctx.lineTo(ptX(el.points[1]), ptY(el.points[1]));
+        ctx.moveTo(ptX(el.points[2]), ptY(el.points[2]));
+        ctx.lineTo(ptX(el.points[3]), ptY(el.points[3]));
         ctx.stroke();
       } else if (Array.isArray(el.points) && el.points.length >= 2) {
         ctx.moveTo(ptX(el.points[0]), ptY(el.points[0]));

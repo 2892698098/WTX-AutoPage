@@ -611,6 +611,7 @@ body.is-col-resizing, body.is-col-resizing * { cursor: col-resize !important; us
 .pins-svg, .jx-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .pin-node { cursor: pointer; }
 .jx-elem { cursor: pointer; }
+.jx-elem .jx-halo-hov, .jx-elem .jx-halo-sel { opacity: 0; pointer-events: none; transition: opacity 140ms ease; }
 .jx-elem.is-hov .jx-halo-hov { opacity: 1 !important; }
 .jx-elem.is-sel .jx-halo-sel { opacity: 1 !important; }
 .jx-aura-pulse { animation: jxAura 1.8s ease-in-out infinite; }

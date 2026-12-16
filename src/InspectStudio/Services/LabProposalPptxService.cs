@@ -643,7 +643,7 @@ public static class LabProposalPptxService
         {
             ("评估规模", $"{sum.TotalFaces}面 · {sum.TotalItems}项", sum.MaxTrials >= 2 ? $"连续 {sum.MaxTrials} 次重复性实测" : "实验室单次精密实测", BrandBlue, CardSoft, InkMuted),
             ("综合合格率", Trunc(passShort, 12), passSub, passAccent, passBg, InkMuted),
-            ("平均制程能力", avgCpkShort != "—" ? $"Cpk {avgCpkShort}" : $"R≤{sum.MaxRangeText}", sum.MinCpkText != "—" ? $"最低项 Cpk {sum.MinCpkText}" : $"最大极差 {sum.MaxRangeText}", avgCpkAccent, avgCpkBg, minCpkSubColor),
+            ("平均制程能力", avgCpkShort != "—" ? $"Cpk {avgCpkShort}" : (sum.MaxRangeText != "—" ? $"R≤{sum.MaxRangeText}" : "单次实测"), sum.MinCpkText != "—" ? $"最低项 Cpk {sum.MinCpkText}" : (sum.MaxRangeText != "—" ? $"最大极差 {sum.MaxRangeText}" : "已完成全尺寸标定实测"), avgCpkAccent, avgCpkBg, minCpkSubColor),
             ("单面实测节拍", Trunc(p.Cycle, 12), $"推荐 {p.ModelCode}", BrandBlue, InfoBg, InkMuted)
         };
 
@@ -814,7 +814,8 @@ public static class LabProposalPptxService
         string leftTitle = p.Faces.Count > 1 ? $"{face.Name}  软件界面" : "软件实测界面";
         sb.AddText(98, yTop + 20, 380, 48, leftTitle, 3000, BrandNavy, bold: true);
         sb.AddRect(466, yTop + 24, 332, 38, CardSoft, CardBorder, 1.0, rounded: true);
-        sb.AddText(472, yTop + 30, 320, 28, $"本面 {face.PassRateText} · R≤{face.MaxRangeText}", 1450, BrandBlue, bold: true, align: A.TextAlignmentTypeValues.Center);
+        string faceHdrBadge = face.MaxRangeText != "—" ? $"本面 {face.PassRateText} · R≤{face.MaxRangeText}" : $"本面 {face.PassRateText} · 单次实测";
+        sb.AddText(472, yTop + 30, 320, 28, faceHdrBadge, 1450, BrandBlue, bold: true, align: A.TextAlignmentTypeValues.Center);
 
         var (shotBytes, shotExt) = DecodeImageOrNull(face.AnnotatedShotDataUrl);
         if (shotBytes == null) (shotBytes, shotExt) = DecodeImageOrNull(face.AnnotatedBlueprintDataUrl);
@@ -941,7 +942,8 @@ public static class LabProposalPptxService
                 double sumY = yTop + hCard - 118;
                 sb.AddRect(864, sumY, 960, 68, barBg, null, 0, rounded: true);
                 sb.AddRect(864, sumY, 8, 68, barCol);
-                string leftSum = $"{(fWarn ? "⚠" : "✓")} {face.Name} {face.PassRateText} · 最大重复性极差 {face.MaxRangeText}（合格 {face.OkCount} · 风险 {face.RiskCount} · NG {face.NgCount}）";
+                string rangeFrag = face.MaxRangeText != "—" ? $" · 最大重复性极差 {face.MaxRangeText}" : " · 单次全尺寸实测";
+                string leftSum = $"{(fWarn ? "⚠" : "✓")} {face.Name} {face.PassRateText}{rangeFrag}（合格 {face.OkCount} · 风险 {face.RiskCount} · NG {face.NgCount}）";
                 sb.AddText(888, sumY + 18, 700, 34, leftSum, 1700, barCol, bold: true);
                 string rightSum = face.MinCpkText != "—" ? $"最低 Cpk {face.MinCpkText}" : $"公差 {face.TightestTolText}";
                 sb.AddText(1600, sumY + 18, 206, 34, rightSum, 1650, barCol, bold: true, align: A.TextAlignmentTypeValues.Right);
@@ -995,9 +997,9 @@ public static class LabProposalPptxService
         sb.AddRect(1390, yTop + 24, 166, 36, face.NgCount > 0 ? AlertBg : (face.RiskCount > 0 ? RiskBg : OkBg), rounded: true);
         sb.AddText(1390, yTop + 29, 166, 26, Trunc(face.PassRateText, 14), 1380, face.NgCount > 0 ? AlertRed : (face.RiskCount > 0 ? RiskAmber : OkGreen), true, A.TextAlignmentTypeValues.Center);
         sb.AddRect(1564, yTop + 24, 148, 36, InfoBg, rounded: true);
-        sb.AddText(1564, yTop + 29, 148, 26, $"R≤{face.MaxRangeText}", 1380, BrandBlue, true, A.TextAlignmentTypeValues.Center);
+        sb.AddText(1564, yTop + 29, 148, 26, face.MaxRangeText != "—" ? $"R≤{face.MaxRangeText}" : "单次实测", 1380, BrandBlue, true, A.TextAlignmentTypeValues.Center);
         sb.AddRect(1720, yTop + 24, 104, 36, CardSoft, CardBorder, 1.0, rounded: true);
-        sb.AddText(1720, yTop + 29, 104, 26, $"Cpk {face.MinCpkText}", 1380, BrandNavy, true, A.TextAlignmentTypeValues.Center);
+        sb.AddText(1720, yTop + 29, 104, 26, face.MinCpkText != "—" ? $"Cpk {face.MinCpkText}" : Trunc(face.TightestTolText, 9), 1380, BrandNavy, true, A.TextAlignmentTypeValues.Center);
 
         var (chartBytes, chartExt) = includeChart ? DecodeImageOrNull(face.ChartImageDataUrl) : (null, ".png");
         bool hasChartImg = chartBytes != null && chartBytes.Length > 0;
