@@ -1773,8 +1773,10 @@
         for (const it of (v.items || [])) {
           const pin = it.rightPin;
           if (!pin) continue;
-          if (pin.type === "line" && pin.u1 != null) { addUV(pin.u1, pin.v1); addUV(pin.u2, pin.v2); }
-          else if (pin.u != null) addUV(pin.u, pin.v);
+          if (pin.type === "line" && pin.u1 != null) {
+            addUV(pin.u1, pin.v1); addUV(pin.u2, pin.v2);
+            if (pin.a1u != null) { addUV(pin.a1u, pin.a1v); addUV(pin.a2u, pin.a2v); }
+          } else if (pin.u != null) addUV(pin.u, pin.v);
         }
         if (Number.isFinite(u0) && u1 > u0 && (u1 - u0) < 0.48 && (v1 - v0) < 0.48) {
           const spanW = Math.max(0.08, (u1 - u0) * 1.55) * p.w;
@@ -2859,11 +2861,40 @@
     return elem.label || "—";
   }
 
+  function isCleanJxCadBar(elem, rw, rh) {
+    if (!elem || !/Distance/i.test(elem.type || "") || !Array.isArray(elem.points) || elem.points.length < 4) return false;
+    const [p0, p1, p2, p3] = elem.points;
+    const inSafe = p => p && p.x >= rw * 0.05 && p.x <= rw * 0.95 && p.y >= rh * 0.05 && p.y <= rh * 0.95;
+    if (!inSafe(p2) || !inSafe(p3)) return false;
+    const off0 = Math.hypot(p2.x - p0.x, p2.y - p0.y);
+    const off1 = Math.hypot(p3.x - p1.x, p3.y - p1.y);
+    const maxOff = Math.max(680, Math.min(rw, rh) * 0.20);
+    if (off0 < 14 || off0 > maxOff || off1 > maxOff) return false;
+    const d01 = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+    const d23 = Math.hypot(p3.x - p2.x, p3.y - p2.y);
+    if (d01 < 4 || d23 < 4) return false;
+    const dot = ((p1.x - p0.x) * (p3.x - p2.x) + (p1.y - p0.y) * (p3.y - p2.y)) / (d01 * d23);
+    if (dot < 0.94) return false;
+    if (Math.abs(off0 - off1) > Math.max(40, off0 * 0.18)) return false;
+    return true;
+  }
+
   function jxElemToRightPin(elem, jx, imgW, imgH) {
     const rw = Math.max(1, (jx && jx.refW) || imgW || 5472);
     const rh = Math.max(1, (jx && jx.refH) || imgH || 3648);
     const isDist = elem.type === "Distance" || elem.type === "XDistance" || elem.type === "YDistance";
-    // 始终将实测标点线段锚定在工件真实测量端点 [p0, p1] 上，绝不漂浮在视野外空白处
+    if (isDist && isCleanJxCadBar(elem, rw, rh)) {
+      // 标准 CAD 错层尺寸线：编号圆牌落在清晰的错层标注线 [p2, p3] 上，并保存工件真实边缘锚点 [p0, p1] 绘制精密尺寸界线
+      const [p0, p1, p2, p3] = elem.points;
+      return {
+        type: "line",
+        u1: clamp(p2.x / rw, 0.005, 0.995), v1: clamp(p2.y / rh, 0.005, 0.995),
+        u2: clamp(p3.x / rw, 0.005, 0.995), v2: clamp(p3.y / rh, 0.005, 0.995),
+        a1u: clamp(p0.x / rw, 0.005, 0.995), a1v: clamp(p0.y / rh, 0.005, 0.995),
+        a2u: clamp(p1.x / rw, 0.005, 0.995), a2v: clamp(p1.y / rh, 0.005, 0.995),
+        jxId: elem.id, jxName: elem.name
+      };
+    }
     if ((elem.type === "Line" || isDist) && elem.points && elem.points.length >= 2) {
       const p1 = elem.points[0], p2 = elem.points[1];
       return {
@@ -4053,12 +4084,15 @@
         </g>`;
         lx = cx + r * 1.05 + 12 * invS; ly = cy - r * 0.52;
       } else if ((e.type === "Distance" || e.type === "XDistance" || e.type === "YDistance") && pts.length >= 4) {
-        const lineSegs = (stroke, w, op = 1) => `<line x1="${pts[0].x.toFixed(2)}" y1="${pts[0].y.toFixed(2)}" x2="${pts[1].x.toFixed(2)}" y2="${pts[1].y.toFixed(2)}" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${w}" stroke-linecap="round"/>
-          <line x1="${pts[2].x.toFixed(2)}" y1="${pts[2].y.toFixed(2)}" x2="${pts[3].x.toFixed(2)}" y2="${pts[3].y.toFixed(2)}" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${w}" stroke-linecap="round"/>`;
-        shapes = `${lineSegs(col, sw(2.2))}
-          <line x1="${pts[0].x.toFixed(2)}" y1="${pts[0].y.toFixed(2)}" x2="${pts[2].x.toFixed(2)}" y2="${pts[2].y.toFixed(2)}" stroke="${col}" stroke-opacity="0.38" stroke-width="${sw(1.2)}" stroke-dasharray="${sw(6)},${sw(4)}"/>
-          <line x1="${pts[1].x.toFixed(2)}" y1="${pts[1].y.toFixed(2)}" x2="${pts[3].x.toFixed(2)}" y2="${pts[3].y.toFixed(2)}" stroke="${col}" stroke-opacity="0.38" stroke-width="${sw(1.2)}" stroke-dasharray="${sw(6)},${sw(4)}"/>
-          ${lineSegs("rgba(0,0,0,0)", hitW)}`;
+        const useCadBar = isCleanJxCadBar(e, jx.refW || p.w, jx.refH || p.h);
+        const lineSegs = (stroke, w, op = 1) => useCadBar
+          ? `<line x1="${pts[2].x.toFixed(2)}" y1="${pts[2].y.toFixed(2)}" x2="${pts[3].x.toFixed(2)}" y2="${pts[3].y.toFixed(2)}" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${w}" stroke-linecap="round"/>`
+          : `<line x1="${pts[0].x.toFixed(2)}" y1="${pts[0].y.toFixed(2)}" x2="${pts[1].x.toFixed(2)}" y2="${pts[1].y.toFixed(2)}" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${w}" stroke-linecap="round"/>`;
+        const extSegs = useCadBar
+          ? `<line x1="${pts[0].x.toFixed(2)}" y1="${pts[0].y.toFixed(2)}" x2="${pts[2].x.toFixed(2)}" y2="${pts[2].y.toFixed(2)}" stroke="${col}" stroke-opacity="0.45" stroke-width="${sw(1.2)}" stroke-dasharray="${sw(6)},${sw(4)}"/>
+          <line x1="${pts[1].x.toFixed(2)}" y1="${pts[1].y.toFixed(2)}" x2="${pts[3].x.toFixed(2)}" y2="${pts[3].y.toFixed(2)}" stroke="${col}" stroke-opacity="0.45" stroke-width="${sw(1.2)}" stroke-dasharray="${sw(6)},${sw(4)}"/>`
+          : "";
+        shapes = `${lineSegs(col, sw(2.0), boundIt ? 0.35 : 0.92)}${extSegs}${lineSegs("rgba(0,0,0,0)", hitW)}`;
         haloHov = `<g class="jx-halo-hov">
           ${lineSegs("#38bdf8", sw(10), 0.48)}
           ${lineSegs("#38bdf8", sw(3.2))}
@@ -4068,6 +4102,7 @@
           ${lineSegs("#ffffff", sw(7.4))}
           ${lineSegs("#ff6b00", sw(4.0))}
         </g>`;
+        if (useCadBar) { lx = (pts[2].x + pts[3].x) / 2; ly = (pts[2].y + pts[3].y) / 2; }
       } else if (pts.length >= 2) {
         const isClosed = (e.type === "Rectangle" || e.type === "Ring") && pts.length > 2;
         const tag = isClosed ? "polygon" : "polyline";
@@ -4142,7 +4177,15 @@
         const x1 = pin.u1 * p.w, y1 = pin.v1 * p.h, x2 = pin.u2 * p.w, y2 = pin.v2 * p.h;
         px = (x1 + x2) / 2; py = (y1 + y2) / 2;
         const sw = (isAct ? 3.2 : 2.2) * invS, er = 4.2 * invS;
-        lineHtml = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="${sw + 2 * invS}" stroke-linecap="round" opacity=".82"/>
+        let extHtml = "";
+        if (pin.a1u != null && pin.a2u != null) {
+          const ax1 = pin.a1u * p.w, ay1 = pin.a1v * p.h, ax2 = pin.a2u * p.w, ay2 = pin.a2v * p.h;
+          extHtml = `<line x1="${ax1}" y1="${ay1}" x2="${x1}" y2="${y1}" stroke="${col}" stroke-width="${1.2 * invS}" stroke-dasharray="${5 * invS} ${3.5 * invS}" opacity=".62"/>
+            <line x1="${ax2}" y1="${ay2}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${1.2 * invS}" stroke-dasharray="${5 * invS} ${3.5 * invS}" opacity=".62"/>
+            <circle cx="${ax1}" cy="${ay1}" r="${3.0 * invS}" fill="${col}" stroke="#fff" stroke-width="${1.2 * invS}"/>
+            <circle cx="${ax2}" cy="${ay2}" r="${3.0 * invS}" fill="${col}" stroke="#fff" stroke-width="${1.2 * invS}"/>`;
+        }
+        lineHtml = `${extHtml}<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="${sw + 2 * invS}" stroke-linecap="round" opacity=".82"/>
           <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${sw}" stroke-linecap="round"/>
           <circle cx="${x1}" cy="${y1}" r="${er}" fill="${col}" stroke="#fff" stroke-width="${1.5 * invS}"/>
           <circle cx="${x2}" cy="${y2}" r="${er}" fill="${col}" stroke="#fff" stroke-width="${1.5 * invS}"/>`;
@@ -7121,8 +7164,10 @@ function computeRightAutoFrame() {
   for (const it of D.items) {
     if (it.viewId !== v.id || !it.rightPin) continue;
     const p = it.rightPin;
-    if (p.type === "line" && p.u1 != null) { addUV(p.u1, p.v1); addUV(p.u2, p.v2); }
-    else if (p.u != null) addUV(p.u, p.v);
+    if (p.type === "line" && p.u1 != null) {
+      addUV(p.u1, p.v1); addUV(p.u2, p.v2);
+      if (p.a1u != null) { addUV(p.a1u, p.a1v); addUV(p.a2u, p.a2v); }
+    } else if (p.u != null) addUV(p.u, p.v);
   }
   if (!Number.isFinite(u0) || u1 <= u0) return null;
   const spanU = u1 - u0, spanV = Math.max(0.02, v1 - v0);
@@ -7439,7 +7484,11 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
     const u = p.type === "line" ? (p.u1 + p.u2) / 2 : p.u;
     const vv = p.type === "line" ? (p.v1 + p.v2) / 2 : p.v;
     if (p.type === "line") {
-      lineSvgs += \`<line x1="\${p.u1*1000}" y1="\${p.v1*1000}" x2="\${p.u2*1000}" y2="\${p.v2*1000}" stroke="\${color}" stroke-width="\${isAct?3.5:2.2}" vector-effect="non-scaling-stroke" stroke-linecap="round" opacity="\${baseOp}"/>\`;
+      if (p.a1u != null && p.a2u != null) {
+        lineSvgs += \`<line x1="\${p.a1u*1000}" y1="\${p.a1v*1000}" x2="\${p.u1*1000}" y2="\${p.v1*1000}" stroke="\${color}" stroke-width="\${isAct?1.8:1.1}" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" opacity="\${isAct?0.85:0.45}"/>
+          <line x1="\${p.a2u*1000}" y1="\${p.a2v*1000}" x2="\${p.u2*1000}" y2="\${p.v2*1000}" stroke="\${color}" stroke-width="\${isAct?1.8:1.1}" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" opacity="\${isAct?0.85:0.45}"/>\`;
+      }
+      lineSvgs += \`<line x1="\${p.u1*1000}" y1="\${p.v1*1000}" x2="\${p.u2*1000}" y2="\${p.v2*1000}" stroke="\${color}" stroke-width="\${isAct?3.5:2.0}" vector-effect="non-scaling-stroke" stroke-linecap="round" opacity="\${baseOp}"/>\`;
     }
     const baseTf = \`translate(-50%,-50%) scaleX(\${flip?-1:1}) rotate(\${-rot}deg)\`;
     dotsHtml += \`<button type="button" class="rp-pin-dot\${isAct?" is-act":""}" data-side="\${side}" data-idx="\${idx}" title="#\${it.index} \${esc(dispName(it))} · 实测 \${fmt(it.actual)} \${it.unit||"mm"}" style="left:\${(u*100).toFixed(3)}%;top:\${(vv*100).toFixed(3)}%;background:\${color};opacity:\${baseOp};transform:\${baseTf};">\${it.index}</button>\`;
@@ -7482,11 +7531,23 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
         </g>\`;
         lx = cx + r * 1.06 + crossR * 0.6; ly = cy - r * 0.45;
       } else if ((e.type === "Distance" || e.type === "XDistance" || e.type === "YDistance") && pts.length >= 4) {
-        const rpSeg = (stroke, w, op = 1) => \`<line x1="\${pts[0].x.toFixed(1)}" y1="\${pts[0].y.toFixed(1)}" x2="\${pts[1].x.toFixed(1)}" y2="\${pts[1].y.toFixed(1)}" stroke="\${stroke}" stroke-opacity="\${op}" stroke-width="\${w}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-          <line x1="\${pts[2].x.toFixed(1)}" y1="\${pts[2].y.toFixed(1)}" x2="\${pts[3].x.toFixed(1)}" y2="\${pts[3].y.toFixed(1)}" stroke="\${stroke}" stroke-opacity="\${op}" stroke-width="\${w}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>\`;
-        shSvg = \`\${rpSeg(col, 2.4)}\${rpSeg("rgba(0,0,0,0)", hitW.toFixed(1))}\`;
+        const p0 = pts[0], p1 = pts[1], p2 = pts[2], p3 = pts[3];
+        const inS = q => q && q.x >= rw * 0.05 && q.x <= rw * 0.95 && q.y >= rh * 0.05 && q.y <= rh * 0.95;
+        const off0 = Math.hypot(p2.x - p0.x, p2.y - p0.y), off1 = Math.hypot(p3.x - p1.x, p3.y - p1.y);
+        const d01 = Math.hypot(p1.x - p0.x, p1.y - p0.y), d23 = Math.hypot(p3.x - p2.x, p3.y - p2.y);
+        const dot = (d01 > 4 && d23 > 4) ? ((p1.x - p0.x) * (p3.x - p2.x) + (p1.y - p0.y) * (p3.y - p2.y)) / (d01 * d23) : 0;
+        const useCad = inS(p2) && inS(p3) && off0 >= 14 && off0 <= Math.max(680, Math.min(rw, rh) * 0.20) && off1 <= Math.max(680, Math.min(rw, rh) * 0.20) && dot >= 0.94 && Math.abs(off0 - off1) <= Math.max(40, off0 * 0.18);
+        const rpSeg = (stroke, w, op = 1) => useCad
+          ? \`<line x1="\${p2.x.toFixed(1)}" y1="\${p2.y.toFixed(1)}" x2="\${p3.x.toFixed(1)}" y2="\${p3.y.toFixed(1)}" stroke="\${stroke}" stroke-opacity="\${op}" stroke-width="\${w}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>\`
+          : \`<line x1="\${p0.x.toFixed(1)}" y1="\${p0.y.toFixed(1)}" x2="\${p1.x.toFixed(1)}" y2="\${p1.y.toFixed(1)}" stroke="\${stroke}" stroke-opacity="\${op}" stroke-width="\${w}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>\`;
+        const rpExt = useCad
+          ? \`<line x1="\${p0.x.toFixed(1)}" y1="\${p0.y.toFixed(1)}" x2="\${p2.x.toFixed(1)}" y2="\${p2.y.toFixed(1)}" stroke="\${col}" stroke-opacity="0.38" stroke-width="1.2" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>
+          <line x1="\${p1.x.toFixed(1)}" y1="\${p1.y.toFixed(1)}" x2="\${p3.x.toFixed(1)}" y2="\${p3.y.toFixed(1)}" stroke="\${col}" stroke-opacity="0.38" stroke-width="1.2" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>\`
+          : "";
+        shSvg = \`\${rpSeg(col, 2.0, boundIt ? 0.35 : 0.92)}\${rpExt}\${rpSeg("rgba(0,0,0,0)", hitW.toFixed(1))}\`;
         haloHov = \`<g class="rp-jx-halo-hov">\${rpSeg("#38bdf8", 11, 0.45)}\${rpSeg("#38bdf8", 3.6)}</g>\`;
         haloSel = \`<g class="rp-jx-halo-sel"><g class="rp-jx-pulse">\${rpSeg("#38bdf8", 18, 0.52)}</g>\${rpSeg("#ffffff", 8.2)}\${rpSeg("#2563eb", 4.6)}</g>\`;
+        if (useCad) { lx = (p2.x + p3.x) / 2; ly = (p2.y + p3.y) / 2; }
       } else if (pts.length >= 2) {
         const isClosed = (e.type === "Rectangle" || e.type === "Ring") && pts.length > 2;
         const tag = isClosed ? "polygon" : "polyline";
@@ -9835,21 +9896,19 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
         }
         ctx.stroke();
       } else if ((t === "distance" || t === "xdistance" || t === "ydistance") && Array.isArray(el.points) && el.points.length >= 4) {
-        ctx.moveTo(ptX(el.points[0]), ptY(el.points[0]));
-        ctx.lineTo(ptX(el.points[1]), ptY(el.points[1]));
-        ctx.moveTo(ptX(el.points[2]), ptY(el.points[2]));
-        ctx.lineTo(ptX(el.points[3]), ptY(el.points[3]));
-        ctx.stroke();
-        // 细虚线尺寸界线（p0→p2, p1→p3），清晰标明标注线指向工件哪两条边
-        ctx.save();
-        ctx.globalAlpha = 0.42;
-        ctx.lineWidth = Math.max(0.8, baseLw * 0.55);
-        ctx.setLineDash([6 / Math.max(0.1, baseScale), 5 / Math.max(0.1, baseScale)]);
-        ctx.beginPath();
-        ctx.moveTo(ptX(el.points[0]), ptY(el.points[0])); ctx.lineTo(ptX(el.points[2]), ptY(el.points[2]));
-        ctx.moveTo(ptX(el.points[1]), ptY(el.points[1])); ctx.lineTo(ptX(el.points[3]), ptY(el.points[3]));
-        ctx.stroke();
-        ctx.restore();
+        // 仅在静态底图上绘制基础提取边缘与圆孔；标准错层尺寸线由彩色标点层带箭头与 #编号 统一绘制，避免重复画空橙线造成视觉干扰
+        const rw0 = Math.max(1, jx.refW || nw), rh0 = Math.max(1, jx.refH || nh);
+        if (isCleanJxCadBar(el, rw0, rh0)) {
+          ctx.globalAlpha = 0.24;
+          ctx.strokeStyle = "#475569";
+          ctx.lineWidth = Math.max(0.9, baseLw * 0.45);
+          ctx.setLineDash([5 / Math.max(0.1, baseScale), 4 / Math.max(0.1, baseScale)]);
+          ctx.moveTo(ptX(el.points[0]), ptY(el.points[0])); ctx.lineTo(ptX(el.points[2]), ptY(el.points[2]));
+          ctx.moveTo(ptX(el.points[1]), ptY(el.points[1])); ctx.lineTo(ptX(el.points[3]), ptY(el.points[3]));
+          ctx.stroke();
+        }
+      } else if (t === "distance" || t === "xdistance" || t === "ydistance") {
+        // 二次元 2 点距离已由彩色测点层绘制，底图略过以免重叠
       } else if (Array.isArray(el.points) && el.points.length >= 2) {
         ctx.moveTo(ptX(el.points[0]), ptY(el.points[0]));
         for (let k = 1; k < el.points.length; k++) ctx.lineTo(ptX(el.points[k]), ptY(el.points[k]));
@@ -9919,6 +9978,9 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
             if (!pin) continue;
             if (pin.type === "line" && pin.u1 != null && pin.u2 != null) {
               expand(mapPt(pin.u1, pin.v1)); expand(mapPt(pin.u2, pin.v2));
+              if (pin.a1u != null && pin.a2u != null) {
+                expand(mapPt(pin.a1u, pin.a1v)); expand(mapPt(pin.a2u, pin.a2v));
+              }
             } else if (pin.u != null) {
               expand(mapPt(pin.u, pin.v));
             }
@@ -9932,12 +9994,12 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
           }
           if (Number.isFinite(x0) && x1 > x0) {
             const spanW = x1 - x0, spanH = Math.max(1, y1 - y0);
-            if (spanW < bw * 0.56 && spanH < bh * 0.56) {
-              const targetAsp = 1.45;
-              let w = Math.max(spanW * 1.55, bw * 0.34);
-              let h = Math.max(spanH * 2.4, w / targetAsp, bh * 0.34);
+            if (spanW < bw * 0.62 && spanH < bh * 0.62) {
+              const targetAsp = 1.42;
+              let w = Math.max(spanW * 1.32, bw * 0.34);
+              let h = Math.max(spanH * 1.38, w / targetAsp, bh * 0.34);
               w = Math.max(w, h * targetAsp);
-              if (w < bw * 0.88 && h < bh * 0.88) {
+              if (w < bw * 0.90 && h < bh * 0.90) {
                 cropW = Math.min(bw, w); cropH = Math.min(bh, h);
                 cropX = clamp((x0 + x1) / 2 - cropW / 2, 0, Math.max(0, bw - cropW));
                 cropY = clamp((y0 + y1) / 2 - cropH / 2, 0, Math.max(0, bh - cropH));
@@ -9958,33 +10020,81 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
         ctx.fillRect(0, 0, outW, outH);
         ctx.drawImage(base.cv, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
 
-        const pinR = clamp(Math.round(Math.min(outW, outH) * 0.022), 11, 17);
-        const fontPx = Math.max(10, Math.round(pinR * 0.92));
+        const pinR = clamp(Math.round(Math.min(outW, outH) * 0.0185), 11, 15);
+        const fontPx = Math.max(10, Math.round(pinR * 0.94));
 
-        // 第一步：先画所有测量线段与端点；同时收集标号位置做轻度防重叠错开
+        const drawArrowHead = (tip, from, col, len = 10, wid = 4.2) => {
+          const dx = tip.x - from.x, dy = tip.y - from.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 6) return;
+          const ux = dx / d, uy = dy / d, nx = -uy, ny = ux;
+          ctx.beginPath();
+          ctx.moveTo(tip.x, tip.y);
+          ctx.lineTo(tip.x - ux * len + nx * wid, tip.y - uy * len + ny * wid);
+          ctx.lineTo(tip.x - ux * len - nx * wid, tip.y - uy * len - ny * wid);
+          ctx.closePath();
+          ctx.fillStyle = col;
+          ctx.fill();
+        };
+
+        // 第一步：先画所有 CAD 尺寸界线、带箭头标注线与工件实测锚点
         const badges = [];
         (pins || []).forEach(p => {
           const color = (STATUS_META[p.status] || {}).color || "#2563eb";
           const pin = p.pin;
           if (!pin) return;
-          let ax = 0, ay = 0;
+          let ax = 0, ay = 0, barP1 = null, barP2 = null;
 
           if (pin.type === "line" && pin.u1 != null && pin.v1 != null && pin.u2 != null && pin.v2 != null) {
             const p1 = toOut(mapPt(pin.u1, pin.v1));
             const p2 = toOut(mapPt(pin.u2, pin.v2));
+            barP1 = p1; barP2 = p2;
+            const hasExt = pin.a1u != null && pin.a2u != null;
             ctx.save();
+            if (hasExt) {
+              const a1 = toOut(mapPt(pin.a1u, pin.a1v));
+              const a2 = toOut(mapPt(pin.a2u, pin.a2v));
+              // 标准机械制图尺寸界线（从工件实测边缘垂直引出至标注线，并做 6px 规范出头）
+              const extOver = (src, dst) => {
+                const d = Math.hypot(dst.x - src.x, dst.y - src.y) || 1;
+                return { x: dst.x + ((dst.x - src.x) / d) * 6, y: dst.y + ((dst.y - src.y) / d) * 6 };
+              };
+              const e1 = extOver(a1, p1), e2 = extOver(a2, p2);
+              ctx.strokeStyle = color;
+              ctx.globalAlpha = 0.52;
+              ctx.lineWidth = 1.35;
+              ctx.setLineDash([5, 3.5]);
+              ctx.beginPath();
+              ctx.moveTo(a1.x, a1.y); ctx.lineTo(e1.x, e1.y);
+              ctx.moveTo(a2.x, a2.y); ctx.lineTo(e2.x, e2.y);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.globalAlpha = 0.92;
+              // 工件真实边缘/圆心精密锚点
+              [a1, a2].forEach(ap => {
+                ctx.beginPath(); ctx.arc(ap.x, ap.y, 3.0, 0, Math.PI * 2);
+                ctx.fillStyle = color; ctx.fill();
+                ctx.lineWidth = 1.2; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+              });
+            }
+            ctx.globalAlpha = 1;
             ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = Math.max(3.6, pinR * 0.30);
+            ctx.lineWidth = Math.max(3.6, pinR * 0.28);
             ctx.lineCap = "round";
             ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
             ctx.strokeStyle = color;
-            ctx.lineWidth = Math.max(2.2, pinR * 0.17);
+            ctx.lineWidth = Math.max(2.0, pinR * 0.16);
             ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
-            [p1, p2].forEach(ep => {
-              ctx.beginPath(); ctx.arc(ep.x, ep.y, Math.max(3.2, pinR * 0.25), 0, Math.PI * 2);
-              ctx.fillStyle = color; ctx.fill();
-              ctx.lineWidth = 1.5; ctx.strokeStyle = "#ffffff"; ctx.stroke();
-            });
+            if (hasExt && Math.hypot(p2.x - p1.x, p2.y - p1.y) > 24) {
+              drawArrowHead(p1, p2, color, 10, 4.0);
+              drawArrowHead(p2, p1, color, 10, 4.0);
+            } else {
+              [p1, p2].forEach(ep => {
+                ctx.beginPath(); ctx.arc(ep.x, ep.y, Math.max(3.2, pinR * 0.24), 0, Math.PI * 2);
+                ctx.fillStyle = color; ctx.fill();
+                ctx.lineWidth = 1.5; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+              });
+            }
             ctx.restore();
             ax = (p1.x + p2.x) / 2;
             ay = (p1.y + p2.y) / 2;
@@ -9994,21 +10104,32 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
           } else {
             return;
           }
-          badges.push({ index: p.index, color, ax, ay, bx: ax, by: ay });
+          badges.push({ index: p.index, color, ax, ay, bx: ax, by: ay, p1: barP1, p2: barP2 });
         });
 
-        // 轻量碰撞避让：若多个 #N 标号落在同一中心线附近，自动微幅上下错开并用细引线连回真实测点
-        const minDist = pinR * 2.15;
+        // 轻量碰撞避让：优先沿当前尺寸标注线左右/上下滑动（保持圆牌牢牢压在对应尺寸线上），绝不轻易脱离标注线
+        const minDist = pinR * 2.10;
         for (let i = 0; i < badges.length; i++) {
           const b = badges[i];
-          let tries = 0;
-          while (tries < 14) {
-            const hit = badges.slice(0, i).some(o => Math.hypot(o.bx - b.bx, o.by - b.by) < minDist);
-            if (!hit) break;
-            tries++;
-            const ring = Math.ceil(tries / 2);
-            const sign = (tries % 2 === 1) ? -1 : 1;
-            b.by = clamp(b.ay + sign * ring * (pinR * 2.1), pinR + 6, outH - pinR - 6);
+          const collides = (cx, cy) => badges.slice(0, i).some(o => Math.hypot(o.bx - cx, o.by - cy) < minDist);
+          if (!collides(b.bx, b.by)) continue;
+          let placed = false;
+          if (b.p1 && b.p2 && Math.hypot(b.p2.x - b.p1.x, b.p2.y - b.p1.y) > pinR * 3.5) {
+            for (const t of [0.36, 0.64, 0.25, 0.75, 0.18, 0.82]) {
+              const cx = b.p1.x + (b.p2.x - b.p1.x) * t;
+              const cy = b.p1.y + (b.p2.y - b.p1.y) * t;
+              if (!collides(cx, cy)) { b.bx = cx; b.by = cy; b.ax = cx; b.ay = cy; placed = true; break; }
+            }
+          }
+          if (!placed) {
+            let tries = 0;
+            while (tries < 12) {
+              if (!collides(b.bx, b.by)) break;
+              tries++;
+              const ring = Math.ceil(tries / 2);
+              const sign = (tries % 2 === 1) ? -1 : 1;
+              b.by = clamp(b.ay + sign * ring * (pinR * 2.15), pinR + 6, outH - pinR - 6);
+            }
           }
         }
 
@@ -10107,18 +10228,25 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       const { cv: srcCv, cw: bw, ch: bh, mapPt } = baseObj;
       const color = (STATUS_META[status] || {}).color || "#2563eb";
       const aspect = outW / outH;
-      let cx = bw / 2, cy = bh / 2, p1 = null, p2 = null;
+      let cx = bw / 2, cy = bh / 2, p1 = null, p2 = null, a1 = null, a2 = null;
       let cropH = clamp(Math.min(bw, bh) * 0.26, 140, bh);
       let cropW = cropH * aspect;
 
       if (pin.type === "line" && pin.u1 != null && pin.v1 != null && pin.u2 != null && pin.v2 != null) {
         p1 = mapPt(pin.u1, pin.v1);
         p2 = mapPt(pin.u2, pin.v2);
-        cx = (p1.x + p2.x) / 2;
-        cy = (p1.y + p2.y) / 2;
-        const dx = Math.abs(p2.x - p1.x), dy = Math.abs(p2.y - p1.y);
-        cropW = Math.max(cropW, dx * 1.65 + 70);
-        cropH = Math.max(cropH, dy * 1.75 + 70, cropW / aspect);
+        if (pin.a1u != null && pin.a2u != null) {
+          a1 = mapPt(pin.a1u, pin.a1v);
+          a2 = mapPt(pin.a2u, pin.a2v);
+        }
+        const xs = a1 && a2 ? [p1.x, p2.x, a1.x, a2.x] : [p1.x, p2.x];
+        const ys = a1 && a2 ? [p1.y, p2.y, a1.y, a2.y] : [p1.y, p2.y];
+        const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+        cx = (minX + maxX) / 2;
+        cy = (minY + maxY) / 2;
+        const dx = maxX - minX, dy = maxY - minY;
+        cropW = Math.max(cropW, dx * 1.45 + 70);
+        cropH = Math.max(cropH, dy * 1.55 + 70, cropW / aspect);
         cropW = cropH * aspect;
       } else if (pin.u != null && pin.v != null) {
         const pt = mapPt(pin.u, pin.v);
@@ -10145,18 +10273,33 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       ctx.drawImage(srcCv, sx, sy, cropW, cropH, dx0, dy0, dw, dh);
 
       const toOut = pt => ({ x: dx0 + (pt.x - sx) * drawScale, y: dy0 + (pt.y - sy) * drawScale });
-      const oc = toOut({ x: cx, y: cy });
+      const oc = p1 && p2 ? toOut({ x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }) : toOut({ x: cx, y: cy });
 
       if (p1 && p2) {
         const o1 = toOut(p1), o2 = toOut(p2);
         ctx.save();
-        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 6; ctx.lineCap = "round";
+        if (a1 && a2) {
+          const oa1 = toOut(a1), oa2 = toOut(a2);
+          ctx.strokeStyle = color; ctx.globalAlpha = 0.72; ctx.lineWidth = 1.6;
+          ctx.setLineDash([5, 3]);
+          ctx.beginPath();
+          ctx.moveTo(oa1.x, oa1.y); ctx.lineTo(o1.x, o1.y);
+          ctx.moveTo(oa2.x, oa2.y); ctx.lineTo(o2.x, o2.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+          [oa1, oa2].forEach(ap => {
+            ctx.beginPath(); ctx.arc(ap.x, ap.y, 4.2, 0, Math.PI * 2);
+            ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+          });
+        }
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 5.6; ctx.lineCap = "round";
         ctx.beginPath(); ctx.moveTo(o1.x, o1.y); ctx.lineTo(o2.x, o2.y); ctx.stroke();
-        ctx.strokeStyle = color; ctx.lineWidth = 3.2;
+        ctx.strokeStyle = color; ctx.lineWidth = 3.0;
         ctx.beginPath(); ctx.moveTo(o1.x, o1.y); ctx.lineTo(o2.x, o2.y); ctx.stroke();
         [o1, o2].forEach(ep => {
-          ctx.beginPath(); ctx.arc(ep.x, ep.y, 5, 0, Math.PI * 2);
-          ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+          ctx.beginPath(); ctx.arc(ep.x, ep.y, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = "#ffffff"; ctx.stroke();
         });
         ctx.restore();
       } else {
