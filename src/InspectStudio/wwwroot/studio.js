@@ -2327,8 +2327,136 @@
     const hasBounds = Number.isFinite(minX) && Number.isFinite(maxX) && maxX > minX;
     const isStageCoords = hasBounds && (is2dCmm || minX < -300 || minY < -300 || maxX > Math.max(refWHint, 5472) * 1.15 || maxY > Math.max(refHHint, 3648) * 1.15);
     let refW = 5472, refH = 3648;
-    if (isStageCoords) {
-      // 将二次元机台全视野矢量坐标等比映射到 1600×1100 暗场全览画布（留 10% 边距）
+    let worldSpanText = "";
+
+    // 二次元（Uwc4000 等大行程机台）：drawListInfo 仅存各特征拍照时的局部相机像素（不含 XY 机台行程），
+    // 真实全局工件坐标保存在 ProcessListModelInfo（毫米 X/Y/R/Length/Dir + Coordinates 基准变换）中，按其精准重建 1:1 CAD 全景！
+    let rebuiltWorldMm = false;
+    if (isStageCoords && procById.size > 0) {
+      const mVal = (proc, key) => {
+        const hit = proc?.metrics?.find(m => m.key === key);
+        return hit && Number.isFinite(hit.value) ? hit.value : null;
+      };
+      // 查找工件坐标系建立节点（坐标1 / Coordinates）
+      let coordId = -1, origX = 0, origY = 0, coordAngRad = 0;
+      for (const el of elements) {
+        if (el.type === "Coordinates") {
+          const pr = procById.get(el.id);
+          const ox = mVal(pr, "X"), oy = mVal(pr, "Y"), oa = mVal(pr, "Angle");
+          if (ox != null && oy != null) {
+            coordId = el.id; origX = ox; origY = oy;
+            coordAngRad = ((oa || 0) * Math.PI) / 180;
+            break;
+          }
+        }
+      }
+      const toWorkpieceMm = (id, x, y) => {
+        if (coordId > 0 && id < coordId) {
+          const dx = x - origX, dy = y - origY;
+          const ca = Math.cos(-coordAngRad), sa = Math.sin(-coordAngRad);
+          return { x: dx * ca - dy * sa, y: dx * sa + dy * ca };
+        }
+        return { x, y };
+      };
+      const toWorkpieceDirRad = (id, dirDeg) => {
+        let d = (dirDeg || 0) * Math.PI / 180;
+        if (coordId > 0 && id < coordId) d -= coordAngRad;
+        return d;
+      };
+
+      const worldGeomById = new Map();
+      let wMinX = Infinity, wMinY = Infinity, wMaxX = -Infinity, wMaxY = -Infinity;
+      const pushWB = (x, y) => {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+        if (x < wMinX) wMinX = x; if (x > wMaxX) wMaxX = x;
+        if (y < wMinY) wMinY = y; if (y > wMaxY) wMaxY = y;
+      };
+
+      // 第一遍：按 ProcessListModelInfo 真实毫米坐标重建所有基础几何元素（圆 / 圆弧 / 直线 / 点 / 坐标）
+      for (const el of elements) {
+        const pr = procById.get(el.id);
+        if (!pr) continue;
+        const px = mVal(pr, "X"), py = mVal(pr, "Y");
+        if (px == null || py == null) continue;
+        const wp = toWorkpieceMm(el.id, px, py);
+        // CAD 世界坐标系 Y 轴朝上，画布 Y 轴朝下，取 wy = -wp.y
+        const wx = wp.x, wy = -wp.y;
+        if (el.type === "Circle" || el.type === "CircleArc") {
+          const rMm = mVal(pr, "R") ?? (mVal(pr, "D") != null ? mVal(pr, "D") / 2 : null);
+          if (rMm != null && rMm > 0) {
+            worldGeomById.set(el.id, { kind: el.type, cx: wx, cy: wy, r: rMm, pts: [{ x: wx, y: wy }] });
+            pushWB(wx - rMm, wy - rMm); pushWB(wx + rMm, wy + rMm);
+          }
+        } else if (el.type === "Line") {
+          const lenMm = mVal(pr, "Length") ?? 10;
+          const dirRad = toWorkpieceDirRad(el.id, mVal(pr, "Dir") ?? 0);
+          const hx = (lenMm / 2) * Math.cos(dirRad), hy = -(lenMm / 2) * Math.sin(dirRad);
+          const p0 = { x: wx - hx, y: wy - hy }, p1 = { x: wx + hx, y: wy + hy };
+          worldGeomById.set(el.id, { kind: "Line", cx: wx, cy: wy, pts: [p0, p1], dirRad });
+          pushWB(p0.x, p0.y); pushWB(p1.x, p1.y);
+        } else if (el.type === "Point" || el.type === "Coordinates") {
+          worldGeomById.set(el.id, { kind: el.type, cx: wx, cy: wy, pts: [{ x: wx, y: wy }] });
+          pushWB(wx, wy);
+        }
+      }
+
+      if (worldGeomById.size >= 3 && Number.isFinite(wMinX) && wMaxX > wMinX) {
+        rebuiltWorldMm = true;
+        const bwMm = Math.max(1, wMaxX - wMinX), bhMm = Math.max(1, wMaxY - wMinY);
+        worldSpanText = `${bwMm.toFixed(1)} × ${bhMm.toFixed(1)} mm`;
+        refW = 1600; refH = 1100;
+        const padX = 160, padY = 140;
+        const sc = Math.min((refW - padX * 2) / bwMm, (refH - padY * 2) / bhMm);
+        const ox = (refW - bwMm * sc) / 2 - wMinX * sc;
+        const oy = (refH - bhMm * sc) / 2 - wMinY * sc;
+        const mapW = p => ({ x: +(p.x * sc + ox).toFixed(2), y: +(p.y * sc + oy).toFixed(2) });
+
+        // 更新所有基础几何元素坐标到 1600×1100 统一工件坐标系
+        for (const el of elements) {
+          const wg = worldGeomById.get(el.id);
+          if (!wg) continue;
+          el.points = wg.pts.map(mapW);
+          const mc = mapW({ x: wg.cx, y: wg.cy });
+          el.cx = mc.x; el.cy = mc.y;
+          if (wg.r != null) el.radius = +(wg.r * sc).toFixed(2);
+          // ProcessListModelInfo 未保存圆弧起止角，重置为整圆参考避免弧角错误
+          if (el.type === "CircleArc") { el.startRadian = null; el.endRadian = null; }
+        }
+
+        // 第二遍：按 ParentsIDs 在统一毫米坐标系中精准重建所有距离 / 直径 / 半径 / 角度标注
+        for (const el of elements) {
+          if (worldGeomById.has(el.id)) continue;
+          const pIds = el.parents || [];
+          const gA = pIds.length >= 1 ? worldGeomById.get(pIds[0]) : null;
+          const gB = pIds.length >= 2 ? worldGeomById.get(pIds[1]) : null;
+          if (gA && gB) {
+            const a = mapW({ x: gA.cx, y: gA.cy }), b = mapW({ x: gB.cx, y: gB.cy });
+            if (el.type === "YDistance") {
+              const mx = +((a.x + b.x) / 2).toFixed(2);
+              // 若父特征是基准水平线（如构造线1），取另一父特征的 X 坐标做垂线
+              const useX = (gA.kind === "Line" && gB.kind !== "Line") ? b.x : ((gB.kind === "Line" && gA.kind !== "Line") ? a.x : mx);
+              el.points = [{ x: useX, y: a.y }, { x: useX, y: b.y }];
+              el.cx = useX; el.cy = +((a.y + b.y) / 2).toFixed(2);
+            } else if (el.type === "XDistance") {
+              const my = +((a.y + b.y) / 2).toFixed(2);
+              const useY = (gA.kind === "Line" && gB.kind !== "Line") ? b.y : ((gB.kind === "Line" && gA.kind !== "Line") ? a.y : my);
+              el.points = [{ x: a.x, y: useY }, { x: b.x, y: useY }];
+              el.cx = +((a.x + b.x) / 2).toFixed(2); el.cy = useY;
+            } else {
+              el.points = [a, b];
+              el.cx = +((a.x + b.x) / 2).toFixed(2); el.cy = +((a.y + b.y) / 2).toFixed(2);
+            }
+          } else if (gA) {
+            const a = mapW({ x: gA.cx, y: gA.cy });
+            el.points = [a];
+            el.cx = a.x; el.cy = a.y;
+          }
+        }
+      }
+    }
+
+    if (isStageCoords && !rebuiltWorldMm) {
+      // 兜底：若 .jx 不含 ProcessListModelInfo 毫米坐标，则按原包围盒归一化到 1600×1100
       refW = 1600; refH = 1100;
       const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
       const pad = 110;
@@ -2343,13 +2471,13 @@
         if (el.radius1 != null) el.radius1 = +(el.radius1 * sc).toFixed(2);
         if (el.radius2 != null) el.radius2 = +(el.radius2 * sc).toFixed(2);
       }
-    } else if (refWHint > 0 && refHHint > 0 && maxX <= refWHint * 1.05 && maxY <= refHHint * 1.05) {
+    } else if (!isStageCoords && refWHint > 0 && refHHint > 0 && maxX <= refWHint * 1.05 && maxY <= refHHint * 1.05) {
       refW = refWHint; refH = refHHint;
-    } else if (hasBounds && (maxX > 5472 || maxY > 3648)) {
+    } else if (!isStageCoords && hasBounds && (maxX > 5472 || maxY > 3648)) {
       refW = Math.ceil(maxX * 1.05); refH = Math.ceil(maxY * 1.05);
     }
 
-    return { name: fileName || "program.jx", refW, refH, mmPerPx, is2dCmm, isStageCoords, tplXform, showLayer: true, showLabels: true, elements };
+    return { name: fileName || "program.jx", refW, refH, mmPerPx, is2dCmm, isStageCoords, worldSpanText, tplXform, showLayer: true, showLabels: true, elements };
   }
 
   function fitJxRigid2D(pairs) {
@@ -2664,14 +2792,15 @@
     }
 
     // 左上角专业图框角标
-    ctx.fillStyle = "rgba(15,23,42,0.82)";
-    ctx.fillRect(24, 20, 440, 42);
-    ctx.strokeStyle = "rgba(56,189,248,0.35)";
+    const titleStr = `二次元全视野测量矢量图 · ${jx.name}${jx.worldSpanText ? ` · ${jx.worldSpanText}` : ""} (${jx.elements.length} 特征)`;
+    ctx.fillStyle = "rgba(15,23,42,0.88)";
+    ctx.fillRect(24, 20, Math.min(W - 48, Math.max(460, titleStr.length * 13 + 36)), 42);
+    ctx.strokeStyle = "rgba(56,189,248,0.45)";
     ctx.lineWidth = 1.2;
-    ctx.strokeRect(24, 20, 440, 42);
+    ctx.strokeRect(24, 20, Math.min(W - 48, Math.max(460, titleStr.length * 13 + 36)), 42);
     ctx.fillStyle = "#93c5fd";
     ctx.font = "bold 16px 'Microsoft YaHei', sans-serif";
-    ctx.fillText(`二次元全视野测量矢量图 · ${jx.name} (${jx.elements.length} 特征)`, 38, 46);
+    ctx.fillText(titleStr, 38, 46);
     return cv.toDataURL("image/png");
   }
 
@@ -2689,14 +2818,9 @@
     const rw = Math.max(1, (jx && jx.refW) || imgW || 5472);
     const rh = Math.max(1, (jx && jx.refH) || imgH || 3648);
     const isDist = elem.type === "Distance" || elem.type === "XDistance" || elem.type === "YDistance";
+    // 始终将实测标点线段锚定在工件真实测量端点 [p0, p1] 上，绝不漂浮在视野外空白处
     if ((elem.type === "Line" || isDist) && elem.points && elem.points.length >= 2) {
-      let p1 = elem.points[0], p2 = elem.points[1];
-      // 若距离标注自带清晰的错层标注线 [p2, p3] 且完全位于视野安全区内，优先将标号落在错层标注线上，避免多条平行尺寸标号堆叠
-      if (isDist && elem.points.length >= 4) {
-        const q1 = elem.points[2], q2 = elem.points[3];
-        const inSafe = p => p.x >= rw * 0.08 && p.x <= rw * 0.92 && p.y >= rh * 0.08 && p.y <= rh * 0.92;
-        if (inSafe(q1) && inSafe(q2)) { p1 = q1; p2 = q2; }
-      }
+      const p1 = elem.points[0], p2 = elem.points[1];
       return {
         type: "line",
         u1: clamp(p1.x / rw, 0.005, 0.995), v1: clamp(p1.y / rh, 0.005, 0.995),
@@ -9569,67 +9693,143 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     return { cv, cw, ch, nw, nh, rad, cos, sin, s, flipX, mapPt };
   }
 
-  function bakeAnnotatedImageForPdf({ src, img = null, rot = 0, flipX = false, pins = [], jx = null, bg = "#f8fafc", baseObj = null }) {
+  function bakeAnnotatedImageForPdf({ src, img = null, rot = 0, flipX = false, pins = [], jx = null, bg = "#f8fafc", baseObj = null, autoCropSmall = false }) {
     return new Promise(async resolve => {
       try {
-        const base = baseObj || createRotatedBaseForPdf(img || await loadHtmlImageAsync(src), { rot, flipX, jx, bg, maxSide: 1500 });
+        const base = baseObj || createRotatedBaseForPdf(img || await loadHtmlImageAsync(src), { rot, flipX, jx, bg, maxSide: 1800 });
         if (!base) return resolve(src || "");
-        const { cw, ch, mapPt } = base;
-        const cv = document.createElement("canvas");
-        cv.width = cw; cv.height = ch;
-        const ctx = cv.getContext("2d");
-        ctx.drawImage(base.cv, 0, 0);
+        const { cw: bw, ch: bh, mapPt } = base;
 
-        const pinR = clamp(Math.round(Math.min(cw, ch) * 0.025), 11, 18);
+        // 智能小工件自动取景：在大视野（如 5472×3648）中若被测工件仅占画面不足 55%，自动放大居中裁切，确保每个轮廓与标点清晰可辨
+        let cropX = 0, cropY = 0, cropW = bw, cropH = bh;
+        if (autoCropSmall && (pins || []).length >= 1) {
+          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+          const expand = pt => {
+            if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return;
+            if (pt.x < x0) x0 = pt.x; if (pt.x > x1) x1 = pt.x;
+            if (pt.y < y0) y0 = pt.y; if (pt.y > y1) y1 = pt.y;
+          };
+          for (const p of pins) {
+            const pin = p.pin;
+            if (!pin) continue;
+            if (pin.type === "line" && pin.u1 != null && pin.u2 != null) {
+              expand(mapPt(pin.u1, pin.v1)); expand(mapPt(pin.u2, pin.v2));
+            } else if (pin.u != null) {
+              expand(mapPt(pin.u, pin.v));
+            }
+          }
+          if (jx && !jx.isStageCoords && Array.isArray(jx.elements)) {
+            const rw = Math.max(1, jx.refW || base.nw), rh = Math.max(1, jx.refH || base.nh);
+            for (const el of jx.elements) {
+              if (/Distance|Coordinates/i.test(el.type)) continue;
+              for (const pt of (el.points || [])) expand(mapPt(pt.x / rw, pt.y / rh));
+            }
+          }
+          if (Number.isFinite(x0) && x1 > x0) {
+            const spanW = x1 - x0, spanH = Math.max(1, y1 - y0);
+            if (spanW < bw * 0.56 && spanH < bh * 0.56) {
+              const targetAsp = 1.45;
+              let w = Math.max(spanW * 1.55, bw * 0.34);
+              let h = Math.max(spanH * 2.4, w / targetAsp, bh * 0.34);
+              w = Math.max(w, h * targetAsp);
+              if (w < bw * 0.88 && h < bh * 0.88) {
+                cropW = Math.min(bw, w); cropH = Math.min(bh, h);
+                cropX = clamp((x0 + x1) / 2 - cropW / 2, 0, Math.max(0, bw - cropW));
+                cropY = clamp((y0 + y1) / 2 - cropH / 2, 0, Math.max(0, bh - cropH));
+              }
+            }
+          }
+        }
+
+        const outW = Math.min(1440, Math.max(960, Math.round(cropW)));
+        const outH = Math.round(outW * (cropH / Math.max(1, cropW)));
+        const drawSc = outW / Math.max(1, cropW);
+        const toOut = pt => ({ x: (pt.x - cropX) * drawSc, y: (pt.y - cropY) * drawSc });
+
+        const cv = document.createElement("canvas");
+        cv.width = outW; cv.height = outH;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, outW, outH);
+        ctx.drawImage(base.cv, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
+
+        const pinR = clamp(Math.round(Math.min(outW, outH) * 0.022), 11, 17);
         const fontPx = Math.max(10, Math.round(pinR * 0.92));
 
+        // 第一步：先画所有测量线段与端点；同时收集标号位置做轻度防重叠错开
+        const badges = [];
         (pins || []).forEach(p => {
           const color = (STATUS_META[p.status] || {}).color || "#2563eb";
           const pin = p.pin;
           if (!pin) return;
-          let bx = 0, by = 0;
+          let ax = 0, ay = 0;
 
           if (pin.type === "line" && pin.u1 != null && pin.v1 != null && pin.u2 != null && pin.v2 != null) {
-            const p1 = mapPt(pin.u1, pin.v1);
-            const p2 = mapPt(pin.u2, pin.v2);
+            const p1 = toOut(mapPt(pin.u1, pin.v1));
+            const p2 = toOut(mapPt(pin.u2, pin.v2));
             ctx.save();
             ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = Math.max(4, pinR * 0.34);
+            ctx.lineWidth = Math.max(3.6, pinR * 0.30);
             ctx.lineCap = "round";
             ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
             ctx.strokeStyle = color;
-            ctx.lineWidth = Math.max(2.4, pinR * 0.19);
+            ctx.lineWidth = Math.max(2.2, pinR * 0.17);
             ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
             [p1, p2].forEach(ep => {
-              ctx.beginPath(); ctx.arc(ep.x, ep.y, Math.max(3.5, pinR * 0.28), 0, Math.PI * 2);
+              ctx.beginPath(); ctx.arc(ep.x, ep.y, Math.max(3.2, pinR * 0.25), 0, Math.PI * 2);
               ctx.fillStyle = color; ctx.fill();
-              ctx.lineWidth = 1.6; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+              ctx.lineWidth = 1.5; ctx.strokeStyle = "#ffffff"; ctx.stroke();
             });
             ctx.restore();
-            bx = (p1.x + p2.x) / 2;
-            by = (p1.y + p2.y) / 2;
+            ax = (p1.x + p2.x) / 2;
+            ay = (p1.y + p2.y) / 2;
           } else if (pin.u != null && pin.v != null) {
-            const pt = mapPt(pin.u, pin.v);
-            bx = pt.x; by = pt.y;
+            const pt = toOut(mapPt(pin.u, pin.v));
+            ax = pt.x; ay = pt.y;
           } else {
             return;
           }
+          badges.push({ index: p.index, color, ax, ay, bx: ax, by: ay });
+        });
 
+        // 轻量碰撞避让：若多个 #N 标号落在同一中心线附近，自动微幅上下错开并用细引线连回真实测点
+        const minDist = pinR * 2.15;
+        for (let i = 0; i < badges.length; i++) {
+          const b = badges[i];
+          let tries = 0;
+          while (tries < 14) {
+            const hit = badges.slice(0, i).some(o => Math.hypot(o.bx - b.bx, o.by - b.by) < minDist);
+            if (!hit) break;
+            tries++;
+            const ring = Math.ceil(tries / 2);
+            const sign = (tries % 2 === 1) ? -1 : 1;
+            b.by = clamp(b.ay + sign * ring * (pinR * 2.1), pinR + 6, outH - pinR - 6);
+          }
+        }
+
+        // 第二步：绘制引线与高对比编号圆牌
+        for (const b of badges) {
           ctx.save();
+          if (Math.hypot(b.bx - b.ax, b.by - b.ay) > pinR * 0.8) {
+            ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.6;
+            ctx.beginPath(); ctx.moveTo(b.ax, b.ay); ctx.lineTo(b.bx, b.by); ctx.stroke();
+            ctx.strokeStyle = b.color; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(b.ax, b.ay); ctx.lineTo(b.bx, b.by); ctx.stroke();
+          }
           ctx.beginPath();
-          ctx.arc(bx, by, pinR + 3, 0, Math.PI * 2);
-          ctx.fillStyle = color + "33";
+          ctx.arc(b.bx, b.by, pinR + 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = b.color + "33";
           ctx.fill();
 
           ctx.beginPath();
-          ctx.arc(bx, by, pinR, 0, Math.PI * 2);
-          ctx.fillStyle = color;
+          ctx.arc(b.bx, b.by, pinR, 0, Math.PI * 2);
+          ctx.fillStyle = b.color;
           ctx.shadowColor = "rgba(15,23,42,0.32)";
-          ctx.shadowBlur = 6;
+          ctx.shadowBlur = 5;
           ctx.shadowOffsetY = 2;
           ctx.fill();
           ctx.shadowColor = "transparent";
-          ctx.lineWidth = Math.max(2, pinR * 0.16);
+          ctx.lineWidth = Math.max(1.8, pinR * 0.15);
           ctx.strokeStyle = "#ffffff";
           ctx.stroke();
 
@@ -9637,9 +9837,9 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
           ctx.font = `800 ${fontPx}px "Segoe UI","Microsoft YaHei",sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText(String(p.index), bx, by + 0.5);
+          ctx.fillText(String(b.index), b.bx, b.by + 0.5);
           ctx.restore();
-        });
+        }
 
         resolve(cv.toDataURL("image/jpeg", 0.92));
       } catch {
@@ -9655,7 +9855,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       const color = (STATUS_META[status] || {}).color || "#2563eb";
       const aspect = outW / outH;
       let cx = bw / 2, cy = bh / 2, p1 = null, p2 = null;
-      let cropH = clamp(Math.min(bw, bh) * 0.44, 150, bh);
+      let cropH = clamp(Math.min(bw, bh) * 0.26, 140, bh);
       let cropW = cropH * aspect;
 
       if (pin.type === "line" && pin.u1 != null && pin.v1 != null && pin.u2 != null && pin.v2 != null) {
@@ -9664,8 +9864,8 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
         cx = (p1.x + p2.x) / 2;
         cy = (p1.y + p2.y) / 2;
         const dx = Math.abs(p2.x - p1.x), dy = Math.abs(p2.y - p1.y);
-        cropW = Math.max(cropW, dx * 1.95 + 60);
-        cropH = Math.max(cropH, dy * 1.95 + 60, cropW / aspect);
+        cropW = Math.max(cropW, dx * 1.65 + 70);
+        cropH = Math.max(cropH, dy * 1.75 + 70, cropW / aspect);
         cropW = cropH * aspect;
       } else if (pin.u != null && pin.v != null) {
         const pt = mapPt(pin.u, pin.v);
@@ -11597,7 +11797,7 @@ ${boundaryPageHtml}
       const shotRaw = await toDataUrl(v.right?.src || (v.shots?.[0]?.src || ""));
       const shotImg = await loadHtmlImageAsync(shotRaw);
       const rightBase = shotImg
-        ? createRotatedBaseForPdf(shotImg, { rot: v.right?.rot || 0, flipX: !!v.right?.flipX, jx: v.jx || null, bg: "#0f172a", maxSide: 1400 })
+        ? createRotatedBaseForPdf(shotImg, { rot: v.right?.rot || 0, flipX: !!v.right?.flipX, jx: v.jx || null, bg: "#0f172a", maxSide: 2200 })
         : null;
 
       // 预缓存本面其他截图（若个别测项绑定了其他 shotId）
@@ -11723,7 +11923,7 @@ ${boundaryPageHtml}
       const rightPins = faceItems.filter(x => x.rightPin).map(x => ({ index: x.index, status: x.status, pin: x.rightPin }));
 
       const bakedBp = bpBase ? await bakeAnnotatedImageForPdf({ baseObj: bpBase, pins: leftPins, bg: "#ffffff" }) : "";
-      const bakedShot = rightBase ? await bakeAnnotatedImageForPdf({ baseObj: rightBase, pins: rightPins, bg: "#0f172a" }) : "";
+      const bakedShot = rightBase ? await bakeAnnotatedImageForPdf({ baseObj: rightBase, pins: rightPins, jx: v.jx || null, bg: "#0f172a", autoCropSmall: true }) : "";
       const samplePhoto = v.samplePhoto ? await resizeDataUrlForPptxAsync(v.samplePhoto, 960, 0.88) : "";
 
       const faceMaxTrials = v.maxTrials || faceItems.reduce((m, x) => Math.max(m, (x.trials || []).length), 0);
