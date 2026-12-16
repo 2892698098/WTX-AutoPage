@@ -1749,8 +1749,48 @@
     const rad = Math.abs((p.rot || 0) * Math.PI / 180);
     const bw = Math.abs(p.w * Math.cos(rad)) + Math.abs(p.h * Math.sin(rad));
     const bh = Math.abs(p.w * Math.sin(rad)) + Math.abs(p.h * Math.cos(rad));
-    p.scale = clamp(Math.min(vw / bw, vh / bh), 0.08, 6);
+    const baseScale = clamp(Math.min(vw / bw, vh / bh), 0.08, 6);
+    p.scale = baseScale;
     p.tx = 0; p.ty = 0;
+
+    // 若右图是闪测仪大视野原图且被测工件占比不足 50%，自动放大居中聚焦工件，避免小零件被缩成一团
+    if (side === "right") {
+      const v = activeView();
+      const jx = v?.jx;
+      const isRealFovShot = !!(jx && !jx.isStageCoords && Array.isArray(jx.elements) && jx.elements.length);
+      if (isRealFovShot && Math.abs(p.rot || 0) < 1) {
+        const rw = Math.max(1, jx.refW || p.w), rh = Math.max(1, jx.refH || p.h);
+        let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+        const addUV = (u, vv) => {
+          if (!Number.isFinite(u) || !Number.isFinite(vv)) return;
+          if (u < u0) u0 = u; if (u > u1) u1 = u;
+          if (vv < v0) v0 = vv; if (vv > v1) v1 = vv;
+        };
+        for (const el of jx.elements) {
+          if (/Distance|Coordinates/i.test(el.type)) continue;
+          for (const pt of (el.points || [])) addUV(pt.x / rw, pt.y / rh);
+        }
+        for (const it of (v.items || [])) {
+          const pin = it.rightPin;
+          if (!pin) continue;
+          if (pin.type === "line" && pin.u1 != null) { addUV(pin.u1, pin.v1); addUV(pin.u2, pin.v2); }
+          else if (pin.u != null) addUV(pin.u, pin.v);
+        }
+        if (Number.isFinite(u0) && u1 > u0 && (u1 - u0) < 0.48 && (v1 - v0) < 0.48) {
+          const spanW = Math.max(0.08, (u1 - u0) * 1.55) * p.w;
+          const spanH = Math.max(0.08, (v1 - v0) * 2.15) * p.h;
+          const targetS = clamp(Math.min(vw / spanW, vh / spanH), baseScale, baseScale * 4.2);
+          if (targetS > baseScale * 1.25) {
+            p.scale = targetS;
+            const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+            const dx = (cu - 0.5) * p.w * (p.flipX ? -1 : 1);
+            const dy = (cv - 0.5) * p.h;
+            p.tx = -dx * p.scale;
+            p.ty = -dy * p.scale;
+          }
+        }
+      }
+    }
   }
 
   function focusPin(side, pin) {
@@ -2376,6 +2416,11 @@
       for (const el of elements) {
         const pr = procById.get(el.id);
         if (!pr) continue;
+        // 坐标系节点本身即工件基准原点 (0, 0)，不能留作机台绝对坐标以免拉爆工件包围盒！
+        if (el.type === "Coordinates") {
+          worldGeomById.set(el.id, { kind: "Coordinates", cx: 0, cy: 0, pts: [{ x: 0, y: 0 }] });
+          continue;
+        }
         const px = mVal(pr, "X"), py = mVal(pr, "Y");
         if (px == null || py == null) continue;
         const wp = toWorkpieceMm(el.id, px, py);
@@ -2394,7 +2439,7 @@
           const p0 = { x: wx - hx, y: wy - hy }, p1 = { x: wx + hx, y: wy + hy };
           worldGeomById.set(el.id, { kind: "Line", cx: wx, cy: wy, pts: [p0, p1], dirRad });
           pushWB(p0.x, p0.y); pushWB(p1.x, p1.y);
-        } else if (el.type === "Point" || el.type === "Coordinates") {
+        } else if (el.type === "Point") {
           worldGeomById.set(el.id, { kind: el.type, cx: wx, cy: wy, pts: [{ x: wx, y: wy }] });
           pushWB(wx, wy);
         }
@@ -3956,7 +4001,8 @@
     const svg = $("rightJxSvg");
     if (!svg) return;
     const v = activeView(), p = v.right, jx = v.jx;
-    if (!jx || !jx.elements?.length || jx.showLayer === false || !p.w || !p.h) {
+    const isWfShot = /^二次元全视野矢量图_/.test(p.name || "");
+    if (!jx || !jx.elements?.length || jx.showLayer === false || !p.w || !p.h || (jx.isStageCoords && !isWfShot)) {
       svg.classList.remove("has-sel");
       svg.innerHTML = "";
       return;
@@ -3985,7 +4031,7 @@
       const pts = (e.points || []).map(pt => ({ x: pt.x * sx, y: pt.y * sy }));
       let shapes = "", haloHov = "", haloSel = "", lx = e.cx * sx, ly = e.cy * sy;
 
-      if (e.type === "Circle" && pts.length >= 1) {
+      if ((e.type === "Circle" || e.type === "CircleArc") && pts.length >= 1 && (e.radius || 0) > 0) {
         const cx = pts[0].x, cy = pts[0].y, r = (e.radius || 0) * ((sx + sy) / 2);
         const crS = crossR * 1.5;
         shapes = `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="none" stroke="${col}" stroke-width="${sw(2.2)}"/>
@@ -4059,7 +4105,7 @@
             <text x="0" y="0.5" fill="#ffffff" font-size="13.5" font-weight="800" font-family="Microsoft YaHei,Consolas,sans-serif">${esc(valTxt)}</text>
           </g>`;
         } else {
-          lblSvg = `<g transform="translate(${lx.toFixed(2)},${ly.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
+          lblSvg = `<g class="jx-lbl-idle" transform="translate(${lx.toFixed(2)},${ly.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
             <text x="0" y="0" fill="${boundIt ? "#93c5fd" : col}" font-size="13" font-weight="700" font-family="Microsoft YaHei,Consolas,sans-serif" paint-order="stroke" stroke="#0b0e12" stroke-width="3.8" stroke-linejoin="round">${esc(valTxt)}</text>
           </g>`;
         }
@@ -5143,18 +5189,40 @@
       const inlinedShots = [];
       const shotList = v.shots.length ? v.shots : (v.right.src ? [{ id: "sh0", src: v.right.src, name: v.right.name }] : []);
       for (const s of shotList) {
-        inlinedShots.push({ id: s.id, name: s.name, src: await toDataUrl(s.src) });
+        const isWf = /^二次元全视野矢量图_/.test(s.name || "");
+        inlinedShots.push({
+          id: s.id,
+          name: s.name,
+          kind: isWf ? "wf" : "camera",
+          label: isWf ? "全景矢量" : (v.jx?.isStageCoords ? "镜头实拍" : "实测原图"),
+          src: await toDataUrl(s.src)
+        });
+      }
+      let samplePhotoInline = "";
+      if (v.samplePhoto && v.samplePhoto.length > 20) {
+        samplePhotoInline = await resizeDataUrlForPptxAsync(v.samplePhoto, 1400, 0.90) || await toDataUrl(v.samplePhoto);
+        if (samplePhotoInline) {
+          inlinedShots.push({
+            id: "sh_sp_" + v.id,
+            name: v.samplePhotoName || `${v.name}样品实物照`,
+            kind: "sample",
+            label: "样品实物",
+            src: samplePhotoInline
+          });
+        }
       }
       exportViews.push({
         id: v.id, name: v.name, rot: v.right.rot || 0, flipX: !!v.right.flipX,
         activeShotId: v.activeShotId || (inlinedShots[0]?.id || ""),
         shots: inlinedShots,
+        samplePhoto: samplePhotoInline,
         itemCount: v.items.length,
         jx: (v.jx && v.jx.elements?.length) ? {
           name: v.jx.name || "program.jx",
           refW: v.jx.refW || v.right.w || 5472,
           refH: v.jx.refH || v.right.h || 3648,
           mmPerPx: v.jx.mmPerPx || 0,
+          isStageCoords: !!v.jx.isStageCoords,
           showLayer: v.jx.showLayer !== false,
           showLabels: v.jx.showLabels !== false,
           elements: v.jx.elements
@@ -5207,6 +5275,9 @@
         : await loadModelAssetDataUrlAsync(fn);
     }
     const heroPosterSrc = modelImgs[modelInfo.img] || modelImgs["scc100-hero.webp"] || "";
+    const coverSampleView = exportViews.find(v => v.samplePhoto) || null;
+    const coverSampleSrc = coverSampleView ? coverSampleView.samplePhoto : "";
+    const coverSampleShotId = coverSampleView ? ("sh_sp_" + coverSampleView.id) : "";
     const model3dUrls = {};
     if (want3d && isPreview) {
       for (const [k, m] of Object.entries(MODELS_DB)) {
@@ -5319,6 +5390,12 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .home-mach-box{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px 10px 8px;border-radius:15px;background:radial-gradient(circle at 50% 45%,rgba(219,234,254,.55),rgba(255,255,255,.85) 75%);border:1px solid rgba(255,255,255,.9);cursor:pointer;transition:transform .18s}
 .home-mach-box:hover{transform:translateY(-2px)}
 .home-mach-box img{max-height:190px;max-width:90%;object-fit:contain;filter:drop-shadow(0 12px 18px rgba(15,23,42,.15))}
+.home-visual-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.home-sample-box{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:6px;padding:10px 10px 8px;border-radius:15px;background:linear-gradient(155deg,#f8fafc,#eef2f7);border:1px solid rgba(148,163,184,.28);cursor:pointer;overflow:hidden;transition:transform .18s,border-color .18s}
+.home-sample-box:hover{transform:translateY(-2px);border-color:var(--blue-b)}
+.home-sample-box img{width:100%;height:152px;object-fit:cover;border-radius:10px;box-shadow:0 6px 14px rgba(15,23,42,.12)}
+.home-visual-pair .home-mach-box img{max-height:152px}
+html[data-ui="industrial"] .home-sample-box{border-radius:7px;background:#f5f7fa;border-color:#d8dfe8}
 .home-mach-cap{text-align:center}
 .home-mach-cap strong{display:block;font-size:14.5px;font-weight:900;color:var(--navy)}
 .home-mach-cap span{font-size:11.5px;color:var(--muted);font-weight:600}
@@ -5436,15 +5513,27 @@ body.is-col-resizing,body.is-col-resizing *{cursor:col-resize!important;user-sel
 .rp-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:3}
 .rp-jx-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:2}
 .rp-jx-elem{pointer-events:all;cursor:pointer;transition:opacity .15s ease}
-.rp-jx-svg.has-sel .rp-jx-elem:not(.is-act):not(:hover){opacity:.42}
+.rp-jx-svg.has-sel .rp-jx-elem:not(.is-act):not(:hover){opacity:.48}
 .rp-jx-elem .rp-jx-halo-hov,.rp-jx-elem .rp-jx-halo-sel{opacity:0;pointer-events:none;transition:opacity .14s ease}
+.rp-jx-elem .rp-jx-lbl{transition:opacity .14s ease}
+.rp-jx-elem:not(.is-act):not(:hover) .rp-jx-lbl{opacity:0;pointer-events:none}
 .rp-jx-elem:hover:not(.is-act) .rp-jx-halo-hov{opacity:1}
 .rp-jx-elem.is-act .rp-jx-halo-sel{opacity:1}
 @keyframes rpJxPulse{0%,100%{stroke-opacity:.52}50%{stroke-opacity:.20}}
 .rp-jx-elem.is-act .rp-jx-pulse{animation:rpJxPulse 1.5s ease-in-out infinite}
-.rp-pin-dot{position:absolute;transform-origin:center center;width:24px;height:24px;border-radius:50%;border:2px solid #fff;color:#fff;font-size:12px;font-weight:800;font-family:Consolas,"Cascadia Mono",monospace;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;z-index:4;box-shadow:0 2px 6px rgba(15,23,42,.38);transition:width .12s,height .12s,box-shadow .12s,opacity .12s}
+.rp-pin-dot{position:absolute;transform-origin:center center;width:21px;height:21px;border-radius:50%;border:1.8px solid #fff;color:#fff;font-size:11px;font-weight:800;font-family:Consolas,"Cascadia Mono",monospace;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;z-index:4;box-shadow:0 2px 6px rgba(15,23,42,.38);transition:width .12s,height .12s,box-shadow .12s,opacity .12s}
 .rp-pin-dot:hover{z-index:7;opacity:1!important;box-shadow:0 0 0 5px rgba(37,99,235,.28),0 3px 10px rgba(15,23,42,.45)}
-.rp-pin-dot.is-act{width:30px;height:30px;font-size:13.5px;z-index:9;opacity:1!important;box-shadow:0 0 0 6px rgba(37,99,235,.34),0 4px 14px rgba(15,23,42,.5)}
+.rp-pin-dot.is-act{width:27px;height:27px;font-size:12.5px;z-index:9;opacity:1!important;box-shadow:0 0 0 6px rgba(37,99,235,.34),0 4px 14px rgba(15,23,42,.5)}
+.rp-shot-seg{margin-left:0;flex:none}
+.rp-shot-seg button{padding:2px 7px;font-size:11px;font-weight:700;white-space:nowrap}
+.rp-pip-dock{position:absolute;right:12px;bottom:12px;z-index:18;display:flex;align-items:flex-end;gap:8px;pointer-events:auto}
+.rp-pip-card{position:relative;display:flex;flex-direction:column;width:136px;padding:4px;border-radius:10px;background:rgba(15,23,42,.86);border:1.5px solid rgba(148,163,184,.48);box-shadow:0 10px 24px rgba(2,6,23,.48);cursor:pointer;transition:transform .16s,border-color .16s,box-shadow .16s;backdrop-filter:blur(10px);color:#f8fafc;text-align:left}
+.rp-pip-card:hover{transform:translateY(-2px);border-color:#38bdf8;box-shadow:0 14px 28px rgba(14,165,233,.32)}
+.rp-pip-card img{width:100%;height:84px;object-fit:cover;border-radius:6px;background:#0b1220;display:block}
+.rp-pip-cap{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 3px 1px;font-size:11px;font-weight:700;color:#e2e8f0;white-space:nowrap}
+.rp-pip-cap em{font-style:normal;color:#38bdf8;font-size:10px}
+.rp-pip-back{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;background:rgba(15,23,42,.88);border:1.5px solid rgba(56,189,248,.65);color:#f8fafc;font-size:12px;font-weight:800;cursor:pointer;box-shadow:0 8px 20px rgba(2,6,23,.40);backdrop-filter:blur(10px);transition:background .15s,transform .15s}
+.rp-pip-back:hover{background:#2563eb;border-color:#93c5fd;transform:translateY(-1px)}
 @keyframes rpJumpPing{0%{box-shadow:0 0 0 4px rgba(37,99,235,.65),0 0 0 0 rgba(56,189,248,.85)}65%{box-shadow:0 0 0 12px rgba(37,99,235,.18),0 0 0 24px rgba(56,189,248,0)}100%{box-shadow:0 0 0 6px rgba(37,99,235,.34),0 4px 14px rgba(15,23,42,.5)}}
 .rp-pin-dot.is-jump-ping{animation:rpJumpPing .78s cubic-bezier(.16,1,.3,1)}
 
@@ -6566,13 +6655,28 @@ html[data-ui="industrial"] .emo-pfx{display:none}
           </section>
 
           <aside class="card home-side-card">
-            <div class="home-mach-box" data-go-page="3" title="点击进入设备选型与 3D 展厅">
+            ${coverSampleSrc ? `<div class="home-visual-pair">
+              <div class="home-sample-box" data-go-sample="${esc(coverSampleShotId)}" title="点击放大查看待测样品实物实拍图">
+                <img src="${coverSampleSrc}" alt="${esc(sample)} 样品实物实拍"/>
+                <div class="home-mach-cap">
+                  <strong>样品实拍</strong>
+                  <span>点击查看高清实物照</span>
+                </div>
+              </div>
+              <div class="home-mach-box" data-go-page="3" title="点击进入设备选型与 3D 展厅">
+                ${heroPosterSrc ? `<img src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/>` : ""}
+                <div class="home-mach-cap">
+                  <strong>${esc(modelInfo.code)}</strong>
+                  <span>${esc(modelInfo.rangeShort)}</span>
+                </div>
+              </div>
+            </div>` : `<div class="home-mach-box" data-go-page="3" title="点击进入设备选型与 3D 展厅">
               ${heroPosterSrc ? `<img src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/>` : ""}
               <div class="home-mach-cap">
                 <strong>${esc(modelInfo.code)}</strong>
                 <span>${esc(modelInfo.short)} · ${esc(modelInfo.rangeShort)}</span>
               </div>
-            </div>
+            </div>`}
             <div class="home-meta-tbl">
               <div class="home-meta-cell"><span>客户单位</span><strong title="${esc(customer)}">${esc(customer)}</strong></div>
               <div class="home-meta-cell"><span>待测样品</span><strong title="${esc(sample)}">${esc(sample)}</strong></div>
@@ -6680,6 +6784,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
             <div class="rp-pane rp-pane-right" id="rp-pane-right" style="${hasAnyShot ? "" : "display:none"}">
               <div class="rp-pane-head">
                 <span class="rp-pane-title" id="rp-right-head">📷 测量实景</span>
+                <div class="seg rp-shot-seg" id="rp-shot-seg" style="display:none;"></div>
                 <div class="rp-pane-tools" id="rp-tools-right">
                   <div class="rp-global-tools" id="rp-global-tools">
                     <div class="seg" id="rp-face-seg"></div>
@@ -6997,6 +7102,38 @@ function cancelCamAnim() {
   });
 }
 
+function computeRightAutoFrame() {
+  const v = curView(), sh = curShot(v), c = cam.right;
+  if (!v || !sh || sh.kind !== "camera" || !c.baseW || !c.baseH || Math.abs(c.rot || 0) > 1) return null;
+  const jx = v.jx;
+  if (!jx || jx.isStageCoords) return null;
+  const rw = Math.max(1, jx.refW || 5472), rh = Math.max(1, jx.refH || 3648);
+  let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+  const addUV = (u, vv) => {
+    if (!Number.isFinite(u) || !Number.isFinite(vv)) return;
+    if (u < u0) u0 = u; if (u > u1) u1 = u;
+    if (vv < v0) v0 = vv; if (vv > v1) v1 = vv;
+  };
+  for (const el of (jx.elements || [])) {
+    if (/Distance|Coordinates/i.test(el.type)) continue;
+    for (const pt of (el.points || [])) addUV(pt.x / rw, pt.y / rh);
+  }
+  for (const it of D.items) {
+    if (it.viewId !== v.id || !it.rightPin) continue;
+    const p = it.rightPin;
+    if (p.type === "line" && p.u1 != null) { addUV(p.u1, p.v1); addUV(p.u2, p.v2); }
+    else if (p.u != null) addUV(p.u, p.v);
+  }
+  if (!Number.isFinite(u0) || u1 <= u0) return null;
+  const spanU = u1 - u0, spanV = Math.max(0.02, v1 - v0);
+  if (spanU >= 0.48 || spanV >= 0.48) return null;
+  const targetS = clamp(Math.min(0.68 / Math.max(0.08, spanU * 1.35), 0.62 / Math.max(0.08, spanV * 2.1)), 1.25, 3.6);
+  const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+  const dx = (cu - 0.5) * c.baseW * (c.flip ? -1 : 1);
+  const dy = (cv - 0.5) * c.baseH;
+  return { scale: targetS, tx: -dx * targetS, ty: -dy * targetS };
+}
+
 function measureStageBase(side) {
   const stage = $("#rp-stage-" + side), img = $("#rp-img-" + side);
   if (!stage || !img || !stage.clientWidth || !stage.clientHeight) return;
@@ -7006,6 +7143,11 @@ function measureStageBase(side) {
   const fitted = calcFitSize(nw, nh, stage.clientWidth - 20, stage.clientHeight - 20, c.rot);
   c.baseW = fitted.baseW;
   c.baseH = fitted.baseH;
+  if (side === "right" && c._autoFramedSrc !== c._src) {
+    c._autoFramedSrc = c._src;
+    const af = computeRightAutoFrame();
+    if (af) { c.scale = af.scale; c.tx = af.tx; c.ty = af.ty; }
+  }
   applyCamTransforms();
   if (pendingFocusReq && (pendingFocusReq.focusTarget === "both" || pendingFocusReq.focusTarget === side)) {
     const req = pendingFocusReq; pendingFocusReq = null;
@@ -7054,9 +7196,16 @@ function applyCamTransforms() {
 
 function resetCam(side = "both") {
   cancelCamAnim();
+  const applyRightDefault = () => {
+    const af = computeRightAutoFrame();
+    if (af) { cam.right.scale = af.scale; cam.right.tx = af.tx; cam.right.ty = af.ty; }
+    else { cam.right.tx = 0; cam.right.ty = 0; cam.right.scale = 1; }
+  };
   if (side === "both" || syncZoom) {
     cam.left.tx = 0; cam.left.ty = 0; cam.left.scale = 1;
-    cam.right.tx = 0; cam.right.ty = 0; cam.right.scale = 1;
+    applyRightDefault();
+  } else if (side === "right") {
+    applyRightDefault();
   } else {
     cam[side].tx = 0; cam[side].ty = 0; cam[side].scale = 1;
   }
@@ -7231,18 +7380,44 @@ function renderFaceSeg() {
   });
 }
 
+function renderShotSeg() {
+  const seg = $("#rp-shot-seg"), head = $("#rp-right-head"), v = curView();
+  if (!seg || !v) return;
+  const shots = v.shots || [];
+  if (shots.length <= 1) {
+    seg.style.display = "none"; seg.innerHTML = "";
+    if (head) head.style.display = "";
+    return;
+  }
+  const cur = curShot(v);
+  if (head) head.style.display = "none";
+  seg.style.display = "inline-flex";
+  seg.innerHTML = shots.map((s, idx) => {
+    const lbl = s.kind === "wf" ? "矢量" : (s.kind === "sample" ? "实物" : (v.jx?.isStageCoords ? "实拍" : "原图"));
+    const fullLbl = s.label || s.name;
+    return \`<button type="button" class="\${cur && s.id === cur.id ? "active" : ""}" data-shid="\${esc(s.id)}" title="\${esc(v.name)} · \${esc(fullLbl)} (\${esc(s.name)})">\${esc(lbl)}</button>\`;
+  }).join("");
+  seg.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    activeShotId = b.dataset.shid || "";
+    cam.right.tx = 0; cam.right.ty = 0; cam.right.scale = 1; cam.right._autoFramedSrc = "";
+    renderStages();
+  }));
+}
+
 function renderStages() {
   const v = curView(), sh = curShot(v);
+  renderShotSeg();
+  const canOverlayJx = !!(v?.jx?.elements?.length && sh && sh.kind !== "sample" && (!v.jx.isStageCoords || sh.kind === "wf"));
   const jxBtn = $("#rp-jx-toggle");
   if (jxBtn) {
-    const hasJx = !!(v?.jx?.elements?.length);
-    jxBtn.style.display = hasJx ? "inline-flex" : "none";
+    jxBtn.style.display = canOverlayJx ? "inline-flex" : "none";
     jxBtn.classList.toggle("on", showJxLayer);
   }
   if (D.blueprint.src) renderOneStage("left", D.blueprint.src, D.blueprint.name, 0, false, "#rp-stage-left");
   if (sh) {
-    $("#rp-right-head").innerHTML = \`<span class="emo-pfx">📷 </span>\${esc(v.name)} · \${esc(sh.name)}\${v.rot ? \`（已旋 \${v.rot}°）\` : ""}\${v.flipX ? "（镜像）" : ""}\`;
-    renderOneStage("right", sh.src, sh.name, v.rot || 0, !!v.flipX, "#rp-stage-right");
+    const tagTxt = sh.label || sh.name;
+    $("#rp-right-head").innerHTML = \`<span class="emo-pfx">\${sh.kind === "wf" ? "📐 " : (sh.kind === "sample" ? "🖼 " : "📷 ")}</span>\${esc(v.name)} · \${esc(tagTxt)}\${sh.kind === "camera" && v.rot ? \`（已旋 \${v.rot}°）\` : ""}\${sh.kind === "camera" && v.flipX ? "（镜像）" : ""}\`;
+    renderOneStage("right", sh.src, sh.name, sh.kind === "camera" ? (v.rot || 0) : 0, sh.kind === "camera" ? !!v.flipX : false, "#rp-stage-right");
   }
   applyCamTransforms();
 }
@@ -7270,7 +7445,8 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
     dotsHtml += \`<button type="button" class="rp-pin-dot\${isAct?" is-act":""}" data-side="\${side}" data-idx="\${idx}" title="#\${it.index} \${esc(dispName(it))} · 实测 \${fmt(it.actual)} \${it.unit||"mm"}" style="left:\${(u*100).toFixed(3)}%;top:\${(vv*100).toFixed(3)}%;background:\${color};opacity:\${baseOp};transform:\${baseTf};">\${it.index}</button>\`;
   });
 
-  if (side === "right" && showJxLayer && v?.jx?.elements?.length) {
+  const canOverlayJx = side === "right" && showJxLayer && v?.jx?.elements?.length && sh?.kind !== "sample" && (!v.jx.isStageCoords || sh?.kind === "wf");
+  if (canOverlayJx) {
     const jx = v.jx, rw = jx.refW || 5472, rh = jx.refH || 3648;
     const actItem = D.items[activeIdx];
     const curActJx = activeJxId || (actItem && actItem.viewId === v.id ? actItem.jxId : null);
@@ -7285,7 +7461,7 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
       const col = e.color || "#33d17a";
       const pts = e.points || [];
       let shSvg = "", haloHov = "", haloSel = "", lx = e.cx || 0, ly = e.cy || 0;
-      if (e.type === "Circle" && pts.length >= 1) {
+      if ((e.type === "Circle" || e.type === "CircleArc") && pts.length >= 1 && (e.radius || 0) > 0) {
         const cx = pts[0].x, cy = pts[0].y, r = e.radius || 0, crS = crossR * 1.5;
         shSvg = \`<circle cx="\${cx.toFixed(1)}" cy="\${cy.toFixed(1)}" r="\${r.toFixed(1)}" fill="none" stroke="\${col}" stroke-width="2.6" vector-effect="non-scaling-stroke"/>
           <line x1="\${(cx-crossR).toFixed(1)}" y1="\${cy.toFixed(1)}" x2="\${(cx+crossR).toFixed(1)}" y2="\${cy.toFixed(1)}" stroke="\${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
@@ -7360,7 +7536,25 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
   const c = cam[side];
   if (c._src !== src) { c._src = src; c.baseW = 0; c.baseH = 0; }
   const szStyle = (c.baseW > 0 && c.baseH > 0) ? \`width:\${(c.baseW*c.scale).toFixed(2)}px;height:\${(c.baseH*c.scale).toFixed(2)}px;\` : "";
-  host.innerHTML = \`<div class="rp-cam" id="rp-cam-\${side}" style="transform:translate3d(\${c.tx.toFixed(1)}px,\${c.ty.toFixed(1)}px,0)"><div class="rp-rot-box" id="rp-rot-\${side}" style="\${szStyle}\${tf}"><img id="rp-img-\${side}" src="\${src}" alt="\${esc(name)}" draggable="false"/>\${jxSvgHtml}<svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${lineSvgs}</svg>\${dotsHtml}</div></div>\`;
+  let pipHtml = "";
+  if (side === "right" && v && (v.shots || []).length > 1) {
+    if (sh?.kind === "wf") {
+      const realShots = v.shots.filter(s => s.kind === "camera" || s.kind === "sample");
+      if (realShots.length) {
+        pipHtml = \`<div class="rp-pip-dock">\${realShots.map(rs => \`<button type="button" class="rp-pip-card" data-pip-sh="\${esc(rs.id)}" title="点击放大查看：\${esc(rs.name)}"><img src="\${rs.src}" alt="\${esc(rs.label || rs.name)}"/><span class="rp-pip-cap"><span>\${rs.kind === "sample" ? "🖼 样品实拍" : "📷 镜头实拍"}</span><em>查看 →</em></span></button>\`).join("")}</div>\`;
+      }
+    } else if (v.shots.some(s => s.kind === "wf")) {
+      const wfSh = v.shots.find(s => s.kind === "wf");
+      pipHtml = \`<div class="rp-pip-dock"><button type="button" class="rp-pip-back" data-pip-sh="\${esc(wfSh.id)}" title="切回 1:1 全视野测量矢量图与测点联动">← 返回全景测点矢量</button></div>\`;
+    }
+  }
+  host.innerHTML = \`<div class="rp-cam" id="rp-cam-\${side}" style="transform:translate3d(\${c.tx.toFixed(1)}px,\${c.ty.toFixed(1)}px,0)"><div class="rp-rot-box" id="rp-rot-\${side}" style="\${szStyle}\${tf}"><img id="rp-img-\${side}" src="\${src}" alt="\${esc(name)}" draggable="false"/>\${jxSvgHtml}<svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${lineSvgs}</svg>\${dotsHtml}</div></div>\${pipHtml}\`;
+  host.querySelectorAll("[data-pip-sh]").forEach(btn => btn.addEventListener("click", e => {
+    e.stopPropagation();
+    activeShotId = btn.dataset.pipSh || "";
+    cam.right.tx = 0; cam.right.ty = 0; cam.right.scale = 1; cam.right._autoFramedSrc = "";
+    renderStages();
+  }));
   const imgEl = $("#rp-img-" + side);
   if (imgEl) {
     imgEl.addEventListener("load", () => measureStageBase(side));
@@ -7410,7 +7604,7 @@ function bindStageInteractions(side) {
   });
 
   stage.addEventListener("pointerdown", e => {
-    if (e.target.closest(".rp-pin-dot, .rp-jx-elem")) return;
+    if (e.target.closest(".rp-pin-dot, .rp-jx-elem, .rp-pip-dock")) return;
     if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
     activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (activePtrs.size === 2) {
@@ -9212,6 +9406,17 @@ if (typeof ResizeObserver !== "undefined") {
 document.querySelectorAll("[data-go-page]").forEach(el => el.addEventListener("click", () => {
   goPage(Number(el.dataset.goPage));
 }));
+document.querySelectorAll("[data-go-sample]").forEach(el => el.addEventListener("click", () => {
+  const sid = el.dataset.goSample;
+  if (sid) {
+    const owner = D.views.find(v => (v.shots || []).some(s => s.id === sid));
+    if (owner) activeViewId = owner.id;
+    activeShotId = sid;
+    cam.right.tx = 0; cam.right.ty = 0; cam.right.scale = 1; cam.right._autoFramedSrc = "";
+    renderAllRp();
+  }
+  goPage(1);
+}));
 document.querySelectorAll("[data-go-face]").forEach(el => el.addEventListener("click", () => {
   const fid = el.dataset.goFace;
   if (fid) {
@@ -9693,7 +9898,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     return { cv, cw, ch, nw, nh, rad, cos, sin, s, flipX, mapPt };
   }
 
-  function bakeAnnotatedImageForPdf({ src, img = null, rot = 0, flipX = false, pins = [], jx = null, bg = "#f8fafc", baseObj = null, autoCropSmall = false }) {
+  function bakeAnnotatedImageForPdf({ src, img = null, rot = 0, flipX = false, pins = [], jx = null, bg = "#f8fafc", baseObj = null, autoCropSmall = false, insetShotSrc = "", insetLabel = "二次元镜头实拍" }) {
     return new Promise(async resolve => {
       try {
         const base = baseObj || createRotatedBaseForPdf(img || await loadHtmlImageAsync(src), { rot, flipX, jx, bg, maxSide: 1800 });
@@ -9839,6 +10044,54 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
           ctx.textBaseline = "middle";
           ctx.fillText(String(b.index), b.bx, b.by + 0.5);
           ctx.restore();
+        }
+
+        // 若提供了真实光学镜头实拍画中画（如二次元大行程 CAD 全览图附带高倍镜头抓拍），自动选最空闲的角落嵌帧，兼顾 1:1 全景与实拍质感
+        if (insetShotSrc) {
+          const insetImg = await loadHtmlImageAsync(insetShotSrc);
+          if (insetImg && (insetImg.naturalWidth || insetImg.width) > 0) {
+            const iw = Math.round(outW * 0.25);
+            const ih = Math.round(iw * 0.72);
+            const pad = 16;
+            const cands = [
+              { x: outW - iw - pad, y: outH - ih - pad },
+              { x: pad, y: outH - ih - pad },
+              { x: outW - iw - pad, y: pad + 56 },
+              { x: pad, y: pad + 56 }
+            ];
+            let best = cands[0], bestHits = Infinity;
+            for (const cand of cands) {
+              let hits = 0;
+              for (const b of badges) {
+                if (b.bx >= cand.x - 24 && b.bx <= cand.x + iw + 24 && b.by >= cand.y - 24 && b.by <= cand.y + ih + 24) hits++;
+              }
+              if (hits < bestHits) { bestHits = hits; best = cand; }
+            }
+            ctx.save();
+            ctx.fillStyle = "rgba(15,23,42,0.92)";
+            ctx.shadowColor = "rgba(2,6,23,0.48)";
+            ctx.shadowBlur = 14;
+            ctx.shadowOffsetY = 4;
+            ctx.fillRect(best.x - 5, best.y - 5, iw + 10, ih + 10);
+            ctx.shadowColor = "transparent";
+            ctx.strokeStyle = "rgba(56,189,248,0.75)";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(best.x - 5, best.y - 5, iw + 10, ih + 10);
+            // 居中裁切铺满画中画框
+            const snw = insetImg.naturalWidth || insetImg.width, snh = insetImg.naturalHeight || insetImg.height;
+            const scCover = Math.max(iw / snw, ih / snh);
+            const swC = iw / scCover, shC = ih / scCover;
+            ctx.drawImage(insetImg, (snw - swC) / 2, (snh - shC) / 2, swC, shC, best.x, best.y, iw, ih);
+            // 底部半透明角标
+            ctx.fillStyle = "rgba(15,23,42,0.82)";
+            ctx.fillRect(best.x, best.y + ih - 24, iw, 24);
+            ctx.fillStyle = "#93c5fd";
+            ctx.font = `700 12px "Microsoft YaHei",sans-serif`;
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            ctx.fillText(`📷 ${insetLabel}`, best.x + 8, best.y + ih - 12);
+            ctx.restore();
+          }
         }
 
         resolve(cv.toDataURL("image/jpeg", 0.92));
@@ -10210,8 +10463,12 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       const bakedLeft = bpBase
         ? await bakeAnnotatedImageForPdf({ baseObj: bpBase, pins: leftPins, bg: "#ffffff" })
         : "";
+      const realCamShotPdf = v.jx?.isStageCoords
+        ? (v.shots || []).find(s => s.src && !/^二次元全视野矢量图_/.test(s.name || ""))
+        : null;
+      const realCamPdfUrl = realCamShotPdf ? await toDataUrl(realCamShotPdf.src) : "";
       const bakedRight = rightBase
-        ? await bakeAnnotatedImageForPdf({ baseObj: rightBase, pins: rightPins, bg: "#0f172a" })
+        ? await bakeAnnotatedImageForPdf({ baseObj: rightBase, pins: rightPins, jx: v.jx || null, bg: "#0f172a", autoCropSmall: true, insetShotSrc: realCamPdfUrl, insetLabel: "二次元镜头实拍" })
         : "";
       faceThumbMap[v.id] = bakedRight || bakedLeft || "";
 
@@ -11922,8 +12179,12 @@ ${boundaryPageHtml}
       const leftPins = faceItems.filter(x => x.leftPin).map(x => ({ index: x.index, status: x.status, pin: x.leftPin }));
       const rightPins = faceItems.filter(x => x.rightPin).map(x => ({ index: x.index, status: x.status, pin: x.rightPin }));
 
+      const realCamShotLab = v.jx?.isStageCoords
+        ? (v.shots || []).find(s => s.src && !/^二次元全视野矢量图_/.test(s.name || ""))
+        : null;
+      const realCamLabUrl = realCamShotLab ? await toDataUrl(realCamShotLab.src) : "";
       const bakedBp = bpBase ? await bakeAnnotatedImageForPdf({ baseObj: bpBase, pins: leftPins, bg: "#ffffff" }) : "";
-      const bakedShot = rightBase ? await bakeAnnotatedImageForPdf({ baseObj: rightBase, pins: rightPins, jx: v.jx || null, bg: "#0f172a", autoCropSmall: true }) : "";
+      const bakedShot = rightBase ? await bakeAnnotatedImageForPdf({ baseObj: rightBase, pins: rightPins, jx: v.jx || null, bg: "#0f172a", autoCropSmall: true, insetShotSrc: realCamLabUrl, insetLabel: "二次元镜头实拍" }) : "";
       const samplePhoto = v.samplePhoto ? await resizeDataUrlForPptxAsync(v.samplePhoto, 960, 0.88) : "";
 
       const faceMaxTrials = v.maxTrials || faceItems.reduce((m, x) => Math.max(m, (x.trials || []).length), 0);

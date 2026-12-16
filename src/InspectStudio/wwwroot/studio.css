@@ -612,8 +612,9 @@ body.is-col-resizing, body.is-col-resizing * { cursor: col-resize !important; us
 .pin-node { cursor: pointer; }
 .jx-elem { cursor: pointer; }
 .jx-elem .jx-halo-hov, .jx-elem .jx-halo-sel { opacity: 0; pointer-events: none; transition: opacity 140ms ease; }
-.jx-elem.is-hov .jx-halo-hov { opacity: 1 !important; }
-.jx-elem.is-sel .jx-halo-sel { opacity: 1 !important; }
+.jx-elem .jx-lbl-idle { opacity: 0; pointer-events: none; transition: opacity 140ms ease; }
+.jx-elem.is-hov .jx-halo-hov, .jx-elem.is-hov .jx-lbl-idle { opacity: 1 !important; }
+.jx-elem.is-sel .jx-halo-sel, .jx-elem.is-sel .jx-lbl-idle { opacity: 1 !important; }
 .jx-aura-pulse { animation: jxAura 1.8s ease-in-out infinite; }
 @keyframes jxAura { 0%,100% { opacity: .45; } 50% { opacity: 1; } }
 .ghost-pin { cursor: pointer; }
