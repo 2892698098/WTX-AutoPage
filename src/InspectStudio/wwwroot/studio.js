@@ -2741,26 +2741,29 @@
       jx.refH = H;
 
       // 若原始坐标已经贴合工件边缘（误差极小），保持原坐标不动；仅在明显错位且新配准显著更优时应用刚体变换
-      if (idFineScore >= 40 && idFineScore >= best.score * 0.85) return false;
-      if (best.score < 30 || best.score < idFineScore + 15) return false;
-
-      const ca = Math.cos(best.ang), sa = Math.sin(best.ang);
-      const xformPt = p => ({ x: +(ca * p.x - sa * p.y + best.tx).toFixed(2), y: +(sa * p.x + ca * p.y + best.ty).toFixed(2) });
-      for (const el of jx.elements) {
-        el.points = (el.points || []).map(xformPt);
-        const nc = xformPt({ x: el.cx || 0, y: el.cy || 0 });
-        el.cx = nc.x; el.cy = nc.y;
-        if (el.startRadian != null) el.startRadian = +(el.startRadian + best.ang).toFixed(6);
-        if (el.endRadian != null) el.endRadian = +(el.endRadian + best.ang).toFixed(6);
+      const shouldApply = !(idFineScore >= 40 && idFineScore >= best.score * 0.85) && best.score >= 30 && best.score >= idFineScore + 15;
+      if (shouldApply) {
+        const ca = Math.cos(best.ang), sa = Math.sin(best.ang);
+        const xformPt = p => ({ x: +(ca * p.x - sa * p.y + best.tx).toFixed(2), y: +(sa * p.x + ca * p.y + best.ty).toFixed(2) });
+        for (const el of jx.elements) {
+          el.points = (el.points || []).map(xformPt);
+          const nc = xformPt({ x: el.cx || 0, y: el.cy || 0 });
+          el.cx = nc.x; el.cy = nc.y;
+          if (el.startRadian != null) el.startRadian = +(el.startRadian + best.ang).toFixed(6);
+          if (el.endRadian != null) el.endRadian = +(el.endRadian + best.ang).toFixed(6);
+        }
+        jx.alignInfo = {
+          applied: true,
+          angDeg: +(best.ang * 180 / Math.PI).toFixed(2),
+          tx: +best.tx.toFixed(1),
+          ty: +best.ty.toFixed(1),
+          beforeScore: +idFineScore.toFixed(1),
+          afterScore: +best.score.toFixed(1)
+        };
       }
-      jx.alignInfo = {
-        applied: true,
-        angDeg: +(best.ang * 180 / Math.PI).toFixed(2),
-        tx: +best.tx.toFixed(1),
-        ty: +best.ty.toFixed(1),
-        beforeScore: +idFineScore.toFixed(1),
-        afterScore: +best.score.toFixed(1)
-      };
+
+      // 将拖出视野/暗角外的 X距离 / Y距离 / 距离标注线沿真实测量法线平稳收回视野内，避开黑色工件剪影与已有尺寸线，保持 100% 真实投影轴向与长度！
+      normalizeJxCadBars(jx, W, H, { dw, dh, sx, sy, gray, outer });
 
       // 同步刷新本面已关联该 .jx 的标点坐标
       if (view && Array.isArray(view.items)) {
@@ -2771,7 +2774,7 @@
           }
         }
       }
-      return true;
+      return shouldApply;
     } catch {
       return false;
     }
@@ -2861,21 +2864,154 @@
     return elem.label || "—";
   }
 
+  function normalizeJxCadBars(jx, rw, rh, fovMask = null) {
+    if (!jx || jx.isStageCoords || !Array.isArray(jx.elements)) return;
+    const W = Math.max(1, rw || jx.refW || 5472), H = Math.max(1, rh || jx.refH || 3648);
+    const isOuterPx = (x, y) => {
+      if (!fovMask) return Math.hypot(x - W * 0.5, y - H * 0.5) > Math.max(W, H) * 0.415;
+      const gx = Math.round(x * fovMask.sx), gy = Math.round(y * fovMask.sy);
+      if (gx < 4 || gx >= fovMask.dw - 4 || gy < 4 || gy >= fovMask.dh - 4) return true;
+      return fovMask.outer[gy * fovMask.dw + gx] === 1;
+    };
+    const inBrightFov = q => {
+      if (!q || q.x < W * 0.04 || q.x > W * 0.96 || q.y < H * 0.04 || q.y > H * 0.96) return false;
+      if (!fovMask) return Math.hypot(q.x - W * 0.5, q.y - H * 0.5) <= Math.max(W, H) * 0.405;
+      const gx = Math.round(q.x * fovMask.sx), gy = Math.round(q.y * fovMask.sy);
+      const r = 6;
+      if (gx < r || gx >= fovMask.dw - r || gy < r || gy >= fovMask.dh - r) return false;
+      const { dw, outer } = fovMask;
+      return !outer[gy * dw + gx]
+        && !outer[(gy - r) * dw + gx] && !outer[(gy + r) * dw + gx]
+        && !outer[gy * dw + (gx - r)] && !outer[gy * dw + (gx + r)];
+    };
+    const isStageBright = (x, y) => {
+      if (!fovMask) return true;
+      const gx = Math.round(x * fovMask.sx), gy = Math.round(y * fovMask.sy);
+      const { dw, dh, gray, outer } = fovMask;
+      if (gx < 2 || gx >= dw - 2 || gy < 2 || gy >= dh - 2) return false;
+      for (let dy = -2; dy <= 2; dy += 2) {
+        for (let dx = -2; dx <= 2; dx += 2) {
+          const i = (gy + dy) * dw + (gx + dx);
+          if (outer[i] || gray[i] < 130) return false;
+        }
+      }
+      return true;
+    };
+    const ccw = (a, b, c) => (c.y - a.y) * (b.x - a.x) - (b.y - a.y) * (c.x - a.x);
+    const segIntersects = (a, b, c, d) => {
+      const d1 = ccw(a, b, c), d2 = ccw(a, b, d), d3 = ccw(c, d, a), d4 = ccw(c, d, b);
+      return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+    };
+    const ptSegDist = (p, a, b) => {
+      const vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy;
+      if (l2 < 1e-6) return Math.hypot(p.x - a.x, p.y - a.y);
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / l2));
+      return Math.hypot(p.x - (a.x + vx * t), p.y - (a.y + vy * t));
+    };
+    const segSegDist = (a, b, c, d) => segIntersects(a, b, c, d) ? 0
+      : Math.min(ptSegDist(a, c, d), ptSegDist(b, c, d), ptSegDist(c, a, b), ptSegDist(d, a, b));
+
+    const maxCleanClear = Math.max(880, Math.min(W, H) * 0.25);
+    const placed = [];
+    const needFix = [];
+
+    for (const el of jx.elements) {
+      if (!/Distance/i.test(el.type || "") || !Array.isArray(el.points) || el.points.length < 4) continue;
+      const [p0, p1, p2, p3] = el.points;
+      const d23 = Math.hypot(p3.x - p2.x, p3.y - p2.y);
+      if (d23 < 2) continue;
+      const ux = (p3.x - p2.x) / d23, uy = (p3.y - p2.y) / d23;
+      const nx = -uy, ny = ux;
+      const proj = Math.abs((p1.x - p0.x) * ux + (p1.y - p0.y) * uy);
+      if (Math.abs(proj - d23) > Math.max(10, d23 * 0.08)) continue;
+
+      const s0 = p0.x * nx + p0.y * ny;
+      const s1 = p1.x * nx + p1.y * ny;
+      const sBar = p2.x * nx + p2.y * ny;
+      const sMin = Math.min(s0, s1), sMax = Math.max(s0, s1), sMid = (s0 + s1) / 2;
+      const sign = sBar >= sMid ? 1 : -1;
+      const outerS = sign > 0 ? sMax : sMin;
+      const clearDist = Math.abs(sBar - outerS);
+
+      if (inBrightFov(p2) && inBrightFov(p3) && clearDist >= 14 && clearDist <= maxCleanClear) {
+        el.cx = +((p2.x + p3.x) / 2).toFixed(2);
+        el.cy = +((p2.y + p3.y) / 2).toFixed(2);
+        placed.push({ a: p2, b: p3, mid: { x: el.cx, y: el.cy } });
+        continue;
+      }
+      needFix.push({ el, p0, p1, d23, nx, ny, s0, s1, sMin, sMax, sMid, sign, outerS });
+    }
+
+    // 按尺寸跨度由短到长依次排布，短尺寸贴近特征、长尺寸自然错层外排，与机械工程图规范一致
+    needFix.sort((a, b) => a.d23 - b.d23);
+    for (const item of needFix) {
+      const { el, p0, p1, nx, ny, s0, s1, sMin, sMax, sMid, sign, outerS } = item;
+      const oppS = sign > 0 ? sMin : sMax;
+      const mkBar = sLine => [
+        { x: +(p0.x + (sLine - s0) * nx).toFixed(2), y: +(p0.y + (sLine - s0) * ny).toFixed(2) },
+        { x: +(p1.x + (sLine - s1) * nx).toFixed(2), y: +(p1.y + (sLine - s1) * ny).toFixed(2) }
+      ];
+      const offsets = [130, 195, 260, 330, 410, 495, 585, 680, 775, 860];
+      const cands = [];
+      for (const c of offsets) cands.push({ s: outerS + sign * c, sameSide: true });
+      for (const c of offsets) cands.push({ s: oppS - sign * c, sameSide: false });
+      for (const t of [0.15, 0.30, 0.50, 0.70, 0.85]) cands.push({ s: sMin + (sMax - sMin) * t, sameSide: false });
+
+      let bestBar = null, bestScore = -1e12;
+      for (const cand of cands) {
+        const [q0, q1] = mkBar(cand.s);
+        if (!inBrightFov(q0) || !inBrightFov(q1)) continue;
+        let hitVignette = false, brightHits = 0;
+        const N = 12;
+        for (let k = 0; k <= N; k++) {
+          const t = k / N;
+          const px = q0.x + (q1.x - q0.x) * t, py = q0.y + (q1.y - q0.y) * t;
+          if (isOuterPx(px, py)) { hitVignette = true; break; }
+          if (isStageBright(px, py)) brightHits++;
+        }
+        if (hitVignette) continue;
+        const brightFrac = brightHits / (N + 1);
+        const mid = { x: (q0.x + q1.x) / 2, y: (q0.y + q1.y) / 2 };
+        const midBright = isStageBright(mid.x, mid.y) ? 1 : 0;
+
+        let crossCnt = 0, nearPen = 0;
+        for (const pb of placed) {
+          if (segIntersects(q0, q1, pb.a, pb.b)) crossCnt++;
+          const dSeg = segSegDist(q0, q1, pb.a, pb.b);
+          if (dSeg < 170) nearPen += (170 - dSeg) / 170;
+          const dMid = Math.hypot(mid.x - pb.mid.x, mid.y - pb.mid.y);
+          if (dMid < 220) nearPen += (220 - dMid) / 220;
+        }
+        const avgExt = (Math.hypot(q0.x - p0.x, q0.y - p0.y) + Math.hypot(q1.x - p1.x, q1.y - p1.y)) * 0.5;
+        const score = brightFrac * 460 + midBright * 90 - crossCnt * 580 - nearPen * 290 - avgExt * 0.08 + (cand.sameSide ? 28 : 0);
+        if (score > bestScore) { bestScore = score; bestBar = [q0, q1]; }
+      }
+      if (!bestBar) bestBar = mkBar(sMid);
+      el.points[2] = bestBar[0];
+      el.points[3] = bestBar[1];
+      el.cx = +((bestBar[0].x + bestBar[1].x) / 2).toFixed(2);
+      el.cy = +((bestBar[0].y + bestBar[1].y) / 2).toFixed(2);
+      placed.push({ a: bestBar[0], b: bestBar[1], mid: { x: el.cx, y: el.cy } });
+    }
+  }
+
   function isCleanJxCadBar(elem, rw, rh) {
     if (!elem || !/Distance/i.test(elem.type || "") || !Array.isArray(elem.points) || elem.points.length < 4) return false;
     const [p0, p1, p2, p3] = elem.points;
-    const inSafe = p => p && p.x >= rw * 0.05 && p.x <= rw * 0.95 && p.y >= rh * 0.05 && p.y <= rh * 0.95;
+    const inSafe = p => p && p.x >= rw * 0.04 && p.x <= rw * 0.96 && p.y >= rh * 0.04 && p.y <= rh * 0.96;
     if (!inSafe(p2) || !inSafe(p3)) return false;
-    const off0 = Math.hypot(p2.x - p0.x, p2.y - p0.y);
-    const off1 = Math.hypot(p3.x - p1.x, p3.y - p1.y);
-    const maxOff = Math.max(680, Math.min(rw, rh) * 0.20);
-    if (off0 < 14 || off0 > maxOff || off1 > maxOff) return false;
-    const d01 = Math.hypot(p1.x - p0.x, p1.y - p0.y);
     const d23 = Math.hypot(p3.x - p2.x, p3.y - p2.y);
-    if (d01 < 4 || d23 < 4) return false;
-    const dot = ((p1.x - p0.x) * (p3.x - p2.x) + (p1.y - p0.y) * (p3.y - p2.y)) / (d01 * d23);
-    if (dot < 0.94) return false;
-    if (Math.abs(off0 - off1) > Math.max(40, off0 * 0.18)) return false;
+    if (d23 < 2) return false;
+    const ux = (p3.x - p2.x) / d23, uy = (p3.y - p2.y) / d23;
+    const nx = -uy, ny = ux;
+    // 校验 [p2, p3] 长度严格等于 [p0, p1] 在标注轴向上的真实投影长度（同时兼容斜距 Distance、轴向 XDistance 与 YDistance！）
+    const proj = Math.abs((p1.x - p0.x) * ux + (p1.y - p0.y) * uy);
+    if (Math.abs(proj - d23) > Math.max(10, d23 * 0.08)) return false;
+    const s0 = p0.x * nx + p0.y * ny, s1 = p1.x * nx + p1.y * ny, sBar = p2.x * nx + p2.y * ny;
+    const outerS = sBar >= (s0 + s1) / 2 ? Math.max(s0, s1) : Math.min(s0, s1);
+    const clearDist = Math.abs(sBar - outerS);
+    const maxClear = Math.max(960, Math.min(rw, rh) * 0.28);
+    if (clearDist > maxClear) return false;
     return true;
   }
 
@@ -7532,11 +7668,14 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
         lx = cx + r * 1.06 + crossR * 0.6; ly = cy - r * 0.45;
       } else if ((e.type === "Distance" || e.type === "XDistance" || e.type === "YDistance") && pts.length >= 4) {
         const p0 = pts[0], p1 = pts[1], p2 = pts[2], p3 = pts[3];
-        const inS = q => q && q.x >= rw * 0.05 && q.x <= rw * 0.95 && q.y >= rh * 0.05 && q.y <= rh * 0.95;
-        const off0 = Math.hypot(p2.x - p0.x, p2.y - p0.y), off1 = Math.hypot(p3.x - p1.x, p3.y - p1.y);
-        const d01 = Math.hypot(p1.x - p0.x, p1.y - p0.y), d23 = Math.hypot(p3.x - p2.x, p3.y - p2.y);
-        const dot = (d01 > 4 && d23 > 4) ? ((p1.x - p0.x) * (p3.x - p2.x) + (p1.y - p0.y) * (p3.y - p2.y)) / (d01 * d23) : 0;
-        const useCad = inS(p2) && inS(p3) && off0 >= 14 && off0 <= Math.max(680, Math.min(rw, rh) * 0.20) && off1 <= Math.max(680, Math.min(rw, rh) * 0.20) && dot >= 0.94 && Math.abs(off0 - off1) <= Math.max(40, off0 * 0.18);
+        const inS = q => q && q.x >= rw * 0.04 && q.x <= rw * 0.96 && q.y >= rh * 0.04 && q.y <= rh * 0.96;
+        const d23 = Math.hypot(p3.x - p2.x, p3.y - p2.y);
+        const ux = d23 >= 2 ? (p3.x - p2.x) / d23 : 1, uy = d23 >= 2 ? (p3.y - p2.y) / d23 : 0;
+        const nx = -uy, ny = ux;
+        const proj = Math.abs((p1.x - p0.x) * ux + (p1.y - p0.y) * uy);
+        const s0 = p0.x * nx + p0.y * ny, s1 = p1.x * nx + p1.y * ny, sBar = p2.x * nx + p2.y * ny;
+        const clearD = Math.abs(sBar - (sBar >= (s0 + s1) / 2 ? Math.max(s0, s1) : Math.min(s0, s1)));
+        const useCad = inS(p2) && inS(p3) && d23 >= 2 && Math.abs(proj - d23) <= Math.max(10, d23 * 0.08) && clearD <= Math.max(960, Math.min(rw, rh) * 0.28);
         const rpSeg = (stroke, w, op = 1) => useCad
           ? \`<line x1="\${p2.x.toFixed(1)}" y1="\${p2.y.toFixed(1)}" x2="\${p3.x.toFixed(1)}" y2="\${p3.y.toFixed(1)}" stroke="\${stroke}" stroke-opacity="\${op}" stroke-width="\${w}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>\`
           : \`<line x1="\${p0.x.toFixed(1)}" y1="\${p0.y.toFixed(1)}" x2="\${p1.x.toFixed(1)}" y2="\${p1.y.toFixed(1)}" stroke="\${stroke}" stroke-opacity="\${op}" stroke-width="\${w}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>\`;
@@ -10085,7 +10224,20 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
             ctx.strokeStyle = color;
             ctx.lineWidth = Math.max(2.0, pinR * 0.16);
             ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
-            if (hasExt && Math.hypot(p2.x - p1.x, p2.y - p1.y) > 24) {
+            const barLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+            const isNarrowCad = hasExt && barLen > 1 && barLen <= pinR * 2.6;
+            if (isNarrowCad) {
+              // 极窄尺寸（如 1.43mm 阶差）：采用机械制图外置对向箭头 →| |←，并将编号牌错开到外侧引出，避免遮盖狭小标注段
+              const ux = (p2.x - p1.x) / barLen, uy = (p2.y - p1.y) / barLen;
+              const o1 = { x: p1.x - ux * 18, y: p1.y - uy * 18 };
+              const o2 = { x: p2.x + ux * 18, y: p2.y + uy * 18 };
+              ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3.2;
+              ctx.beginPath(); ctx.moveTo(o1.x, o1.y); ctx.lineTo(p1.x, p1.y); ctx.moveTo(o2.x, o2.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+              ctx.strokeStyle = color; ctx.lineWidth = 1.8;
+              ctx.beginPath(); ctx.moveTo(o1.x, o1.y); ctx.lineTo(p1.x, p1.y); ctx.moveTo(o2.x, o2.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+              drawArrowHead(p1, o1, color, 8.5, 3.6);
+              drawArrowHead(p2, o2, color, 8.5, 3.6);
+            } else if (hasExt && barLen > 24) {
               drawArrowHead(p1, p2, color, 10, 4.0);
               drawArrowHead(p2, p1, color, 10, 4.0);
             } else {
@@ -10098,6 +10250,13 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
             ctx.restore();
             ax = (p1.x + p2.x) / 2;
             ay = (p1.y + p2.y) / 2;
+            if (isNarrowCad) {
+              const ux = (p2.x - p1.x) / barLen, uy = (p2.y - p1.y) / barLen;
+              const sideX = clamp(p2.x + ux * (pinR * 1.9 + 14), pinR + 8, outW - pinR - 8);
+              const sideY = clamp(p2.y + uy * (pinR * 1.9 + 14), pinR + 8, outH - pinR - 8);
+              badges.push({ index: p.index, color, ax: p2.x, ay: p2.y, bx: sideX, by: sideY, p1: barP1, p2: barP2 });
+              return;
+            }
           } else if (pin.u != null && pin.v != null) {
             const pt = toOut(mapPt(pin.u, pin.v));
             ax = pt.x; ay = pt.y;
