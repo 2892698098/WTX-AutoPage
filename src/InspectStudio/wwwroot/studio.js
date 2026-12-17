@@ -12248,7 +12248,7 @@ ${boundaryPageHtml}
     try {
       const trials = (it?.trials || []).map(Number).filter(Number.isFinite);
       if (trials.length < 2) return "";
-      const W = 720, H = 210;
+      const W = 740, H = 264;
       const cv = document.createElement("canvas");
       cv.width = W; cv.height = H;
       const ctx = cv.getContext("2d");
@@ -12258,21 +12258,33 @@ ${boundaryPageHtml}
       ctx.lineWidth = 1.5;
       ctx.strokeRect(1, 1, W - 2, H - 2);
 
+      const hasTol = it.lsl != null && it.usl != null && it.usl > it.lsl;
+      let minIdx = 0, maxIdx = 0;
+      for (let i = 1; i < trials.length; i++) {
+        if (trials[i] < trials[minIdx]) minIdx = i;
+        if (trials[i] > trials[maxIdx]) maxIdx = i;
+      }
+      const dMin = trials[minIdx], dMax = trials[maxIdx];
+      const meanV = it.mean != null ? it.mean : (trials.reduce((s, v) => s + v, 0) / trials.length);
+
       ctx.fillStyle = "#0f172a";
-      ctx.font = '700 15px "Microsoft YaHei",sans-serif';
+      ctx.font = '700 16px "Microsoft YaHei",sans-serif';
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.fillText(`连续 ${trials.length} 次实测波动趋势 (SPC)`, 16, 12);
+      ctx.fillText(`连续 ${trials.length} 次实测波动趋势 (SPC)`, 18, 12);
 
-      const hasTol = it.lsl != null && it.usl != null && it.usl > it.lsl;
-      const dMin = Math.min(...trials), dMax = Math.max(...trials);
-      const meanV = it.mean != null ? it.mean : (trials.reduce((s, v) => s + v, 0) / trials.length);
+      // 右上角极值图例（清晰标示 Max / Min / 均值）
+      ctx.font = '700 13px "Consolas","Microsoft YaHei",sans-serif';
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#475569";
+      ctx.fillText(`▲ Max #${maxIdx + 1}: ${dMax.toFixed(4)}   ▼ Min #${minIdx + 1}: ${dMin.toFixed(4)}`, W - 18, 14);
+
       let lo = hasTol ? Math.min(dMin, it.lsl) : dMin;
       let hi = hasTol ? Math.max(dMax, it.usl) : dMax;
       const span = Math.max(1e-5, hi - lo);
       lo -= span * 0.18; hi += span * 0.18;
 
-      const gx0 = 86, gy0 = 42, gx1 = W - 22, gy1 = H - 30;
+      const gx0 = 92, gy0 = 44, gx1 = W - 22, gy1 = H - 36;
       const gw = gx1 - gx0, gh = gy1 - gy0;
       const mapX = i => gx0 + (trials.length > 1 ? (i / (trials.length - 1)) * gw : gw / 2);
       const mapY = v => gy1 - ((v - lo) / (hi - lo)) * gh;
@@ -12286,19 +12298,19 @@ ${boundaryPageHtml}
         ctx.fillRect(gx0, yU, gw, Math.max(2, yL - yU));
         ctx.save();
         ctx.strokeStyle = "#dc2626";
-        ctx.lineWidth = 1.3;
+        ctx.lineWidth = 1.4;
         ctx.setLineDash([6, 4]);
         [yU, yL].forEach(yy => { ctx.beginPath(); ctx.moveTo(gx0, yy); ctx.lineTo(gx1, yy); ctx.stroke(); });
         ctx.restore();
         ctx.fillStyle = "#dc2626";
-        ctx.font = '700 12px "Consolas",sans-serif';
+        ctx.font = '700 13px "Consolas",sans-serif';
         ctx.textAlign = "right";
         ctx.textBaseline = "middle";
         ctx.fillText(it.usl.toFixed(4), gx0 - 8, yU);
         ctx.fillText(it.lsl.toFixed(4), gx0 - 8, yL);
       } else {
         ctx.fillStyle = "#64748b";
-        ctx.font = '700 12px "Consolas",sans-serif';
+        ctx.font = '700 13px "Consolas",sans-serif';
         ctx.textAlign = "right";
         ctx.textBaseline = "middle";
         ctx.fillText(dMax.toFixed(4), gx0 - 8, mapY(dMax));
@@ -12309,15 +12321,15 @@ ${boundaryPageHtml}
       const yM = mapY(meanV);
       ctx.save();
       ctx.strokeStyle = "#1b56b5";
-      ctx.lineWidth = 1.3;
+      ctx.lineWidth = 1.4;
       ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.moveTo(gx0, yM); ctx.lineTo(gx1, yM); ctx.stroke();
       ctx.restore();
       ctx.fillStyle = "#1b56b5";
-      ctx.font = '700 12px "Consolas",sans-serif';
+      ctx.font = '700 13px "Consolas",sans-serif';
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
-      if (!hasTol || (Math.abs(yM - mapY(it.usl)) > 14 && Math.abs(yM - mapY(it.lsl)) > 14)) {
+      if (!hasTol || (Math.abs(yM - mapY(it.usl)) > 15 && Math.abs(yM - mapY(it.lsl)) > 15)) {
         ctx.fillText(meanV.toFixed(4), gx0 - 8, yM);
       }
 
@@ -12326,32 +12338,34 @@ ${boundaryPageHtml}
       ctx.lineWidth = 1;
       ctx.strokeRect(gx0, gy0, gw, gh);
 
-      // 折线与数据点
+      // 折线与数据点（高亮 Max / Min 极值点）
       ctx.beginPath();
       trials.forEach((v, i) => {
         const px = mapX(i), py = mapY(v);
         if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       });
       ctx.strokeStyle = "#1b56b5";
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.6;
       ctx.stroke();
 
       trials.forEach((v, i) => {
         const px = mapX(i), py = mapY(v);
         const isOut = hasTol && (v > it.usl + 1e-9 || v < it.lsl - 1e-9);
+        const isExt = i === maxIdx || i === minIdx;
         ctx.beginPath();
-        ctx.arc(px, py, isOut ? 5 : 3.4, 0, Math.PI * 2);
-        ctx.fillStyle = isOut ? "#dc2626" : "#1b56b5";
+        ctx.arc(px, py, isOut ? 5.5 : (isExt ? 5.2 : 3.4), 0, Math.PI * 2);
+        ctx.fillStyle = isOut ? "#dc2626" : (i === maxIdx ? "#d97706" : (i === minIdx ? "#0ea5e9" : "#1b56b5"));
         ctx.fill();
-        if (isOut) { ctx.lineWidth = 1.6; ctx.strokeStyle = "#ffffff"; ctx.stroke(); }
+        if (isOut || isExt) { ctx.lineWidth = 1.8; ctx.strokeStyle = "#ffffff"; ctx.stroke(); }
       });
 
-      ctx.fillStyle = "#64748b";
-      ctx.font = '700 12px "Consolas","Microsoft YaHei",sans-serif';
+      ctx.fillStyle = "#475569";
+      ctx.font = '700 13px "Consolas","Microsoft YaHei",sans-serif';
       ctx.textBaseline = "top";
-      ctx.textAlign = "left"; ctx.fillText("#1", gx0, gy1 + 7);
-      ctx.textAlign = "center"; ctx.fillText(`均值 ${meanV.toFixed(4)} ${it.unit || "mm"} · 极差 R ${it.rangeText || "—"}`, gx0 + gw / 2, gy1 + 7);
-      ctx.textAlign = "right"; ctx.fillText(`#${trials.length}`, gx1, gy1 + 7);
+      ctx.textAlign = "left"; ctx.fillText("#1", gx0, gy1 + 9);
+      const sigPart = it.stdText && it.stdText !== "—" ? ` · σ ${it.stdText}` : "";
+      ctx.textAlign = "center"; ctx.fillText(`均值 ${meanV.toFixed(4)} · Max ${dMax.toFixed(4)} · Min ${dMin.toFixed(4)} · R ${it.rangeText || "—"}${sigPart}`, gx0 + gw / 2, gy1 + 9);
+      ctx.textAlign = "right"; ctx.fillText(`#${trials.length}`, gx1, gy1 + 9);
       return cv.toDataURL("image/png");
     } catch {
       return "";
@@ -12522,6 +12536,11 @@ ${boundaryPageHtml}
         const minTxt = cap.min != null && Number.isFinite(cap.min) ? cap.min.toFixed(4) : "—";
         const maxTxt = cap.max != null && Number.isFinite(cap.max) ? cap.max.toFixed(4) : "—";
         const minMaxTxt = hasRep && minTxt !== "—" && maxTxt !== "—" ? `${minTxt}~${maxTxt}` : "—";
+        const stdTxt = cap.std != null && Number.isFinite(cap.std) ? cap.std.toFixed(4) : "—";
+        const sixSigmaTxt = cap.sigma6 != null && Number.isFinite(cap.sigma6) ? cap.sigma6.toFixed(4) : "—";
+        const cpTxt = cap.cpStr || "—";
+        const lslTxt = cap.lsl != null && Number.isFinite(cap.lsl) ? cap.lsl.toFixed(4) : "—";
+        const uslTxt = cap.usl != null && Number.isFinite(cap.usl) ? cap.usl.toFixed(4) : "—";
         const devTxt = cap.dev != null && Number.isFinite(cap.dev) ? `${cap.dev >= 0 ? "+" : ""}${cap.dev.toFixed(4)}` : "—";
         const tolUsagePct = (tolBandWidth && rngNum != null)
           ? (rngNum / tolBandWidth) * 100
@@ -12566,7 +12585,7 @@ ${boundaryPageHtml}
           ? bakeItemLocationCropForPdf({ baseObj: itemShotBase, pin: it.rightPin, index: gIdx, status: st, outW: dualCrop ? 520 : 960, outH: 620, bg: "#0f172a" })
           : "";
         const itemChartDataUrl = hasRep
-          ? renderSingleItemSpcChartDataUrl({ trials: trialsClean, lsl: cap.lsl, usl: cap.usl, mean: cap.mean, rangeText: rngTxt, unit })
+          ? renderSingleItemSpcChartDataUrl({ trials: trialsClean, lsl: cap.lsl, usl: cap.usl, mean: cap.mean, rangeText: rngTxt, stdText: stdTxt, unit })
           : "";
 
         const rec = {
@@ -12583,6 +12602,11 @@ ${boundaryPageHtml}
           minText: minTxt,
           maxText: maxTxt,
           minMaxText: minMaxTxt,
+          stdText: stdTxt,
+          sixSigmaText: sixSigmaTxt,
+          cpText: cpTxt,
+          lslText: lslTxt,
+          uslText: uslTxt,
           rangeText: rngTxt,
           tolUsagePct,
           tolUsageText: tolUsageTxt,
@@ -12692,6 +12716,11 @@ ${boundaryPageHtml}
           minText: x.minText,
           maxText: x.maxText,
           minMaxText: x.minMaxText,
+          stdText: x.stdText,
+          sixSigmaText: x.sixSigmaText,
+          cpText: x.cpText,
+          lslText: x.lslText,
+          uslText: x.uslText,
           rangeText: x.rangeText,
           tolUsageText: x.tolUsageText,
           cpkText: x.cpkText,
@@ -12853,7 +12882,6 @@ ${boundaryPageHtml}
     const chrome = (kicker, title, bodyHtml, opts = {}) => {
       pageNo++;
       const idAttr = opts.id ? ` id="${esc(opts.id)}"` : "";
-      const backBtn = opts.hideBack ? "" : `<a class="hd-back-btn" href="#slide-toc" title="返回方案总目录">↩ 返回目录</a>`;
       return `<section class="slide std"${idAttr}>
         <div class="top-cyan"></div>
         <div class="std-hd">
@@ -12862,7 +12890,7 @@ ${boundaryPageHtml}
             <h2 class="stitle">${esc(title)}</h2>
             <div class="cyan-bar"></div>
           </div>
-          <div class="hd-r">${backBtn}${logoB ? `<img class="hd-logo" src="${logoB}" alt="JONVIS"/>` : ""}</div>
+          <div class="hd-r">${logoB ? `<img class="hd-logo" src="${logoB}" alt="JONVIS"/>` : ""}</div>
         </div>
         <div class="std-body">${bodyHtml}</div>
         <div class="std-ft"><span>浙江匠选科技有限公司｜专注自动化领域16年</span><span>${String(pageNo).padStart(2, "0")}</span></div>
@@ -12971,17 +12999,17 @@ ${boundaryPageHtml}
       const hasNom = items.some(x => x.hasNominal);
 
       tblChunks.forEach((ck, ci) => {
-        const hdrs = hasRep && hasNom ? ["编号 / 特征", "标准与公差", "实测均值", "极差 R", "判定 / Cpk"]
-          : (hasRep ? ["编号 / 特征", "实测均值", "极差 R", "范围 Min~Max"]
+        const hdrs = hasRep && hasNom ? ["编号 / 特征", "标准与公差", "均值", "最小值", "最大值", "极差 R", "判定 / Cpk"]
+          : (hasRep ? ["编号 / 特征", "实测均值", "最小值", "最大值", "极差 R"]
             : (hasNom ? ["编号 / 特征", "标准与公差", "实测值", "偏差", "判定"] : ["序号", "测量特征", "实测值", "单位"]));
         const rowsHtml = ck.map(it => {
-          const itemLink = `<a class="tbl-jump-link" href="#slide-item-${it.index}" title="点击查看 #${it.index} 独立高清详情页">${esc(trunc(`#${it.index} ${it.name}`, 12))} →</a>`;
+          const itemLink = `<a class="tbl-jump-link" href="#slide-item-${it.index}" title="点击查看 #${it.index} 独立高清详情页">${esc(trunc(`#${it.index} ${it.name}`, 10))} →</a>`;
           if (hasRep && hasNom) {
             const verdictCol = it.cpkText && it.cpkText !== "—" ? `${it.statusLabel} · ${it.cpkText}` : it.statusLabel;
-            return `<tr><td class="tl bld">${itemLink}</td><td class="tc mono" style="color:#64748b;">${esc(it.nomText)} ${esc(it.tolText)}</td><td class="tr mono bld">${esc(it.actualText)}</td><td class="tr mono">${esc(it.rangeText)}</td><td class="tc ${stCls(it.status)}">${esc(verdictCol)}</td></tr>`;
+            return `<tr><td class="tl bld">${itemLink}</td><td class="tc mono sm-nom">${esc(it.nomText)}<br/><span>${esc(it.tolText)}</span></td><td class="tr mono bld">${esc(it.actualText)}</td><td class="tr mono">${esc(it.minText || "—")}</td><td class="tr mono">${esc(it.maxText || "—")}</td><td class="tr mono c-blue bld">${esc(it.rangeText)}</td><td class="tc ${stCls(it.status)}">${esc(verdictCol)}</td></tr>`;
           }
           if (hasRep) {
-            return `<tr><td class="tl bld">${itemLink}</td><td class="tr mono bld">${esc(it.actualText)} ${esc(it.unit)}</td><td class="tr mono">${esc(it.rangeText)}</td><td class="tc mono" style="color:#64748b;">${esc(it.minMaxText)}</td></tr>`;
+            return `<tr><td class="tl bld">${itemLink}</td><td class="tr mono bld">${esc(it.actualText)}</td><td class="tr mono">${esc(it.minText || "—")}</td><td class="tr mono">${esc(it.maxText || "—")}</td><td class="tr mono c-blue bld">${esc(it.rangeText)}</td></tr>`;
           }
           if (hasNom) {
             return `<tr><td class="tl bld">${itemLink}</td><td class="tc mono" style="color:#64748b;">${esc(it.nomText)} ${esc(it.tolText)}</td><td class="tr mono bld">${esc(it.actualText)}</td><td class="tr mono">${esc(it.devText)}</td><td class="tc ${stCls(it.status)}">${esc(it.statusLabel)}</td></tr>`;
@@ -13085,16 +13113,16 @@ ${boundaryPageHtml}
                   <span class="idx-badge ${stCls(it.status)}">${esc(stTxt)}</span>
                 </div>
                 <div class="idx-bot">
-                  <span class="mono">实测 ${esc(it.actualText)} ${esc(it.unit)}${it.rangeText && it.rangeText !== "—" ? ` · R ${esc(it.rangeText)}` : ""}</span>
+                  <span class="mono">${(it.minText && it.minText !== "—" && it.maxText && it.maxText !== "—" && it.trials && it.trials.length >= 2) ? `均值 ${esc(it.actualText)} · ${esc(it.minText)}~${esc(it.maxText)}` : `实测 ${esc(it.actualText)} ${esc(it.unit)}${it.devText && it.devText !== "—" ? ` · 偏差 ${esc(it.devText)}` : ""}`}</span>
                   <em>P.${String(pg).padStart(2, "0")} →</em>
                 </div>
               </a>`;
             }).join("")}
           </div>
           ${tocChunks.length > 1 ? `<div class="sp-nav-bar">
-            ${ti > 0 ? `<a class="sp-nav-btn soft" href="#slide-item-toc-${ti - 1}">← 上一页目录</a>` : `<span></span>`}
-            <a class="sp-nav-btn soft" href="#slide-toc">⌂ 返回总目录</a>
-            ${ti + 1 < tocChunks.length ? `<a class="sp-nav-btn pri" href="#slide-item-toc-${ti + 1}">下一页目录 →</a>` : `<span></span>`}
+            ${ti > 0 ? `<a class="sp-nav-btn soft" href="#slide-item-toc-${ti - 1}">← 上一页目录</a>` : `<span class="sp-nav-gap"></span>`}
+            <span></span>
+            ${ti + 1 < tocChunks.length ? `<a class="sp-nav-btn pri" href="#slide-item-toc-${ti + 1}">下一页目录 →</a>` : `<span class="sp-nav-gap"></span>`}
           </div>` : ""}`, { id: ti === 0 ? "slide-item-toc" : `slide-item-toc-${ti}` }));
       });
 
@@ -13103,15 +13131,19 @@ ${boundaryPageHtml}
         const shotImg = it.rightCropDataUrl || it.leftCropDataUrl || face.annotatedShotDataUrl || "";
         const badgeTxt = it.cpkText && it.cpkText !== "—" ? `${it.statusLabel} · Cpk ${it.cpkText}` : it.statusLabel;
         const valLbl = (it.trials && it.trials.length >= 2) ? `实测均值（连续 ${it.trials.length} 次）` : "实验室实测值";
+        const limFrag = (it.lslText && it.lslText !== "—" && it.uslText && it.uslText !== "—") ? ` &nbsp;|&nbsp; 限值 ${esc(it.lslText)}~${esc(it.uslText)}` : "";
         const specStr = it.hasNominal
-          ? `图纸标称：${it.nomText} ${it.unit} &nbsp;&nbsp; 公差：${it.tolText} ${it.unit}`
+          ? `标称 ${esc(it.nomText)} &nbsp; 公差 ${esc(it.tolText)} ${esc(it.unit)}${limFrag}`
           : "未提供图纸名义公差（仅输出实测参考值）";
-        const actLine = it.actionShort || it.conclusionLine || "";
-        const prevHref = ii > 0 ? `#slide-item-${detailItems[ii - 1].it.index}` : "#slide-item-toc";
-        const prevTxt = ii > 0 ? "← 上一项" : "← 测项目录";
-        const nextHref = ii + 1 < detailItems.length ? `#slide-item-${detailItems[ii + 1].it.index}` : "#slide-item-toc";
-        const nextTxt = ii + 1 < detailItems.length ? "下一项 →" : "返回测项目录 →";
+        const prevBtn = ii > 0
+          ? `<a class="sp-nav-btn soft" href="#slide-item-${detailItems[ii - 1].it.index}">← 上一项</a>`
+          : `<span class="sp-nav-gap"></span>`;
+        const nextBtn = ii + 1 < detailItems.length
+          ? `<a class="sp-nav-btn pri" href="#slide-item-${detailItems[ii + 1].it.index}">下一项 →</a>`
+          : `<span class="sp-nav-gap"></span>`;
         const faceSuffix = it.faceName ? `（${it.faceName}）` : "";
+        const cpkLbl = it.cpkText && it.cpkText !== "—" ? "制程能力 Cpk" : (it.tolUsageText && it.tolUsageText !== "—" ? "公差占比" : "公差判定");
+        const cpkVal = it.cpkText && it.cpkText !== "—" ? it.cpkText : (it.tolUsageText && it.tolUsageText !== "—" ? it.tolUsageText : it.statusLabel);
 
         slides.push(chrome(`02  ITEM DETAIL  ·  第 ${ii + 1} / ${detailItems.length} 项`, `#${it.index}  ${it.name}${faceSuffix}`, `
           <div class="spot-grid">
@@ -13134,35 +13166,31 @@ ${boundaryPageHtml}
                 <div class="sh-spec">${specStr}</div>
               </div>
               ${it.itemChartDataUrl ? `
-                <div class="spot-kpis4">
-                  <div class="sk-card"><span>实测偏差</span><b class="mono">${it.devText !== "—" ? `${esc(it.devText)} ${esc(it.unit)}` : "—"}</b></div>
-                  <div class="sk-card"><span>重复性极差 R</span><b class="mono c-blue">${it.rangeText !== "—" ? `${esc(it.rangeText)} ${esc(it.unit)}` : "—"}</b></div>
-                  <div class="sk-card"><span>制程能力 Cpk</span><b class="mono ${stCls(it.status).replace("st-", "c-")}">${esc(it.cpkText || "—")}</b></div>
-                  <div class="sk-card"><span>实测区间</span><b class="mono sm">${esc(it.minMaxText || "—")}</b></div>
+                <div class="spot-kpis6">
+                  <div class="sk-card"><span>最大值 Max</span><b class="mono">${esc(it.maxText || "—")}</b></div>
+                  <div class="sk-card"><span>最小值 Min</span><b class="mono">${esc(it.minText || "—")}</b></div>
+                  <div class="sk-card bg-info"><span>极差 R</span><b class="mono c-blue">${esc(it.rangeText || "—")}</b></div>
+                  <div class="sk-card"><span>实测偏差</span><b class="mono ${it.status === "NG" || it.status === "RISK" ? stCls(it.status).replace("st-", "c-") : ""}">${esc(it.devText || "—")}</b></div>
+                  <div class="sk-card"><span>标准差 σ</span><b class="mono">${esc(it.stdText || "—")}</b></div>
+                  <div class="sk-card ${stCls(it.status).replace("st-", "bg-")}"><span>${esc(cpkLbl)}</span><b class="mono ${stCls(it.status).replace("st-", "c-")}">${esc(cpkVal)}</b></div>
                 </div>
                 <div class="spot-spc"><img src="${it.itemChartDataUrl}" alt="单项 SPC 趋势"/></div>
-                <div class="spot-note-bar ${it.status === "NG" || it.status === "RISK" ? "warn" : ""}">结论：${esc(trunc(actLine, 48))}</div>
               ` : `
-                <div class="spot-kpis2">
-                  <div class="sk-card big"><span>实测偏差</span><b class="mono">${it.devText !== "—" ? `${esc(it.devText)} ${esc(it.unit)}` : "—"}</b></div>
-                  <div class="sk-card big"><span>公差判定</span><b class="${stCls(it.status).replace("st-", "c-")}">${esc(it.statusLabel)}</b></div>
-                </div>
-                <div class="spot-analysis ${stCls(it.status).replace("st-", "il-")}">
-                  <div class="sa-hd">本项测量位置与工程分析</div>
-                  <div class="sa-main">● ${esc(it.conclusionLine || "")}</div>
-                  <div class="sa-sub">● 评估说明：${esc(actLine)}</div>
-                  <div class="sa-meta">● 检测方式：${esc(p.modelCode)}（${esc(p.modelSeriesLabel)}）自动视觉寻边拟合</div>
+                <div class="spot-kpis2-3">
+                  <div class="sk-card big"><span>图纸标称值</span><b class="mono">${it.hasNominal ? `${esc(it.nomText)} ${esc(it.unit)}` : "未提供"}</b></div>
+                  <div class="sk-card big"><span>实测偏差</span><b class="mono ${it.status === "NG" || it.status === "RISK" ? stCls(it.status).replace("st-", "c-") : ""}">${it.devText !== "—" ? `${esc(it.devText)} ${esc(it.unit)}` : "—"}</b></div>
+                  <div class="sk-card big"><span>公差上限 USL</span><b class="mono">${it.uslText && it.uslText !== "—" ? `${esc(it.uslText)} ${esc(it.unit)}` : "—"}</b></div>
+                  <div class="sk-card big"><span>公差下限 LSL</span><b class="mono">${it.lslText && it.lslText !== "—" ? `${esc(it.lslText)} ${esc(it.unit)}` : "—"}</b></div>
+                  <div class="sk-card big bg-info"><span>公差带要求</span><b class="mono c-blue">${it.tolText && it.tolText !== "—" ? `${esc(it.tolText)} ${esc(it.unit)}` : "仅实测参考"}</b></div>
+                  <div class="sk-card big ${stCls(it.status).replace("st-", "bg-")}"><span>公差判定结果</span><b class="${stCls(it.status).replace("st-", "c-")}">${esc(it.statusLabel)}</b></div>
                 </div>
               `}
             </div>
           </div>
           <div class="sp-nav-bar">
-            <a class="sp-nav-btn soft" href="${prevHref}">${prevTxt}</a>
-            <div class="sp-nav-mid">
-              <a class="sp-nav-btn info" href="#slide-item-toc">☰ 返回测项目录</a>
-              <a class="sp-nav-btn soft" href="#slide-toc">⌂ 返回总目录</a>
-            </div>
-            <a class="sp-nav-btn pri" href="${nextHref}">${nextTxt}</a>
+            ${prevBtn}
+            <a class="sp-nav-btn info" href="#slide-item-toc">☰ 返回测项目录</a>
+            ${nextBtn}
           </div>`, { id: `slide-item-${it.index}` }));
       });
     }
@@ -13426,7 +13454,7 @@ ${boundaryPageHtml}
         </tbody>
       </table>`));
 
-    // 回填 Slide 2 方案总目录（含精准页码 + 可点击 PDF 页内锚点跳转！）
+    // 回填 Slide 2 实验综合结论总览（去除冗余旧总目录条）
     const passCls = sum.ngCount > 0 ? "c-red" : (sum.riskCount > 0 ? "c-amb" : "c-ok");
     const avgCpkCls = String(sum.avgCpkText || "").includes("不足") ? "c-red" : (String(sum.avgCpkText || "").includes("临界") ? "c-amb" : (sum.avgCpkText === "—" ? "c-blue" : "c-ok"));
     const minCpkSubCls = String(sum.minCpkText || "").includes("不足") ? "c-red bld" : (String(sum.minCpkText || "").includes("临界") ? "c-amb bld" : "");
@@ -13435,31 +13463,18 @@ ${boundaryPageHtml}
       : "未提供图纸公差（输出实测）";
     const passShort = String(sum.passRateText || "—").split(/\s*[(（]/)[0].trim();
     const avgCpkShort = String(sum.avgCpkText || "—").split(/\s*[(（]/)[0].trim();
-    const tocCards = [
-      ["01", "样品与检测需求", "#slide-sec01", sec01PageNo],
-      ["02", "实测总表与分析", "#slide-sec02", sec02PageNo],
-      ["03", detailItems.length ? `逐项详情目录 (${detailItems.length}项)` : "设备选型方案", detailItems.length ? "#slide-item-toc" : "#slide-model", itemTocPageNo || modelPageNo],
-      ["04", firstRawPageNo ? "安装与原始明细" : "设备选型与安装", firstRawPageNo ? "#slide-raw" : "#slide-sec03", firstRawPageNo || sec03PageNo]
-    ];
     slides[tocSlideIdx] = `<section class="slide std" id="slide-toc">
       <div class="top-cyan"></div>
       <div class="std-hd">
         <div>
           <div class="kicker">00  EXECUTIVE SUMMARY</div>
-          <h2 class="stitle">方案目录与实验综合结论</h2>
+          <h2 class="stitle">实验综合结论总览</h2>
           <div class="cyan-bar"></div>
         </div>
         <div class="hd-r">${logoB ? `<img class="hd-logo" src="${logoB}" alt="JONVIS"/>` : ""}</div>
       </div>
       <div class="std-body">
-        <div class="toc-pills">
-          ${tocCards.map(([n, t, href, pg]) => `<a class="toc-pill" href="${href}">
-            <b>${n}</b>
-            <div class="tp-txt"><span>${esc(t)}</span><em>点击直达第 ${String(pg).padStart(2, "0")} 页 →</em></div>
-          </a>`).join("")}
-        </div>
-        <div class="toc-tip">提示：点击上方任意章节卡片可快速跳转；各内容页右上角「↩ 返回目录」可一键回到本页。</div>
-        <div class="kpi-row v2-kpi4">
+        <div class="kpi-row v2-kpi4 v2-kpi4-tall">
           <div class="kpi-card v2-kcard bg-soft"><div class="kpi-bar b-blue"></div><div class="kpi-k">评估规模</div><div class="kpi-v mono">${sum.totalFaces}面 · ${sum.totalItems}项</div><div class="kpi-s">${sum.maxTrials >= 2 ? `连续 ${sum.maxTrials} 次重复性实测` : "实验室单次精密实测"}</div></div>
           <div class="kpi-card v2-kcard ${sum.ngCount > 0 ? "bg-red" : (sum.riskCount > 0 ? "bg-amb" : "bg-ok")}"><div class="kpi-bar ${passCls.replace("c-", "b-")}"></div><div class="kpi-k ${passCls}">综合合格率</div><div class="kpi-v mono ${passCls}">${esc(passShort)}</div><div class="kpi-s">${esc(passSub)}</div></div>
           <div class="kpi-card v2-kcard ${avgCpkCls === "c-red" ? "bg-red" : (avgCpkCls === "c-amb" ? "bg-amb" : "bg-ok")}"><div class="kpi-bar ${avgCpkCls.replace("c-", "b-")}"></div><div class="kpi-k ${avgCpkCls}">平均制程能力</div><div class="kpi-v mono ${avgCpkCls}">${avgCpkShort !== "—" ? `Cpk ${esc(avgCpkShort)}` : esc(sum.maxRangeText)}</div><div class="kpi-s ${minCpkSubCls}">${sum.minCpkText !== "—" ? `最低项 Cpk ${esc(sum.minCpkText)}` : `最大极差 ${esc(sum.maxRangeText)}`}</div></div>
@@ -13572,6 +13587,9 @@ ${boundaryPageHtml}
   .toc-pill em { font-style: normal; font-size: 12.5px; font-weight: 800; color: #1b56b5; }
   .toc-tip { font-size: 12.5px; color: #64748b; margin-bottom: 16px; }
   .kpi-row.v2-kpi4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 24px; }
+  .kpi-row.v2-kpi4-tall { margin-top: 18px; margin-bottom: 28px; }
+  .kpi-row.v2-kpi4-tall .v2-kcard { padding: 30px 24px 28px; min-height: 222px; display: flex; flex-direction: column; justify-content: space-between; }
+  .kpi-row.v2-kpi4-tall .kpi-v { font-size: 34px; }
   .v2-kcard { position: relative; border-radius: 10px; border: 1px solid #e2e8f0; padding: 24px 22px 22px; overflow: hidden; }
   .v2-kcard.bg-soft { background: #f5f7fa; } .v2-kcard.bg-ok { background: #e9f7ef; } .v2-kcard.bg-amb { background: #fef5e6; } .v2-kcard.bg-red { background: #fdecec; } .v2-kcard.bg-blue { background: #ebf2fc; }
   .v2-kcard .kpi-k { font-size: 14px; font-weight: 800; color: #64748b; margin-bottom: 10px; }
@@ -13631,9 +13649,11 @@ ${boundaryPageHtml}
   .jv-tbl td { padding: 7px 6px; border: 1px solid #cfdceb; color: #1e293b; background: #fff; }
   .jv-tbl.dense th, .jv-tbl.dense td { padding: 5px 5px; }
   .jv-tbl tbody tr:nth-child(even) td { background: #f2f6fc; }
-  .jv-tbl.v2-core-tbl { font-size: 15.5px; }
-  .jv-tbl.v2-core-tbl th { background: #f8fafc; color: #334155; font-weight: 800; padding: 12px 9px; border: none; border-bottom: 2px solid #0f172a; }
-  .jv-tbl.v2-core-tbl td { padding: 12px 9px; border: none; border-bottom: 1px solid #e2e8f0; background: #fff !important; color: #0f172a; }
+  .jv-tbl.v2-core-tbl { font-size: 14.5px; }
+  .jv-tbl.v2-core-tbl th { background: #f8fafc; color: #334155; font-weight: 800; padding: 11px 7px; border: none; border-bottom: 2px solid #0f172a; }
+  .jv-tbl.v2-core-tbl td { padding: 10px 7px; border: none; border-bottom: 1px solid #e2e8f0; background: #fff !important; color: #0f172a; }
+  .jv-tbl.v2-core-tbl td.sm-nom { font-size: 12.5px; line-height: 1.25; color: #475569; }
+  .jv-tbl.v2-core-tbl td.sm-nom span { color: #64748b; }
   .eff-sum-strip {
     margin-top: auto; padding: 12px 16px; border-radius: 8px; border-left: 5px solid #0d7a43;
     background: #e9f7ef; color: #0d7a43; display: flex; justify-content: space-between; align-items: center; gap: 12px;
@@ -13703,28 +13723,19 @@ ${boundaryPageHtml}
   .sh-val { font-size: 36px; font-weight: 800; color: #0f172a; line-height: 1.15; }
   .sh-val small { font-size: 20px; font-weight: 700; color: #334155; }
   .sh-spec { font-size: 14px; color: #1e293b; margin-top: 4px; }
-  .spot-kpis4 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
-  .spot-kpis2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .sk-card { background: #f5f7fa; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; }
+  .spot-kpis6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+  .spot-kpis2-3 { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 11px; align-content: stretch; }
+  .sk-card { background: #f5f7fa; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 11px; display: flex; flex-direction: column; gap: 3px; }
+  .sk-card.bg-info { background: #ebf2fc; } .sk-card.bg-ok { background: #e9f7ef; } .sk-card.bg-risk { background: #fef5e6; } .sk-card.bg-ng { background: #fdecec; }
   .sk-card span { font-size: 12px; font-weight: 700; color: #64748b; }
-  .sk-card b { font-size: 18px; font-weight: 800; color: #0f172a; }
-  .sk-card b.sm { font-size: 15px; }
-  .sk-card.big { padding: 14px 16px; gap: 6px; }
+  .sk-card b { font-size: 18px; font-weight: 800; color: #0f172a; white-space: nowrap; }
+  .sk-card.big { padding: 14px 16px; gap: 6px; justify-content: center; }
   .sk-card.big span { font-size: 13.5px; }
-  .sk-card.big b { font-size: 24px; }
-  .spot-spc { flex: 1; min-height: 100px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .sk-card.big b { font-size: 22px; }
+  .spot-spc { flex: 1; min-height: 158px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 5px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   .spot-spc img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
-  .spot-note-bar { padding: 9px 14px; background: #f5f7fa; border: 1px solid #e2e8f0; border-left: 6px solid #0ea5e9; border-radius: 8px; font-size: 13.5px; font-weight: 700; color: #0f172a; }
-  .spot-note-bar.warn { background: #fef5e6; border-left-color: #b45309; color: #b45309; }
-  .spot-analysis { flex: 1; background: #fff; border: 1.2px solid #dce4f0; border-left: 7px solid #0d7a43; border-radius: 9px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
-  .spot-analysis.il-risk { border-left-color: #b45309; } .spot-analysis.il-ng { border-left-color: #c81e1e; } .spot-analysis.il-info { border-left-color: #1b56b5; }
-  .sa-hd { font-size: 15.5px; font-weight: 800; color: #1b56b5; }
-  .sa-main { font-size: 15.5px; font-weight: 800; color: #0f172a; line-height: 1.45; }
-  .sa-sub { font-size: 14.5px; color: #1e293b; line-height: 1.45; }
-  .sa-meta { font-size: 13.5px; color: #64748b; margin-top: auto; }
-
   .sp-nav-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; flex: none; }
-  .sp-nav-mid { display: flex; align-items: center; gap: 12px; }
+  .sp-nav-gap { width: 170px; flex: none; }
   .sp-nav-btn {
     display: inline-flex; align-items: center; justify-content: center; min-width: 170px; height: 38px; padding: 0 18px;
     border-radius: 8px; font-size: 14px; font-weight: 800; text-decoration: none; white-space: nowrap;
