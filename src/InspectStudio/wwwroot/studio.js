@@ -5458,11 +5458,26 @@
     }
 
     const sel = $("mModel");
-    if (sel) {
-      sel.innerHTML = candidates.map(([k, x]) =>
-        `<option value="${esc(k)}">${esc(x.code)} · ${esc(x.rangeShort)}${x.has3d ? " · 3D" : ""}</option>`
-      ).join("");
-      sel.value = activeKey;
+    if (sel) sel.value = activeKey;
+
+    const countEyebrow = $("modelCountEyebrow");
+    if (countEyebrow) {
+      countEyebrow.textContent = `${candidates.length} / ${Object.keys(MODELS_DB).length} MODELS`;
+    }
+
+    const grid = $("modelCardGrid");
+    if (grid) {
+      grid.innerHTML = candidates.map(([k, x]) => `
+        <button type="button" class="mitem-card${k === activeKey ? " on" : ""}" data-model="${esc(k)}" role="option" aria-selected="${k === activeKey ? "true" : "false"}" title="${esc(x.code)} · ${esc(x.title)}（${esc(x.rangeShort)}）">
+          <span class="mitem-thumb">
+            <img src="assets/${esc(x.img || "sc-machine.webp")}" class="${x.img === "spt-machine.webp" ? "spt-crop" : ""}" alt="${esc(x.code)}"/>
+            ${x.has3d ? `<i class="mitem-3d">3D</i>` : ""}
+          </span>
+          <span class="mitem-body">
+            <b>${esc(x.code)}</b>
+            <span>${esc(x.rangeShort)}</span>
+          </span>
+        </button>`).join("");
     }
 
     const brief = $("modelSpecBrief");
@@ -7526,7 +7541,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
               </button>
               <div class="home-kpi">
                 <span class="hk-lbl">${overall.maxTrials >= 2 ? `${overall.maxTrials} 次重复性极差` : "重复性极差 R"}</span>
-                <strong class="mono" style="font-size:15.5px;">${esc(String(overall.rangeTxt || "—").replace(/\s*mm$/i, ""))}<em class="hk-unit">mm</em></strong>
+                <strong class="mono" style="font-size:clamp(12.5px,1.25vw,15px);">${esc(String(overall.rangeTxt || "—").replace(/\s*mm$/i, ""))}<em class="hk-unit">mm</em></strong>
                 <small>${overall.minCpkEntry ? `最低 Cpk ${esc(overall.minCpkEntry.cap.cpkStr)}（#${overall.minCpkEntry.it.index}）` : (overall.faceSummaries.length + " 面实测")}</small>
               </div>
             </div>
@@ -10483,21 +10498,14 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     metaExportMode = (mode === "h5" || mode === "pdf") ? mode : "lab";
     const all = allItemsWithView();
     const maxT = all.reduce((m, { item }) => Math.max(m, (item.trials || []).length), 0);
-    const titleEl = $("metaModalTitle");
     const sub = $("metaExportSummary");
 
-    $("exportModeTabs")?.querySelectorAll(".out-card").forEach(b => {
+    $("exportModeTabs")?.querySelectorAll("button[data-em]").forEach(b => {
       b.classList.toggle("on", b.dataset.em === metaExportMode);
     });
 
-    if ($("metaLabOpts")) $("metaLabOpts").style.display = metaExportMode === "lab" ? "block" : "none";
-    if ($("metaH5Opts")) $("metaH5Opts").style.display = metaExportMode === "h5" ? "block" : "none";
-
-    if ($("metaExportPptx")) $("metaExportPptx").style.display = metaExportMode === "lab" ? "" : "none";
-    if ($("metaExportLabPdf")) $("metaExportLabPdf").style.display = metaExportMode === "lab" ? "" : "none";
-    if ($("metaExportPdf")) $("metaExportPdf").style.display = metaExportMode === "pdf" ? "" : "none";
-    if ($("metaExportOpen")) $("metaExportOpen").style.display = metaExportMode === "h5" ? "" : "none";
-    if ($("metaExportConfirm")) $("metaExportConfirm").style.display = metaExportMode === "h5" ? "" : "none";
+    if ($("metaLabOpts")) $("metaLabOpts").style.display = "block";
+    if ($("metaH5Opts")) $("metaH5Opts").style.display = "block";
 
     if ($("labPrevTabs")) $("labPrevTabs").style.display = metaExportMode === "lab" ? "inline-flex" : "none";
     if ($("previewDevices")) $("previewDevices").style.display = metaExportMode === "h5" ? "inline-flex" : "none";
@@ -10505,16 +10513,8 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     $("previewStage")?.classList.toggle("on", metaExportMode === "h5");
     $("s3PdfPreview")?.classList.toggle("on", metaExportMode === "pdf");
 
-    const scopeStr = `${cs.views.length} 个测量面 · ${all.length} 项检测${maxT >= 2 ? `（${maxT} 次重复性）` : ""}`;
-    if (metaExportMode === "lab") {
-      if (titleEl) titleEl.textContent = "📊 实验室方案 PPTX 实时预看（5 秒抓重点版式）";
-      if (sub) sub.textContent = `${scopeStr} · 一页结论 + 5列核心表 + SPC 聚焦 + 测点放大 + 机型参数${cs.meta.labIncludeAppendix !== false ? " + 9页彩页" : ""}`;
-    } else if (metaExportMode === "pdf") {
-      if (titleEl) titleEl.textContent = "📄 A4 横向精密检验成绩书 PDF 预看";
-      if (sub) sub.textContent = `${scopeStr} · 硬壳封面、目录、Cp/Cpk 总表、逐项测点放大与 SPC 双图`;
-    } else {
-      if (titleEl) titleEl.textContent = "🌐 交互式离线 H5 实时真机预览";
-      if (sub) sub.textContent = `${scopeStr} · 极简亮白大字 · 手机/电脑浏览 · 3D 机台仿真交互`;
+    if (sub) {
+      sub.textContent = `${cs.views.length} 面 · ${all.length} 项${maxT >= 2 ? ` (${maxT}次)` : ""}`;
     }
     renderGuidanceUi();
     if (cs.edStep === 3) {
@@ -10569,7 +10569,8 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       $("labPrevTabs")?.querySelectorAll("button").forEach(b => b.classList.toggle("on", Number(b.dataset.lslide) === idx));
       if (idx === 0) {
         const mInfo = MODELS_DB[mKey] || MODELS_DB["JX-SCC100X80-19X16"];
-        const coverMach = mInfo.series === "ec" ? "assets/ec-machine.webp" : (mInfo.series === "spt" ? "assets/spt-machine.webp" : "assets/sc-machine.webp");
+        const coverMach = `assets/${mInfo.img || (mInfo.series === "ec" ? "ec-machine.webp" : (mInfo.series === "spt" ? "spt-machine.webp" : "sc-machine.webp"))}`;
+        const isSptPoster = mInfo.img === "spt-machine.webp" || (!mInfo.img && mInfo.series === "spt");
         host.innerHTML = `<div style="flex:1;position:relative;background:#0a1220;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:38px 42px;overflow:hidden;">
           <img src="assets/jonvis/cover-building.jpg" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"/>
           <div style="position:absolute;inset:0;background:linear-gradient(90deg, rgba(10,18,32,0.94) 0%, rgba(10,18,32,0.74) 58%, rgba(10,18,32,0.18) 100%);"></div>
@@ -10584,7 +10585,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
             </div>
           </div>
           <div style="position:relative;z-index:2;width:196px;padding:12px;background:rgba(255,255,255,0.95);border:1px solid rgba(255,255,255,0.8);display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 10px 26px rgba(0,0,0,.32);margin-top:auto;">
-            <img src="${coverMach}" style="width:100%;height:142px;object-fit:${mInfo.series === "spt" ? "cover" : "contain"};object-position:${mInfo.series === "spt" ? "52% 84%" : "center"};" alt="${esc(mKey)}"/>
+            <img src="${coverMach}" style="width:100%;height:142px;object-fit:${isSptPoster ? "cover" : "contain"};object-position:${isSptPoster ? "54% 86%" : "center"};" alt="${esc(mKey)}"/>
             <div class="mono" style="font-size:11.5px;font-weight:800;color:#111315;text-align:center;">${esc(mKey)}</div>
             <div style="font-size:10px;color:#4a4f55;text-align:center;">${esc(mInfo.rangeShort || "")}</div>
           </div>
@@ -14750,6 +14751,70 @@ ${slides.join("\n")}
 </html>`;
   }
 
+  async function exportAllDeliverablesBundleAsync() {
+    const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length || v.jx?.elements?.length);
+    if (!anyData) {
+      toast("请先收集软件截图、.jx 程序或数据表格后再一键导出");
+      return { ok: false, reason: "no_data" };
+    }
+    const btn = $("metaExportAll");
+    const prevTxt = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = "正在生成 PPTX / H5 / A4 PDF…"; }
+    try {
+      toast("正在一次性生成 3 份交付物（PPTX 方案 + 交互式 H5 + A4 成绩书 PDF）…", 5000);
+      const labPayload = await buildLabProposalPayloadAsync();
+      const equipShort = labPayload.modelSeries === "ec" ? "二次元" : (labPayload.modelSeries === "spt" ? "3D测量平台" : "闪测仪");
+      const cust = (labPayload.customer || cs.meta.customer || "客户").trim() || "客户";
+      const sample = (labPayload.sample || cs.meta.sample || "精密零件").trim() || "精密零件";
+      const date = labPayload.date || new Date().toISOString().slice(0, 10);
+
+      const h5Html = await buildStandaloneReportHtmlAsync({ isPreview: false, embed3d: cs.meta.embed3d !== false });
+      const pdfHtml = await buildPrintablePdfHtmlAsync();
+
+      const folderName = `${cust}_${sample}_检测交付包_${date}`;
+      const pptxFileName = `${cust}_${sample}${equipShort}尺寸检测方案_${date}.pptx`;
+      const h5FileName = `${cust}_${sample}_交互式检测报告_${date}.html`;
+      const pdfFileName = `${cust}_${sample}_A4精密检验成绩书_${date}.pdf`;
+      await saveProjectNow(true);
+
+      if (bridge) {
+        const res = await bridgeRequest({
+          type: "exportBundle",
+          folderName,
+          pptxPayloadJson: JSON.stringify(labPayload),
+          pptxFileName,
+          h5Html,
+          h5FileName,
+          pdfHtml,
+          pdfFileName,
+          projectId: cs.projectId || "",
+          initialDir: cs.folderScan?.path || "",
+          openFolder: true
+        }, 180000);
+        if (res && res.ok) {
+          const errTip = Array.isArray(res.errors) && res.errors.length ? `（部分失败：${res.errors.join("；")}）` : "";
+          toast(`✓ 已一次性导出 ${res.files?.length || 0} 份交付物至 ${res.dir}${errTip}`, 5200);
+        } else if (res && !res.cancelled) {
+          toast("打包导出失败：" + (res.message || "未知错误"));
+        }
+        return res || { ok: false, reason: "bridge_empty" };
+      }
+
+      // 浏览器预览兜底：自动触发离线 H5 下载，并弹窗打印 A4 成绩书 PDF
+      try {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([h5Html], { type: "text/html;charset=utf-8" }));
+        a.download = h5FileName;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      } catch {}
+      toast("浏览器模式已下载离线 H5；PPTX 与直出 A4 PDF 请在桌面版一键打包导出");
+      return { ok: true, mode: "browser", h5Bytes: h5Html.length, pdfHtmlBytes: pdfHtml.length, pptxFileName, h5FileName, pdfFileName };
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = prevTxt; }
+    }
+  }
+
   async function exportLabPptxReport(openAfter = true) {
     const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length || v.jx?.elements?.length);
     if (!anyData) {
@@ -15339,8 +15404,7 @@ ${slides.join("\n")}
         return;
       }
       if (e.target.closest("[data-gb-export]")) {
-        const targetId = metaExportMode === "lab" ? "metaExportPptx" : (metaExportMode === "pdf" ? "metaExportPdf" : "metaExportConfirm");
-        $(targetId)?.click();
+        $("metaExportAll")?.click();
       }
     });
 
@@ -15468,20 +15532,10 @@ ${slides.join("\n")}
     $("drawerScopeSeg")?.addEventListener("click", e => { const b = e.target.closest("button[data-sc]"); if (!b) return; cs.drawerScope = b.dataset.sc; renderControls(); renderDrawer(); });
 
     $("exportModeTabs")?.addEventListener("click", e => {
-      const btn = e.target.closest(".out-card[data-em]");
+      const btn = e.target.closest("button[data-em]");
       if (btn) applyExportModalMode(btn.dataset.em);
     });
-    $("metaExportPptx")?.addEventListener("click", async () => { await exportLabPptxReport(true); });
-    $("metaExportLabPdf")?.addEventListener("click", async () => { await exportLabPdfReport(true); });
-    $("metaExportPdf")?.addEventListener("click", async () => { await exportPdfReport(true); });
-    $("metaExportConfirm")?.addEventListener("click", async () => {
-      schedulePreviewRefresh();
-      await exportHtmlReport(false);
-    });
-    $("metaExportOpen")?.addEventListener("click", async () => {
-      schedulePreviewRefresh();
-      await exportHtmlReport(true);
-    });
+    $("metaExportAll")?.addEventListener("click", async () => { await exportAllDeliverablesBundleAsync(); });
     $("projLoadDemo")?.addEventListener("click", () => { closeAllPopovers(false); loadTwoFaceDemo(); });
     $("btnDemoDual")?.addEventListener("click", loadTwoFaceDemo);
     $("btnEmptyDemo")?.addEventListener("click", loadTwoFaceDemo);
@@ -15832,6 +15886,16 @@ ${slides.join("\n")}
       const nextKey = syncModelPickerUi(cs.meta.model, "sc", b.dataset.sub);
       cs.meta.model = nextKey;
       recordHistory("切换闪测子系列", "meta");
+      renderStep3Preview();
+      schedulePreviewRefresh();
+      scheduleAutoSave();
+    });
+    $("modelCardGrid")?.addEventListener("click", e => {
+      const card = e.target.closest(".mitem-card[data-model]");
+      if (!card) return;
+      cs.meta.model = card.dataset.model;
+      syncModelPickerUi(cs.meta.model, modelPickerSeries, modelPickerSub);
+      recordHistory("切换推荐设备", "meta");
       renderStep3Preview();
       schedulePreviewRefresh();
       scheduleAutoSave();
@@ -17067,7 +17131,7 @@ ${slides.join("\n")}
     await loadAiConfig();
     setOcrBusy(false);
     refreshRecentProjects();
-    window.InspectStudio = { cs, setEdStep, setUiScale, setLeftRot, autoDeskewBlueprintAsync, aiAutoPinBlueprintAsync, uprightNormToRawBlueprintUV, rawBlueprintUVToUprightNorm, renderUprightBlueprintForVlmAsync, renderAnnotatedShotForVlmAsync, focusLeftBlueprintForItem, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, openExportMetaModal, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
+    window.InspectStudio = { cs, setEdStep, setUiScale, setLeftRot, autoDeskewBlueprintAsync, aiAutoPinBlueprintAsync, uprightNormToRawBlueprintUV, rawBlueprintUVToUprightNorm, renderUprightBlueprintForVlmAsync, renderAnnotatedShotForVlmAsync, focusLeftBlueprintForItem, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, exportAllDeliverablesBundleAsync, openExportMetaModal, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
   }
 
   boot();

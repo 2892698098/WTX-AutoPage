@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>检测对照与交互报告 · InspectStudio v2.0</title>
-<link rel="stylesheet" href="studio.css?v=2.0.1"/>
+<link rel="stylesheet" href="studio.css?v=2.0.2"/>
 </head>
 <body>
 <div class="app" id="app">
@@ -313,37 +313,12 @@
         <!-- 左侧：简洁明了的交付选择与设备二级分类 -->
         <div class="s3-left">
           <div class="s3-left-scroll">
-          <!-- 1. 交付形式 -->
-          <div class="s3-block">
-            <div class="s3-sec-hd">
-              <div class="s3-sec-lbl"><b>01</b><span>交付形式</span></div>
-              <span class="eyebrow">OUTPUT FORMAT</span>
-            </div>
-            <div class="out-cards" id="exportModeTabs" role="tablist" aria-label="报告输出形式">
-              <button type="button" class="out-card on" data-em="lab">
-                <em>PPTX · 16:9</em>
-                <b>实验室方案</b>
-                <span>可编辑汇报稿</span>
-              </button>
-              <button type="button" class="out-card" data-em="h5">
-                <em>HTML · WEB</em>
-                <b>交互式 H5</b>
-                <span>滚轮翻页 · 3D</span>
-              </button>
-              <button type="button" class="out-card" data-em="pdf">
-                <em>PDF · A4</em>
-                <b>A4 成绩书</b>
-                <span>品质验收归档</span>
-              </button>
-            </div>
-          </div>
-
           <div class="meta-readiness" id="metaReadiness"></div>
 
-          <!-- 2. 基本信息（仅保留核心两项，不堆砌） -->
+          <!-- 1. 报告抬头（仅保留核心两项，不堆砌） -->
           <div class="s3-block">
             <div class="s3-sec-hd">
-              <div class="s3-sec-lbl"><b>02</b><span>报告抬头</span></div>
+              <div class="s3-sec-lbl"><b>01</b><span>报告抬头</span></div>
               <span class="eyebrow">LIVE SYNC</span>
             </div>
             <div class="s3-form">
@@ -361,11 +336,11 @@
             </div>
           </div>
 
-          <!-- 3. 推荐检测机型：带真实机台微缩图的一级分类 + 二级子类 + 型号铭牌卡 -->
+          <!-- 2. 推荐检测机型：一级分类 + 二级子类 + 每种型号带实拍设备图卡片网格 -->
           <div class="s3-block">
             <div class="s3-sec-hd">
-              <div class="s3-sec-lbl"><b>03</b><span>推荐设备</span></div>
-              <span class="eyebrow">18 MODELS</span>
+              <div class="s3-sec-lbl"><b>02</b><span>推荐设备</span></div>
+              <span class="eyebrow" id="modelCountEyebrow">18 MODELS</span>
             </div>
             <div class="model-cat-tabs" id="modelCatTabs" role="tablist" aria-label="设备大类选择">
               <button type="button" class="mcat-btn on" data-series="sc">
@@ -387,15 +362,14 @@
               <button type="button" class="msub-btn" data-sub="g">正光升降 G</button>
               <button type="button" class="msub-btn" data-sub="lw_floor">立卧 · 落地</button>
             </div>
-            <div class="field full" style="margin-top:8px;">
-              <select id="mModel" aria-label="具体设备型号"></select>
-            </div>
+            <div class="model-card-grid" id="modelCardGrid" role="listbox" aria-label="具体设备型号选择"></div>
+            <input type="hidden" id="mModel"/>
             <div class="model-spec-brief" id="modelSpecBrief"></div>
           </div>
 
-          <!-- 4. 更多选填项默认折叠，保持左侧清爽一屏看完 -->
+          <!-- 3. 更多选填项默认折叠，同时提供方案与 H5 专属选项 -->
           <details class="s3-more-details" id="s3MoreDetails">
-            <summary>04 更多设置（节拍、工程师、工装结论与格式选项）</summary>
+            <summary>03 更多设置（节拍、工程师、工装结论与方案/H5 选项）</summary>
             <div class="s3-more-body">
               <div class="s3-form">
                 <div class="field">
@@ -456,7 +430,7 @@
               </div>
 
               <!-- 交互式 H5 专属设置 -->
-              <div class="meta-mode-box" id="metaH5Opts" style="display:none;">
+              <div class="meta-mode-box" id="metaH5Opts">
                 <div class="mmb-head">🌐 H5 报告选项</div>
                 <div class="s3-form" style="margin-top:8px;">
                   <div class="field full">
@@ -480,11 +454,9 @@
 
           </div><!-- /.s3-left-scroll -->
           <div class="s3-foot">
-            <button type="button" class="btn btn-outline" id="metaExportLabPdf" title="输出 16:9 JONVIS 实验室方案 PDF">📑 导出 16:9 PDF</button>
-            <button type="button" class="btn btn-primary" id="metaExportPptx" title="生成原生可编辑 PowerPoint 方案（.pptx）">📊 导出可编辑 PPTX</button>
-            <button type="button" class="btn btn-outline" id="metaExportOpen" style="display:none;" title="导出离线 H5 并自动用浏览器打开">🌐 导出并打开 H5</button>
-            <button type="button" class="btn btn-primary" id="metaExportConfirm" style="display:none;" title="保存单文件离线交互式 H5 报告">⬇ 导出离线 H5</button>
-            <button type="button" class="btn btn-primary" id="metaExportPdf" style="display:none;" title="导出 A4 横向印刷级检验成绩书 PDF">📄 导出 A4 检验成绩书</button>
+            <button type="button" class="btn btn-primary s3-export-all-btn" id="metaExportAll" title="一次性选择文件夹并同时导出：可编辑 PPTX 实验室方案 + 离线交互 H5 + A4 检验成绩书 PDF">
+              ⬇ 一键导出全部 3 份交付物（PPTX + H5 + A4 PDF）
+            </button>
           </div>
         </div>
 
@@ -492,8 +464,12 @@
         <div class="s3-right">
           <div class="s3-rhd">
             <div class="s3-rhd-l">
-              <strong id="metaModalTitle">📊 实验室方案 PPTX 实时预看</strong>
-              <span class="s3-rsub" id="metaExportSummary">确认左侧抬头参数后一键导出</span>
+              <div class="seg s3-prev-mode-seg" id="exportModeTabs" role="tablist" aria-label="实时预览切换">
+                <button type="button" class="on" data-em="lab">实验室方案 PPTX</button>
+                <button type="button" data-em="h5">交互式 H5</button>
+                <button type="button" data-em="pdf">A4 成绩书 PDF</button>
+              </div>
+              <span class="s3-rsub" id="metaExportSummary">确认左侧抬头参数后一键导出全部 3 份交付物</span>
             </div>
             <div class="s3-rhd-r">
               <div class="seg" id="previewDevices" style="display:none;">
@@ -948,6 +924,6 @@
 <input type="file" id="inSamplePhoto" accept="image/*,.bmp,.tif,.tiff" hidden/>
 
 <div class="toast" id="toast"></div>
-<script src="studio.js?v=2.0.1"></script>
+<script src="studio.js?v=2.0.2"></script>
 </body>
 </html>

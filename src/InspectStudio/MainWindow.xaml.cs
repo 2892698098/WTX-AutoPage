@@ -650,6 +650,9 @@ public partial class MainWindow : Window
                 case "exportPptx":
                     _ = HandleExportPptxAsync(reqId, Str(root, "payloadJson"), Str(root, "fileName", "JONVIS实验室检测方案.pptx"), Flag(root, "openAfter"));
                     return;
+                case "exportBundle":
+                    _ = HandleExportBundleAsync(reqId, root);
+                    return;
                 case "pickFolder":
                 {
                     var dlg = new OpenFolderDialog
@@ -1621,6 +1624,121 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             PostWebReply(reqId, Serialize(new { ok = false, message = "PPTX 导出失败：" + ex.Message }));
+        }
+    }
+
+    private async Task HandleExportBundleAsync(string reqId, JsonElement root)
+    {
+        try
+        {
+            string folderName = Str(root, "folderName", "检测交付包");
+            string pptxPayloadJson = Str(root, "pptxPayloadJson");
+            string pptxFileName = Str(root, "pptxFileName", "JONVIS实验室检测方案.pptx");
+            string h5Html = Str(root, "h5Html");
+            string h5FileName = Str(root, "h5FileName", "交互式检测报告.html");
+            string pdfHtml = Str(root, "pdfHtml");
+            string pdfFileName = Str(root, "pdfFileName", "A4精密检验成绩书.pdf");
+            string projectId = Str(root, "projectId");
+            string initialDir = Str(root, "initialDir");
+            bool openFolder = !root.TryGetProperty("openFolder", out var ofEl) || ofEl.ValueKind != JsonValueKind.False;
+
+            var dlg = new OpenFolderDialog
+            {
+                Title = "选择交付物保存位置（将一次性导出 PPTX + 交互式 H5 + A4 成绩书 PDF）",
+                Multiselect = false
+            };
+            if (!string.IsNullOrWhiteSpace(initialDir) && Directory.Exists(initialDir))
+                dlg.InitialDirectory = initialDir;
+            if (dlg.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dlg.FolderName))
+            {
+                PostWebReply(reqId, Serialize(new { ok = false, cancelled = true, message = "已取消" }));
+                return;
+            }
+
+            static string SanitizeName(string raw, string fallback)
+            {
+                string clean = string.Concat((raw ?? "").Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.', ' ');
+                return string.IsNullOrWhiteSpace(clean) ? fallback : clean;
+            }
+
+            string safeFolder = SanitizeName(folderName, "检测交付包");
+            string outDir = Path.Combine(Path.GetFullPath(dlg.FolderName), safeFolder);
+            Directory.CreateDirectory(outDir);
+            _allowedFolders.Add(outDir);
+
+            var files = new List<string>();
+            var errors = new List<string>();
+
+            // 1. 可编辑实验室方案 PPTX
+            if (!string.IsNullOrWhiteSpace(pptxPayloadJson))
+            {
+                string fn = SanitizeName(pptxFileName, "JONVIS实验室检测方案.pptx");
+                if (!fn.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase)) fn += ".pptx";
+                string pptxPath = Path.Combine(outDir, fn);
+                var (ok, msg, _, _) = await Task.Run(() => LabProposalPptxService.GenerateFromJson(pptxPayloadJson, pptxPath));
+                if (ok) files.Add(pptxPath);
+                else errors.Add("PPTX：" + msg);
+            }
+
+            // 2. 离线交互式 H5 HTML
+            if (!string.IsNullOrWhiteSpace(h5Html))
+            {
+                string fn = SanitizeName(h5FileName, "交互式检测报告.html");
+                if (!fn.EndsWith(".html", StringComparison.OrdinalIgnoreCase)) fn += ".html";
+                string h5Path = Path.Combine(outDir, fn);
+                try
+                {
+                    File.WriteAllText(h5Path, h5Html, new UTF8Encoding(false));
+                    if (!string.IsNullOrWhiteSpace(projectId))
+                        ProjectStore.SaveReportCopy(projectId, h5Html, h5Path);
+                    files.Add(h5Path);
+                }
+                catch (Exception ex)
+                {
+                    errors.Add("H5：" + ex.Message);
+                }
+            }
+
+            // 3. A4 横向检验成绩书 PDF
+            if (!string.IsNullOrWhiteSpace(pdfHtml))
+            {
+                if (_webEnv == null)
+                {
+                    errors.Add("A4 PDF：WebView2 打印引擎尚未就绪");
+                }
+                else
+                {
+                    string fn = SanitizeName(pdfFileName, "A4精密检验成绩书.pdf");
+                    if (!fn.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) fn += ".pdf";
+                    string pdfPath = Path.Combine(outDir, fn);
+                    var (ok, msg, _) = await PdfExportService.RenderHtmlToPdfAsync(_webEnv, pdfHtml, pdfPath, landscape: true);
+                    if (ok) files.Add(pdfPath);
+                    else errors.Add("A4 PDF：" + msg);
+                }
+            }
+
+            if (files.Count > 0)
+            {
+                _floating?.FlashStatus($"已导出 {files.Count} 份交付物至 {Path.GetFileName(outDir)}");
+                if (openFolder)
+                {
+                    try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{outDir}\"") { UseShellExecute = true }); }
+                    catch { }
+                }
+            }
+
+            PostWebReply(reqId, Serialize(new
+            {
+                ok = files.Count > 0,
+                dir = outDir,
+                files,
+                errors,
+                message = files.Count > 0 ? $"已导出 {files.Count} 份交付物" : (errors.Count > 0 ? string.Join("；", errors) : "无可导出内容")
+            }));
+        }
+        catch (Exception ex)
+        {
+            PostWebReply(reqId, Serialize(new { ok = false, message = "打包导出失败：" + ex.Message }));
         }
     }
 
