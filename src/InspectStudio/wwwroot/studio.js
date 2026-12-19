@@ -2553,26 +2553,56 @@
         if (lblCol >= 0) nameStartCol = lblCol + 1;
       }
 
+      let upStartCol = startCol;
+      if (upRow && upRow.length) {
+        for (let c = 0; c < upRow.length; c++) {
+          if (/上公差|上偏差|Upper|USL|\+Tol/i.test(upRow[c])) { upStartCol = c + 1; break; }
+        }
+      }
+      let lowStartCol = startCol;
+      if (lowRow && lowRow.length) {
+        for (let c = 0; c < lowRow.length; c++) {
+          if (/下公差|下偏差|Lower|LSL|-Tol/i.test(lowRow[c])) { lowStartCol = c + 1; break; }
+        }
+      }
+
+      const itemColSpan = Math.max(0, stdRow.length - startCol);
       const trialRows = [];
       for (let r = Math.max(stdRowIdx, upRowIdx, lowRowIdx) + 1; r < rows.length; r++) {
         const row = rows[r];
         if (/最大值|最小值|极差|均值|平均|Max|Min|Range|Avg|Mean/i.test(row.join("|"))) continue;
+        let trStartCol = -1;
+        const maxScan = Math.min(row.length - 1, startCol + 3);
+        for (let c = 0; c <= maxScan; c++) {
+          if (/^(测量值|实测值|实测|测量|测试值|检测值|数据|Measured|Actual|Meas\.?|Trial|Sample|Run|第?\d+次|#\d+)$/i.test(row[c])) {
+            trStartCol = c + 1;
+          }
+        }
+        if (trStartCol < 0) {
+          trStartCol = startCol;
+          if (toNum(row[trStartCol]) === null && trStartCol + 1 < row.length && row.length >= stdRow.length + 1 && toNum(row[trStartCol + 1]) !== null) {
+            trStartCol = startCol + 1;
+          }
+        }
         let numCnt = 0;
-        for (let c = startCol; c < Math.min(row.length, stdRow.length); c++) { if (toNum(row[c]) !== null) numCnt++; }
-        if (numCnt >= 1) trialRows.push(row);
+        for (let offset = 0; offset < itemColSpan; offset++) {
+          if (toNum(row[trStartCol + offset]) !== null) numCnt++;
+        }
+        if (numCnt >= 1) trialRows.push({ row, startCol: trStartCol });
       }
 
       for (let c = startCol; c < stdRow.length; c++) {
+        const offset = c - startCol;
         const nom = toNum(stdRow[c]);
-        const nameCol = nameStartCol + (c - startCol);
+        const nameCol = nameStartCol + offset;
         const rawName = (nameRow[nameCol] || "").trim();
         if (!rawName && nom === null) continue;
-        const up = toNum(upRow[c]) ?? 0.05;
-        let low = toNum(lowRow[c]);
+        const up = toNum(upRow[upStartCol + offset]) ?? 0.05;
+        let low = toNum(lowRow[lowStartCol + offset]);
         if (low === null) low = -Math.abs(up);
         if (low > 0) low = -low;
         const trials = [];
-        for (const tr of trialRows) { const val = toNum(tr[c]); if (val !== null) trials.push(val); }
+        for (const tr of trialRows) { const val = toNum(tr.row[tr.startCol + offset]); if (val !== null) trials.push(val); }
         maxTrials = Math.max(maxTrials, trials.length);
         parsedItems.push(buildMeasuredItem({
           index: parsedItems.length + 1, name: rawName || `尺寸 ${parsedItems.length + 1}`,
@@ -9157,14 +9187,21 @@ function renderSpc() {
   const isInd = document.documentElement.getAttribute("data-ui") === "industrial";
   const lineStroke = isInd ? "#0f4c81" : "#2563eb";
   const bandFill = isInd ? "#eef4fa" : "#ecfdf5";
+  const tolPx = Math.abs(yL - yU);
+  const tolLabels = tolPx >= 24
+    ? \`<text x="\${padL-5}" y="\${yU+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#dc2626">U \${usl.toFixed(4)}</text>
+       <text x="\${padL-5}" y="\${yL+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#dc2626">L \${lsl.toFixed(4)}</text>
+       <text x="\${padL-5}" y="\${yN+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="600" fill="#475569">\${it.nom.toFixed(4)}</text>\`
+    : (tolPx >= 11
+      ? \`<text x="\${padL-5}" y="\${yU+2.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#dc2626">U \${usl.toFixed(4)}</text>
+         <text x="\${padL-5}" y="\${yL+5.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#dc2626">L \${lsl.toFixed(4)}</text>\`
+      : \`<text x="\${padL-5}" y="\${yN+3.5}" text-anchor="end" font-size="\${isP?9.5:10.5}" font-weight="700" fill="#dc2626">公差 \${it.nom.toFixed(4)}</text>\`);
   const tolBand = spcScale === "tol"
-    ? \`<rect x="\${padL}" y="\${Math.min(yU,yL)}" width="\${W-padL-padR}" height="\${Math.abs(yL-yU)}" fill="\${bandFill}"/>
+    ? \`<rect x="\${padL}" y="\${Math.min(yU,yL)}" width="\${W-padL-padR}" height="\${tolPx}" fill="\${bandFill}"/>
        <line x1="\${padL}" y1="\${yU}" x2="\${W-padR}" y2="\${yU}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5 3"/>
        <line x1="\${padL}" y1="\${yL}" x2="\${W-padR}" y2="\${yL}" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5 3"/>
-       <text x="\${padL-5}" y="\${yU+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#dc2626">U \${usl.toFixed(4)}</text>
-       <text x="\${padL-5}" y="\${yL+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#dc2626">L \${lsl.toFixed(4)}</text>
        <line x1="\${padL}" y1="\${yN}" x2="\${W-padR}" y2="\${yN}" stroke="#94a3b8" stroke-dasharray="4 4"/>
-       <text x="\${padL-5}" y="\${yN+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="600" fill="#475569">\${it.nom.toFixed(4)}</text>\`
+       \${tolLabels}\`
     : \`<line x1="\${padL}" y1="\${yM}" x2="\${W-padR}" y2="\${yM}" stroke="\${lineStroke}" stroke-dasharray="4 4" opacity=".65"/>
        <text x="\${padL-5}" y="\${mapY(dMax)+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="#c2410c">\${dMax.toFixed(4)}</text>
        <text x="\${padL-5}" y="\${yM+3.5}" text-anchor="end" font-size="\${isP?9.5:11}" font-weight="700" fill="\${lineStroke}">\${it.mean.toFixed(4)}</text>
