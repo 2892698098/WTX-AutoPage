@@ -6190,6 +6190,9 @@
         ? new URL("assets/" + fn, window.location.href).href
         : await loadModelAssetDataUrlAsync(fn);
     }
+    const jonvisLogoSrc = isPreview
+      ? new URL("assets/jonvis/logo-blue.png", window.location.href).href
+      : await loadJonvisAssetDataUrlAsync("logo-blue.png");
     const heroPosterSrc = modelImgs[modelInfo.img] || modelImgs["scc100-hero.webp"] || "";
     const coverSampleView = exportViews.find(v => v.samplePhoto) || null;
     const coverSampleSrc = coverSampleView ? coverSampleView.samplePhoto : "";
@@ -7475,6 +7478,322 @@ html[data-ui="industrial"] .emo-pfx{display:none}
   .tlp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tlp-cvs,.tlp-empty{height:126px}
 }
+
+/* ==========================================================================
+   JONVIS 官方皇家蓝 PPTX 演示报告规范（大字号高可读 · 去冗余小字）
+   #1B56B5 皇家蓝 × #0EA5E9 光学青 × #FFFFFF 纯白建筑网格 + 48px 常驻底部导航栏
+   ========================================================================== */
+:root{
+  --brand-blue:#1b56b5;--brand-blue-dark:#133e87;--brand-blue-soft:#ebf2fc;
+  --brand-cyan:#0ea5e9;--brand-cyan-soft:#e0f2fe;
+  --rule:#dce4f0;--rule-strong:#cbd5e1;--bg-soft:#f5f7fa;--foot-h:48px;
+}
+html[data-ui="industrial"]{
+  --brand-blue:#182230;--brand-blue-dark:#0f172a;--brand-blue-soft:#eef2f7;
+  --brand-cyan:#0284c7;--brand-cyan-soft:#e0f2fe;
+}
+body{background:#e8eef5;background-image:none;font-size:15px}
+.slide-accent-bar{
+  height:4px;flex-shrink:0;
+  background:linear-gradient(90deg,var(--brand-blue) 0%,var(--brand-blue) 74%,var(--brand-cyan) 74%,var(--brand-cyan) 100%);
+}
+.slide-hd{
+  padding:13px 32px 11px;border-bottom:1px solid var(--rule);background:#ffffff;
+  display:flex;align-items:center;justify-content:space-between;gap:16px;flex-shrink:0;
+}
+.slide-hd.compact{padding:8px 24px}
+.slide-hd-left{display:flex;flex-direction:column;min-width:0}
+.slide-kicker{font-family:Consolas,"Cascadia Mono",monospace;font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--brand-blue);line-height:1.2}
+.slide-h2{margin:2px 0 0;font-size:22px;font-weight:800;color:#0f172a;letter-spacing:-.01em;line-height:1.2}
+.slide-hd.compact .slide-h2{font-size:18px}
+.slide-cyan-bar{width:44px;height:3.5px;background:var(--brand-cyan);margin-top:5px}
+.slide-hd.compact .slide-cyan-bar{display:none}
+.slide-hd-right{display:flex;align-items:center;gap:14px;flex-shrink:0}
+.slide-logo{height:22px;width:auto;object-fit:contain;display:block}
+.slide-body{
+  flex:1;min-height:0;overflow-y:auto;padding:18px 32px 20px;
+  display:flex;flex-direction:column;gap:14px;background:#ffffff;
+}
+.slide-body.flush{padding:0;gap:0;overflow:hidden}
+#p3-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;background:#ffffff}
+.deck-slide{padding:0!important;display:flex;flex-direction:column;overflow:hidden;background:#ffffff}
+
+/* 桌面端切换为 PPTX 满屏演示框 + 48px 皇家蓝常驻底栏 */
+@media(min-width:861px){
+  .top-nav-bar,.top-nav-tab,.deck-arrow,.home-wheel-foot{display:none!important}
+  .deck-viewport{top:0!important;left:0;right:0;bottom:var(--foot-h)!important;height:auto!important;background:#ffffff}
+  .deck-footer{
+    position:fixed;left:0;right:0;bottom:0;height:var(--foot-h);z-index:80;
+    background:var(--brand-blue);color:#ffffff;padding:0 20px;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    box-shadow:0 -2px 10px rgba(15,23,42,.12);
+  }
+  .df-left{display:flex;align-items:center;gap:12px;min-width:0}
+  .df-toc-btn{
+    display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:3px;
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);
+    color:#ffffff;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;
+  }
+  .df-toc-btn:hover,.df-toc-btn.open{background:rgba(255,255,255,.28)}
+  .df-corp{font-size:13px;font-weight:500;color:rgba(255,255,255,.90);white-space:nowrap}
+  @media(max-width:1280px){.df-corp{display:none}}
+  .df-stages{display:flex;align-items:center;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none}
+  .df-stages::-webkit-scrollbar{display:none}
+  .df-stage-btn{
+    position:relative;padding:7px 11px;font-size:13.5px;font-weight:600;border:none;background:transparent;
+    color:rgba(255,255,255,.78);white-space:nowrap;flex-shrink:0;border-radius:2px;cursor:pointer;
+    transition:color .14s,background .14s;
+  }
+  .df-stage-btn:hover{color:#fff;background:rgba(255,255,255,.12)}
+  .df-stage-btn.active{color:#fff;font-weight:700;background:rgba(255,255,255,.18)}
+  .df-stage-btn.active::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:3px;background:#38bdf8}
+  .df-right{display:flex;align-items:center;gap:7px;flex-shrink:0}
+  .df-nav-btn{
+    display:inline-flex;align-items:center;gap:5px;padding:6px 13px;border-radius:3px;cursor:pointer;
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.26);
+    color:#fff;font-size:13px;font-weight:700;white-space:nowrap;transition:all .14s;
+  }
+  .df-nav-btn:hover:not(:disabled){background:#fff;color:var(--brand-blue)}
+  .df-nav-btn:disabled{opacity:.38;cursor:not-allowed}
+  .df-nav-btn.next-pri{background:var(--brand-cyan);border-color:#38bdf8;color:#fff}
+  .df-nav-btn.next-pri:hover:not(:disabled){background:#fff;color:var(--brand-blue)}
+  .df-counter{font-family:Consolas,"Cascadia Mono",monospace;font-size:13px;font-weight:700;color:#e0f2fe;padding:0 6px;white-space:nowrap}
+  .df-icon-btn{
+    padding:6px 11px;border-radius:3px;border:1px solid rgba(255,255,255,.26);
+    background:rgba(255,255,255,.10);color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;
+  }
+  .df-icon-btn:hover{background:rgba(255,255,255,.24)}
+}
+@media(max-width:860px){
+  .deck-footer,.toc-drawer,.slide-accent-bar,.slide-hd,.cover-top-strip{display:none!important}
+  .deck-slide{overflow-y:auto!important}
+  .slide-body{overflow:visible!important;padding:10px 10px 26px!important}
+  .slide-body.flush{padding:0!important;overflow:visible!important}
+  #p3-scroll{overflow:visible!important}
+  html[data-ui="minimal"] .mbn-btn.active{color:#1b56b5;background:#ebf2fc}
+  html[data-ui="minimal"] .mob-top-bar{border-bottom:2px solid #1b56b5}
+}
+
+/* 左下角弹出式 5 页目录抽屉 */
+.toc-drawer{
+  position:fixed;left:16px;bottom:calc(var(--foot-h) + 10px);width:min(420px,calc(100vw - 32px));
+  max-height:calc(100vh - 110px);background:#fff;border:1px solid var(--brand-blue);border-top:3px solid var(--brand-blue);
+  box-shadow:0 18px 44px rgba(15,23,42,.22);z-index:150;display:flex;flex-direction:column;
+  opacity:0;visibility:hidden;transform:translateY(12px);
+  transition:opacity .2s ease,transform .22s var(--ease),visibility 0s linear .22s;
+}
+.toc-drawer.open{opacity:1;visibility:visible;transform:none;transition:opacity .2s ease,transform .22s var(--ease),visibility 0s linear 0s}
+.toc-drawer-hd{padding:12px 16px;border-bottom:1px solid var(--rule);display:flex;align-items:center;justify-content:space-between;background:var(--bg-soft)}
+.toc-drawer-hd strong{font-size:14.5px;color:#0f172a}
+.toc-drawer-close{padding:4px 10px;border:1px solid var(--rule-strong);border-radius:3px;background:#fff;font-size:13px;font-weight:700;color:#334155;cursor:pointer}
+.toc-drawer-close:hover{border-color:var(--brand-blue);color:var(--brand-blue)}
+.toc-drawer-list{overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:4px}
+.toc-drawer-item{
+  display:grid;grid-template-columns:36px 1fr auto;align-items:center;gap:10px;
+  padding:11px 12px;border-radius:2px;text-align:left;border:1px solid transparent;background:transparent;cursor:pointer;
+}
+.toc-drawer-item:hover{background:var(--brand-blue-soft);border-color:rgba(27,86,181,.24)}
+.toc-drawer-item.active{background:var(--brand-blue);color:#fff}
+.toc-drawer-num{font-family:Consolas,monospace;font-size:13px;font-weight:800;color:var(--brand-blue)}
+.toc-drawer-item.active .toc-drawer-num{color:#bae6fd}
+.toc-drawer-name{font-size:14.5px;font-weight:700}
+.toc-drawer-tag{font-family:Consolas,monospace;font-size:12px;font-weight:700;padding:2px 8px;border:1px solid var(--rule-strong);color:#475569;border-radius:2px}
+.toc-drawer-item.active .toc-drawer-tag{border-color:rgba(255,255,255,.4);color:#e0f2fe}
+
+/* Slide 0：皇家蓝 PPTX 封面（高字号 · 极简零碎小字） */
+.cover-top-strip{
+  padding:10px 32px;border-bottom:1px solid var(--rule);background:var(--bg-soft);
+  display:flex;align-items:center;justify-content:space-between;gap:16px;flex-shrink:0;
+}
+.cover-brand-row{display:flex;align-items:center;gap:14px}
+.cover-logo{height:26px;width:auto;object-fit:contain;display:block}
+.cover-model-badge{
+  padding:3px 10px;border:1px solid var(--rule-strong);background:#fff;
+  font-family:Consolas,monospace;font-size:13px;font-weight:700;color:var(--brand-blue);border-radius:2px;
+}
+.cover-meta-chips{display:flex;align-items:center;gap:20px;font-size:14px;color:#475569}
+.cover-meta-chips strong{color:#0f172a;font-weight:700;margin-left:5px}
+.cover-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.28fr) minmax(350px,.84fr);overflow:hidden}
+.cover-left{
+  padding:26px 36px 22px;border-right:1px solid var(--rule);background:#fff;
+  display:flex;flex-direction:column;justify-content:space-between;gap:16px;overflow-y:auto;
+}
+.cover-kicker{
+  display:inline-flex;align-items:center;font-size:13px;font-weight:800;letter-spacing:.06em;
+  color:var(--brand-blue);background:var(--brand-blue-soft);padding:5px 12px;
+  border-left:3px solid var(--brand-cyan);width:fit-content;
+}
+.cover-title{margin:12px 0 0;font-size:clamp(28px,2.8vw,38px);font-weight:800;color:#0f172a;line-height:1.18;letter-spacing:-.02em}
+.cover-title .line-2{display:block;color:var(--brand-blue);margin-top:4px}
+.cover-verdict{
+  margin-top:14px;display:flex;align-items:center;gap:11px;padding:11px 16px;
+  background:#e9f7ef;border:1px solid rgba(13,122,67,.28);border-left:4px solid #0d7a43;
+  font-size:15px;font-weight:700;color:#0f172a;border-radius:2px;
+}
+.cover-verdict.is-warn{background:#fef5e6;border-color:rgba(180,83,9,.28);border-left-color:#b45309}
+.cover-verdict.is-ng{background:#fdecec;border-color:rgba(200,30,30,.28);border-left-color:#c81e1e}
+.cv-dot{width:9px;height:9px;border-radius:50%;background:#0d7a43;flex:none}
+.cover-verdict.is-warn .cv-dot{background:#b45309}
+.cover-verdict.is-ng .cv-dot{background:#c81e1e}
+.metric-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.metric-cell{
+  background:var(--bg-soft);border:1px solid var(--rule);border-top:3px solid var(--brand-blue);
+  padding:14px 15px;border-radius:2px;text-align:left;display:flex;flex-direction:column;gap:5px;
+}
+.metric-cell:nth-child(2){border-top-color:var(--brand-cyan)}
+button.metric-cell.is-link{cursor:pointer;transition:background .14s,border-color .14s}
+button.metric-cell.is-link:hover{background:var(--brand-blue-soft);border-color:var(--brand-blue)}
+.metric-val{font-family:Consolas,"Cascadia Mono",monospace;font-size:26px;font-weight:800;color:#0f172a;line-height:1.1;white-space:nowrap}
+.metric-val.is-range{font-size:clamp(14px,1.08vw,16px);padding-top:6px}
+.metric-val .unit{font-size:13px;font-weight:600;color:#475569;margin-left:3px}
+.metric-lbl{font-size:13.5px;font-weight:600;color:#475569;line-height:1.3}
+.toc-box{border:1px solid var(--rule);background:#fff;border-radius:2px;overflow:hidden}
+.toc-box-hd{
+  padding:9px 16px;background:var(--brand-blue);color:#fff;
+  display:flex;justify-content:space-between;align-items:center;font-size:13.5px;font-weight:700;
+}
+.toc-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--rule)}
+.toc-card{
+  background:#fff;padding:13px 16px;display:flex;align-items:center;gap:12px;
+  text-align:left;border:none;cursor:pointer;transition:background .14s;
+}
+.toc-card:hover{background:var(--brand-blue-soft)}
+.toc-num{
+  width:30px;height:30px;flex-shrink:0;background:var(--brand-blue);color:#fff;border-radius:2px;
+  font-family:Consolas,monospace;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;
+}
+.toc-card.is-3d .toc-num{background:var(--brand-cyan)}
+.toc-card-main{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1;min-width:0}
+.toc-card-name{font-size:15px;font-weight:700;color:#0f172a;white-space:nowrap}
+.toc-tag{font-size:12.5px;font-weight:600;padding:2px 8px;border:1px solid rgba(14,165,233,.45);color:var(--brand-blue);background:var(--brand-cyan-soft);border-radius:2px;white-space:nowrap}
+.cover-right{padding:22px 28px;background:var(--bg-soft);display:flex;flex-direction:column;justify-content:space-between;gap:14px;min-height:0}
+.hero-plate{flex:1;min-height:0;background:#fff;border:1px solid var(--rule-strong);display:flex;flex-direction:column;overflow:hidden;border-radius:2px}
+.hero-plate-hd{padding:10px 16px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;align-items:center;font-size:13.5px;font-weight:700;color:#0f172a;background:#fff}
+.hero-plate-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:14px;gap:12px;cursor:pointer;background:#fff}
+.hero-plate-stage img{max-width:100%;max-height:100%;object-fit:contain}
+.hero-plate-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;height:100%;align-items:center}
+.hero-plate-pair img{width:100%;max-height:100%;object-fit:contain}
+.hero-plate-pair img.is-sample{object-fit:cover;border-radius:2px;border:1px solid var(--rule);height:78%}
+.hero-plate-ft{padding:10px 16px;border-top:1px solid var(--rule);display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--bg-soft);font-size:13.5px;font-weight:600;color:#334155}
+.hero-plate-ft span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cover-cta-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex-shrink:0}
+.cov-btn{
+  height:46px;border-radius:3px;font-size:14.5px;font-weight:700;border:1px solid transparent;
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:all .14s;white-space:nowrap;
+}
+.cov-btn-pri{background:var(--brand-blue);color:#fff}
+.cov-btn-pri:hover{background:var(--brand-blue-dark)}
+.cov-btn-cyan{background:var(--brand-cyan);color:#fff}
+.cov-btn-cyan:hover{background:#0284c7}
+@media(max-width:860px){
+  .cover-grid{display:block!important;flex:none!important;overflow:visible!important}
+  .cover-left{padding:16px!important;border-right:none!important;overflow:visible!important;gap:14px!important}
+  .metric-strip{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important}
+  .toc-grid{grid-template-columns:1fr!important}
+  .cover-right{padding:14px 16px 24px!important;flex:none!important}
+  .hero-plate{flex:none!important}
+  .hero-plate-stage{min-height:190px}
+  .cover-cta-row{grid-template-columns:1fr!important}
+}
+
+/* Slide 1：图纸对照框与工具栏皇家蓝对齐 */
+html[data-ui="minimal"] .card.hero-stage,html[data-ui="industrial"] .card.hero-stage{
+  flex:1;min-height:0;border:none!important;border-radius:0!important;padding:8px 12px 10px!important;background:var(--bg-soft)!important;box-shadow:none!important;
+}
+html[data-ui="minimal"] .rp-pane,html[data-ui="industrial"] .rp-pane{
+  border-radius:2px!important;border:1px solid var(--rule-strong)!important;box-shadow:none!important;
+}
+html[data-ui="minimal"] .rp-pane-head{
+  background:#f5f7fa!important;border-bottom:1px solid var(--rule)!important;position:relative;padding-left:14px!important;font-size:13.5px!important;
+}
+html[data-ui="minimal"] .rp-pane-head::before{content:"";position:absolute;left:0;top:5px;bottom:5px;width:3px;background:var(--brand-blue)}
+html[data-ui="minimal"] .rp-pane-right .rp-pane-head::before{background:var(--brand-cyan)}
+html[data-ui="minimal"] .rp-pane-right .rp-stage{background:#0a0e16!important}
+html[data-ui="minimal"] .rp-zbtn,html[data-ui="minimal"] .rp-zoom-btn,html[data-ui="minimal"] .rp-sync-btn{border-radius:2px!important;font-size:12.5px!important}
+html[data-ui="minimal"] .dim-dd-btn{border-radius:2px!important;background:var(--brand-blue)!important;font-size:12.5px!important;height:26px!important}
+html[data-ui="minimal"] .spc-edge-dock{border-radius:2px!important;background:var(--brand-blue)!important;border:1px solid var(--brand-cyan)!important;font-size:13px!important;bottom:10px!important}
+html[data-ui="minimal"] .spc-sheet{border-radius:2px!important;border:1px solid var(--brand-blue)!important;border-top:3px solid var(--brand-blue)!important}
+html[data-ui="minimal"] .hero-card{border-radius:2px!important}
+html[data-ui="minimal"] .dim-panel-box{border-radius:2px!important;border:1px solid var(--brand-blue)!important;border-top:3px solid var(--brand-blue)!important}
+html[data-ui="minimal"] .dim-row{border-radius:2px!important;font-size:14px}
+
+/* Slide 2：皇家蓝表头 + 大字高对比数据表 */
+html[data-ui="minimal"] .p2-hero,html[data-ui="industrial"] .p2-hero{
+  border-radius:2px!important;border:1px solid var(--rule)!important;border-top:3px solid var(--brand-blue)!important;
+  background:var(--bg-soft)!important;box-shadow:none!important;margin-top:0!important;padding:15px 20px!important;
+}
+html[data-ui="minimal"] .p2-rate-val{font-size:32px!important}
+html[data-ui="minimal"] .p2-rate-cnt,html[data-ui="minimal"] .p2-focus-title,html[data-ui="minimal"] .p2-cap-lbl{font-size:14px!important}
+html[data-ui="minimal"] .p2-alert-chip{font-size:13.5px!important;border-radius:2px!important}
+html[data-ui="minimal"] .p2-seg-lite{border-radius:2px!important}
+html[data-ui="minimal"] .p2-seg-lite button{border-radius:2px!important;font-size:13.5px!important;padding:5px 13px!important}
+html[data-ui="minimal"] .p2-search input{border-radius:2px!important;font-size:13.5px!important;height:34px!important}
+html[data-ui="minimal"] .ind-tbl-wrap,html[data-ui="industrial"] .ind-tbl-wrap{
+  border-radius:2px!important;border:1px solid var(--rule-strong)!important;box-shadow:none!important;max-height:none!important;flex:1;min-height:240px;
+}
+html[data-ui="minimal"] .ind-tbl th,html[data-ui="industrial"] .ind-tbl th{
+  background:var(--brand-blue)!important;color:#ffffff!important;font-size:14px!important;font-weight:700!important;
+  padding:12px 14px!important;border-bottom:2px solid var(--brand-blue-dark)!important;
+}
+html[data-ui="minimal"] .ind-tbl th.th-sort:hover,html[data-ui="industrial"] .ind-tbl th.th-sort:hover{background:var(--brand-blue-dark)!important;color:#e0f2fe!important}
+html[data-ui="minimal"] .ind-tbl th.th-sort.is-on,html[data-ui="industrial"] .ind-tbl th.th-sort.is-on{color:#bae6fd!important}
+html[data-ui="minimal"] .ind-tbl td{font-size:14.5px!important;padding:12px 14px!important;border-bottom:1px solid var(--rule)!important}
+html[data-ui="minimal"] .p2-name-txt{font-size:15px!important}
+html[data-ui="minimal"] .p2-hero-num{font-size:16px!important}
+html[data-ui="minimal"] .p2-nom-cell,html[data-ui="minimal"] .p2-r-val,html[data-ui="minimal"] .p2-ok-quiet{font-size:14px!important}
+html[data-ui="minimal"] .p2-r-pct{font-size:13px!important}
+
+/* Slide 3：3D 展厅与皇家蓝参数对照表 */
+.p3-cta-btn{
+  height:42px;padding:0 22px;border-radius:3px;font-size:14.5px;font-weight:700;cursor:pointer;
+  border:1px solid transparent;display:inline-flex;align-items:center;gap:6px;transition:all .14s;
+}
+.p3-cta-btn.pri{background:var(--brand-blue);color:#fff}
+.p3-cta-btn.pri:hover{background:var(--brand-blue-dark)}
+.p3-cta-btn.sec{background:var(--brand-cyan);color:#fff}
+.p3-cta-btn.sec:hover{background:#0284c7}
+.p3-series-inline{display:inline-flex;align-items:center;gap:4px}
+.p3-series-inline button{
+  padding:6px 14px;border:1px solid var(--rule-strong);border-radius:2px;background:#fff;
+  font-size:13.5px;font-weight:700;color:#334155;cursor:pointer;transition:all .14s;
+}
+.p3-series-inline button:hover{border-color:var(--brand-blue);color:var(--brand-blue)}
+.p3-series-inline button.active{background:var(--brand-blue);border-color:var(--brand-blue);color:#fff}
+html[data-ui="minimal"] .p3-subbar{top:0!important;background:var(--bg-soft)!important;border-bottom:1px solid var(--rule)!important}
+html[data-ui="minimal"] .p3-var-btn{border-radius:2px!important;font-size:13px!important}
+html[data-ui="minimal"] .p3-var-btn.active{background:var(--brand-blue)!important;border-color:var(--brand-blue)!important}
+html[data-ui="minimal"] .p3-poster{min-height:calc(100vh - 150px)!important}
+html[data-ui="minimal"] .p3-kn-lbl{font-size:14.5px!important;color:#334155!important}
+html[data-ui="minimal"] .p3-bento-c p{font-size:14.5px!important}
+html[data-ui="minimal"] .p3-cmp-tbl th{background:var(--brand-blue)!important;color:#fff!important;font-size:13.5px!important}
+html[data-ui="minimal"] .p3-cmp-tbl td{font-size:14px!important}
+html[data-ui="minimal"] .rp3d-wrap{border-radius:2px!important;border:1px solid var(--rule-strong)!important;box-shadow:none!important}
+html[data-ui="minimal"] .rp3d-launch-btn{border-radius:3px!important;background:var(--brand-blue)!important}
+html[data-ui="minimal"] .rp3d-launch-sec{border-radius:3px!important}
+
+/* Slide 4：2×2 大字号维护说明卡片 */
+.maint-grid-v2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;flex:1;align-content:start}
+.maint-card-v2{
+  background:#fff;border:1px solid var(--rule);border-top:3px solid var(--brand-blue);
+  border-radius:2px;padding:24px 26px;display:flex;flex-direction:column;gap:12px;
+}
+.maint-card-v2:nth-child(even){border-top-color:var(--brand-cyan)}
+.mc2-head{display:flex;align-items:center;gap:12px}
+.mc2-num{
+  width:34px;height:34px;flex:none;background:var(--brand-blue);color:#fff;border-radius:2px;
+  font-family:Consolas,monospace;font-size:14px;font-weight:800;display:grid;place-items:center;
+}
+.maint-card-v2:nth-child(even) .mc2-num{background:var(--brand-cyan)}
+.mc2-head h3{margin:0;font-size:18px;font-weight:800;color:#0f172a}
+.maint-card-v2 p{margin:0;font-size:15px;line-height:1.7;color:#334155}
+.maint-foot-v2{
+  padding:13px 20px;background:var(--bg-soft);border:1px solid var(--rule);border-left:4px solid var(--brand-blue);
+  border-radius:2px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;
+  font-size:14.5px;color:#0f172a;margin-top:auto;
+}
+@media(max-width:860px){.maint-grid-v2{grid-template-columns:1fr!important}}
+body.rp3d-expanded .deck-footer,body.rp3d-expanded .toc-drawer,body.rp3d-expanded .slide-hd,body.rp3d-expanded .slide-accent-bar{display:none!important}
+body.rp3d-expanded .deck-viewport{bottom:0!important}
 </style>
 </head>
 <body>
@@ -7534,141 +7853,117 @@ html[data-ui="industrial"] .emo-pfx{display:none}
 <div class="deck-viewport" id="deck-vp">
   <div class="deck-track" id="deck-track">
 
-    <!-- ==================== 第 0 页：首页封面与正式报告目录 ==================== -->
+    <!-- ==================== 第 0 页：JONVIS 皇家蓝 PPTX 封面与目录 ==================== -->
     <div class="deck-slide" id="slide-home">
-      <div class="home-inner">
-        <div class="home-hero">
-          <section class="card home-main-card">
-            <div>
-              <div class="home-kicker-row">
-                <span class="home-kicker">WTX METROLOGY · 精密光学全尺寸检验报告</span>
-                <span class="home-meta-pill mono">${esc(dateStr)}${cs.meta.batchCode ? ` · LOT ${esc(cs.meta.batchCode)}` : ""}</span>
-              </div>
-              <h1 class="home-title">${esc(customer)} · ${esc(sample)}</h1>
-              <p class="home-sub">覆盖 ${esc(overall.faceSummaries.map(f => f.name).join("、") || "正面")}（${overall.faceSummaries.length} 个测量面）· 共 ${overall.totalItems} 项关键尺寸${overall.maxTrials >= 2 ? ` × ${overall.maxTrials} 次连续重复实测` : ""}</p>
-            </div>
+      <div class="slide-accent-bar"></div>
+      <div class="cover-top-strip">
+        <div class="cover-brand-row">
+          ${jonvisLogoSrc ? `<img class="cover-logo" src="${jonvisLogoSrc}" alt="JONVIS 匠选"/>` : `<strong>JONVIS 匠选</strong>`}
+          <span class="cover-model-badge">${esc(modelInfo.code)}</span>
+        </div>
+        <div class="cover-meta-chips">
+          <span>客户<strong>${esc(customer)}</strong></span>
+          <span>日期<strong class="mono">${esc(dateStr)}</strong></span>
+        </div>
+      </div>
 
-            <div class="home-verdict ${overall.verdictCls}">
-              <span class="hv-dot"></span>
-              <div class="hv-body">
-                <strong>${esc(overall.verdictTitle)}</strong>
-                <p>${esc(overall.compactSummaryLine)} · ${esc(overall.anomalySummaryText)}</p>
-              </div>
+      <div class="cover-grid">
+        <div class="cover-left">
+          <div>
+            <div class="cover-kicker">JONVIS 光学精密检测方案报告</div>
+            <h1 class="cover-title">
+              <span>${esc(customer)}</span>
+              <span class="line-2">${esc(sample)}</span>
+            </h1>
+            <div class="cover-verdict ${overall.verdictCls}">
+              <span class="cv-dot"></span>
+              <span>${esc(overall.verdictTitle)}${overall.maxTrials >= 2 ? ` · ${overall.maxTrials} 次极差 ${esc(overall.rangeTxt)}` : ""}</span>
             </div>
+          </div>
 
-            <div class="home-kpis">
-              <div class="home-kpi">
-                <span class="hk-lbl">一次合格率</span>
-                <strong class="mono" style="color:${overall.ngCount > 0 ? "#dc2626" : (overall.warnCount > 0 ? "#b45309" : "#059669")};">${overall.passRate}%</strong>
-                <small>${overall.okCount} / ${overall.totalItems} 项合格</small>
-              </div>
-              <button type="button" class="home-kpi is-link"${overall.tightestTolItem ? ` data-go-item="${overall.tightestTolItem.index}" title="点击直达第 1 页并自动放大定位到该项"` : ""}>
-                <span class="hk-lbl">最严公差占用</span>
-                <strong class="mono" style="color:${overall.tightestTone === "ng" ? "#dc2626" : (overall.tightestTone === "warn" ? "#b45309" : "#059669")};">${overall.tightestTolPct != null ? `${overall.tightestTolPct}%` : (overall.tightestTolItem ? "已识别" : "—")}</strong>
-                <small>${overall.tightestTolItem ? `#${overall.tightestTolItem.index} ${esc(overall.tightestTolItem.name)}<span class="rp-go-chip">定位 →</span>` : "待导入公差"}</small>
+          <div class="metric-strip">
+            <div class="metric-cell">
+              <div class="metric-val" style="color:${overall.ngCount > 0 ? "#c81e1e" : (overall.warnCount > 0 ? "#b45309" : "#0d7a43")};">${overall.passRate}%</div>
+              <div class="metric-lbl">一次合格率 · ${overall.okCount}/${overall.totalItems} 项</div>
+            </div>
+            <button type="button" class="metric-cell is-link"${overall.tightestTolItem ? ` data-go-item="${overall.tightestTolItem.index}" title="点击直达第 1 页定位到该项"` : ""}>
+              <div class="metric-val" style="color:${overall.tightestTone === "ng" ? "#c81e1e" : (overall.tightestTone === "warn" ? "#b45309" : "#0d7a43")};">${overall.tightestTolPct != null ? `${overall.tightestTolPct}%` : "—"}</div>
+              <div class="metric-lbl">${overall.tightestTolItem ? `最严公差 · #${overall.tightestTolItem.index} ${esc(overall.tightestTolItem.name)} →` : "最严公差"}</div>
+            </button>
+            <button type="button" class="metric-cell is-link"${overall.attentionItems.length ? ` data-go-item="${overall.attentionItems[0].index}"` : ` data-go-page="2"`}>
+              <div class="metric-val" style="color:${overall.ngCount > 0 ? "#c81e1e" : (overall.warnCount > 0 ? "#b45309" : "#0d7a43")};">${overall.warnCount} 项异常</div>
+              <div class="metric-lbl">${overall.attentionItems.length ? "异常项汇总 · 点击查看 →" : "异常项汇总 · 全项合格"}</div>
+            </button>
+            <div class="metric-cell">
+              <div class="metric-val is-range">${esc(String(overall.rangeTxt || "—").replace(/\s*mm$/i, ""))}<span class="unit">mm</span></div>
+              <div class="metric-lbl">${overall.maxTrials >= 2 ? `${overall.maxTrials} 次重复性极差` : "重复性极差 R"}</div>
+            </div>
+          </div>
+
+          <div class="toc-box">
+            <div class="toc-box-hd">
+              <span>报告目录</span>
+              <span class="mono">共 5 页 · 点击或滚轮翻页</span>
+            </div>
+            <div class="toc-grid">
+              <button type="button" class="toc-card" data-go-page="1">
+                <span class="toc-num">01</span>
+                <div class="toc-card-main"><span class="toc-card-name">图纸与实测对照</span><span class="toc-tag">双屏定位 · SPC</span></div>
               </button>
-              <button type="button" class="home-kpi is-link"${overall.attentionItems.length ? ` data-go-item="${overall.attentionItems[0].index}" title="点击直达异常项定位"` : ` data-go-page="2"`}>
-                <span class="hk-lbl">异常项汇总</span>
-                <strong class="mono" style="color:${overall.ngCount > 0 ? "#dc2626" : (overall.warnCount > 0 ? "#b45309" : "#059669")};">${overall.warnCount} 项异常</strong>
-                <small>${overall.attentionItems.length ? esc(overall.attentionItems.slice(0, 2).map(i => `#${i.index} ${i.name}`).join("、")) : "全项稳居公差带"}</small>
+              <button type="button" class="toc-card" data-go-page="2">
+                <span class="toc-num">02</span>
+                <div class="toc-card-main"><span class="toc-card-name">实测数据总表</span><span class="toc-tag">共 ${overall.totalItems} 项</span></div>
               </button>
-              <div class="home-kpi">
-                <span class="hk-lbl">${overall.maxTrials >= 2 ? `${overall.maxTrials} 次重复性极差` : "重复性极差 R"}</span>
-                <strong class="mono" style="font-size:clamp(12.5px,1.25vw,15px);">${esc(String(overall.rangeTxt || "—").replace(/\s*mm$/i, ""))}<em class="hk-unit">mm</em></strong>
-                <small>${overall.minCpkEntry ? `最低 Cpk ${esc(overall.minCpkEntry.cap.cpkStr)}（#${overall.minCpkEntry.it.index}）` : (overall.faceSummaries.length + " 面实测")}</small>
-              </div>
+              <button type="button" class="toc-card is-3d" data-go-page="3">
+                <span class="toc-num">03</span>
+                <div class="toc-card-main"><span class="toc-card-name">推荐机型与 3D 展厅</span><span class="toc-tag">${esc(modelInfo.code)}</span></div>
+              </button>
+              <button type="button" class="toc-card" data-go-page="4">
+                <span class="toc-num">04</span>
+                <div class="toc-card-main"><span class="toc-card-name">现场边界与设备维护</span><span class="toc-tag">装夹与保养</span></div>
+              </button>
             </div>
-
-            <div class="home-acts">
-              <button type="button" class="home-btn-pri" data-go-page="1">进入图纸实测对照 →</button>
-              <button type="button" class="home-btn-sec" data-go-page="2">查看全项数据表</button>
-              <button type="button" class="home-btn-sec" data-go-page="3">${modelInfo.has3d && has3dAsset ? "进入 3D 设备展厅" : "查看推荐机型方案"}</button>
-            </div>
-          </section>
-
-          <aside class="card home-side-card">
-            ${coverSampleSrc ? `<div class="home-visual-pair">
-              <div class="home-sample-box" data-go-sample="${esc(coverSampleShotId)}" title="点击放大查看待测样品实物实拍图">
-                <img src="${coverSampleSrc}" alt="${esc(sample)} 样品实物实拍"/>
-                <div class="home-mach-cap">
-                  <strong>样品实拍</strong>
-                  <span>点击查看高清实物照</span>
-                </div>
-              </div>
-              <div class="home-mach-box" data-go-page="3" title="点击进入设备选型与 3D 展厅">
-                ${heroPosterSrc ? `<img src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/>` : ""}
-                <div class="home-mach-cap">
-                  <strong>${esc(modelInfo.code)}</strong>
-                  <span>${esc(modelInfo.rangeShort)}</span>
-                </div>
-              </div>
-            </div>` : `<div class="home-mach-box" data-go-page="3" title="点击进入设备选型与 3D 展厅">
-              ${heroPosterSrc ? `<img src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/>` : ""}
-              <div class="home-mach-cap">
-                <strong>${esc(modelInfo.code)}</strong>
-                <span>${esc(modelInfo.short)} · ${esc(modelInfo.rangeShort)}</span>
-              </div>
-            </div>`}
-            <div class="home-meta-tbl">
-              <div class="home-meta-cell"><span>客户单位</span><strong title="${esc(customer)}">${esc(customer)}</strong></div>
-              <div class="home-meta-cell"><span>待测样品</span><strong title="${esc(sample)}">${esc(sample)}</strong></div>
-              <div class="home-meta-cell"><span>推荐机型</span><strong>${esc(modelKey)}</strong></div>
-              <div class="home-meta-cell"><span>应用工程师</span><strong>${esc(engineer)}</strong></div>
-              <div class="home-meta-cell" style="grid-column:1/-1;"><span>工装与装夹结论</span><strong title="${esc(fixture)}">${esc(fixture)}</strong></div>
-            </div>
-          </aside>
+          </div>
         </div>
 
-        ${overall.faceSummaries.length ? `<div class="home-faces-bar">
-          <span class="home-faces-lbl">各测量面快捷入口：</span>
-          ${homeFaceChipsHtml}
-        </div>` : ""}
-
-        <section class="card home-toc-card">
-          <div class="home-toc-hd">
-            <div class="home-toc-hd-l">
-              <span class="home-toc-en">CONTENTS</span>
-              <span class="home-toc-cn">报告目录</span>
+        <div class="cover-right">
+          <div class="hero-plate">
+            <div class="hero-plate-hd">
+              <span class="mono">${esc(modelInfo.code)}</span>
+              <span class="toc-tag">${modelInfo.has3d && has3dAsset ? "3D 交互展厅" : "推荐机型"}</span>
             </div>
-            <span class="home-toc-hint mono">共 4 章 · 点击直达对应页</span>
+            <div class="hero-plate-stage" data-go-page="3" title="点击进入推荐机型与 3D 展厅">
+              ${coverSampleSrc ? `<div class="hero-plate-pair">
+                <img class="is-sample" src="${coverSampleSrc}" alt="${esc(sample)} 实物照"/>
+                ${heroPosterSrc ? `<img src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/>` : ""}
+              </div>` : (heroPosterSrc ? `<img src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/>` : "")}
+            </div>
+            <div class="hero-plate-ft">
+              <span title="${esc(modelInfo.rangeShort)}">${esc(modelInfo.rangeShort)}</span>
+              <span class="mono" style="color:var(--brand-blue);flex-shrink:0;">${overall.faceSummaries.length} 面 · ${overall.totalItems} 项</span>
+            </div>
           </div>
-          <div class="home-dir-grid">
-            <button type="button" class="home-dir-card" data-go-page="1">
-              <span class="hdc-num">01</span>
-              <div class="hdc-body">
-                <div class="hdc-line"><h4>图纸与实测对照</h4><span class="hdc-dots"></span><span class="hdc-pg">P.02 →</span></div>
-                <p>双屏同步缩放、.jx 矢量测量层、测点编号定位与底部 SPC 统计抽屉</p>
-              </div>
-            </button>
-            <button type="button" class="home-dir-card" data-go-page="2">
-              <span class="hdc-num">02</span>
-              <div class="hdc-body">
-                <div class="hdc-line"><h4>全项实测数据总表</h4><span class="hdc-dots"></span><span class="hdc-pg">P.03 →</span></div>
-                <p>汇总 ${overall.totalItems} 项实测均值、极差 R、6σ、Cp/Cpk 与公差带分布</p>
-              </div>
-            </button>
-            <button type="button" class="home-dir-card" data-go-page="3">
-              <span class="hdc-num">03</span>
-              <div class="hdc-body">
-                <div class="hdc-line"><h4>推荐机型与 3D 展厅</h4><span class="hdc-dots"></span><span class="hdc-pg">P.04 →</span></div>
-                <p>内置 ${esc(modelInfo.code)} 核心规格、全系 18 款选型与真实 3D 实机交互</p>
-              </div>
-            </button>
-            <button type="button" class="home-dir-card" data-go-page="4">
-              <span class="hdc-num">04</span>
-              <div class="hdc-body">
-                <div class="hdc-line"><h4>维护边界与交付说明</h4><span class="hdc-dots"></span><span class="hdc-pg">P.05 →</span></div>
-                <p>涵盖多面定位装夹、公差复核、日常光学保养与周期校准环境要求</p>
-              </div>
-            </button>
+          <div class="cover-cta-row">
+            <button type="button" class="cov-btn cov-btn-pri" data-go-page="1">开始演示 · 图纸对照 →</button>
+            <button type="button" class="cov-btn cov-btn-cyan" data-go-page="${modelInfo.has3d && has3dAsset ? 3 : 2}">${modelInfo.has3d && has3dAsset ? "进入 3D 设备展厅 ↗" : "查看实测数据表 →"}</button>
           </div>
-        </section>
-        <div class="home-wheel-foot">↕ 向下滚动鼠标滚轮 或 点击右侧箭头浏览图纸对照</div>
+        </div>
       </div>
     </div>
 
-    <!-- ==================== 第 1 页：全屏图纸实测对照 & 中央收起展开标 & 超薄三栏 SPC ==================== -->
+    <!-- ==================== 第 1 页：全屏图纸实测对照 & 超薄三栏 SPC ==================== -->
     <div class="deck-slide slide-stage" id="slide-0">
+      <div class="slide-accent-bar"></div>
+      <header class="slide-hd compact">
+        <div class="slide-hd-left">
+          <span class="slide-kicker">01 · BLUEPRINT &amp; MEASUREMENT COMPARE</span>
+          <h2 class="slide-h2">图纸与实测对照</h2>
+        </div>
+        <div class="slide-hd-right">
+          ${jonvisLogoSrc ? `<img class="slide-logo" src="${jonvisLogoSrc}" alt="JONVIS 匠选"/>` : ""}
+        </div>
+      </header>
+      <div class="slide-body flush">
       <section class="card hero-stage" id="sec-compare">
         <div class="mob-stage-bar" id="mob-stage-bar">
           ${hasBoth ? `<div class="seg" id="mob-view-seg">
@@ -7791,34 +8086,48 @@ html[data-ui="industrial"] .emo-pfx{display:none}
           <span class="dk-hint">悬停或选尺寸展开 ▲</span>
         </button>
       </section>
-    </div>
-
-    <!-- ==================== 第 2 页：极简视觉聚焦实测数据总表 ==================== -->
-    <div class="deck-slide" id="slide-1">
-      <div class="slide-inner">
-        <section class="card">
-          <div class="card-head">
-            <h2><span class="page-num-pill">02</span> 实测数据总表</h2>
-            ${maxTrials >= 2 ? `<div class="seg" id="p2-mode-seg">
-              <button type="button" class="active" data-m="summary">结果总览</button>
-              <button type="button" data-m="raw">原始 ${maxTrials} 次明细</button>
-            </div>` : ""}
-          </div>
-          <div class="p2-hero" id="p2-dash"></div>
-          <div class="p2-bar" id="p2-toolbar"></div>
-          <div class="ind-tbl-wrap" id="p2-tbl-host" style="margin-top:10px;"></div>
-        </section>
-        <div class="home-wheel-foot">↕ 向下滚动鼠标滚轮 或 点击右侧箭头浏览图纸对照</div>
       </div>
     </div>
 
-    <!-- ==================== 第 3 页：科技官网旗舰展厅（纯白首屏 2D 海报 → 关键数字 → 360° 单机 3D → 极简规格） ==================== -->
+    <!-- ==================== 第 2 页：皇家蓝 PPTX 实测数据总表 ==================== -->
+    <div class="deck-slide" id="slide-1">
+      <div class="slide-accent-bar"></div>
+      <header class="slide-hd">
+        <div class="slide-hd-left">
+          <span class="slide-kicker">02 · MEASUREMENT DATA SUMMARY</span>
+          <h2 class="slide-h2">实测数据总表</h2>
+          <div class="slide-cyan-bar"></div>
+        </div>
+        <div class="slide-hd-right">
+          ${maxTrials >= 2 ? `<div class="seg" id="p2-mode-seg">
+            <button type="button" class="active" data-m="summary">结果总览</button>
+            <button type="button" data-m="raw">原始 ${maxTrials} 次明细</button>
+          </div>` : ""}
+          ${jonvisLogoSrc ? `<img class="slide-logo" src="${jonvisLogoSrc}" alt="JONVIS 匠选"/>` : ""}
+        </div>
+      </header>
+      <div class="slide-body">
+        <div class="p2-hero" id="p2-dash"></div>
+        <div class="p2-bar" id="p2-toolbar"></div>
+        <div class="ind-tbl-wrap" id="p2-tbl-host"></div>
+      </div>
+    </div>
+
+    <!-- ==================== 第 3 页：推荐机型与 3D 交互展厅 ==================== -->
     <div class="deck-slide" id="slide-2">
+      <div class="slide-accent-bar"></div>
+      <header class="slide-hd compact">
+        <div class="slide-hd-left">
+          <span class="slide-kicker">03 · EQUIPMENT &amp; 3D SHOWCASE</span>
+          <h2 class="slide-h2">推荐机型与 3D 展厅</h2>
+        </div>
+        <div class="slide-hd-right">
+          <nav class="p3-series-inline" id="series-seg" aria-label="产品系列切换">${seriesBtns}</nav>
+          ${jonvisLogoSrc ? `<img class="slide-logo" src="${jonvisLogoSrc}" alt="JONVIS 匠选"/>` : ""}
+        </div>
+      </header>
+      <div id="p3-scroll">
       <div class="p3-shell" id="sec-model">
-        <header class="p3-nav">
-          <div class="p3-nav-brand"><strong>WTX</strong><span>METROLOGY</span></div>
-          <nav class="p3-nav-tabs" id="series-seg" aria-label="产品系列切换">${seriesBtns}</nav>
-        </header>
         <div class="p3-subbar" id="model-seg" aria-label="同系列细分型号切换"></div>
 
         <!-- Act 1：满屏纯净旗舰海报（全系 12 款机型统一旗舰视觉：左高清实机 · 右极简排版） -->
@@ -7918,47 +8227,98 @@ html[data-ui="industrial"] .emo-pfx{display:none}
             <div id="model-body"></div>
           </div>
         </section>
-        <div class="home-wheel-foot">↕ 向下滚动鼠标滚轮 或 点击右侧箭头浏览图纸对照</div>
+      </div>
       </div>
     </div>
 
-    <!-- ==================== 第 4 页：现场边界与设备维护 ==================== -->
+    <!-- ==================== 第 4 页：现场边界与设备维护（大字精简版） ==================== -->
     <div class="deck-slide" id="slide-3">
-      <div class="slide-inner">
-        <section class="card" id="sec-boundary">
-          <div class="card-head">
-            <h2><span class="page-num-pill">04</span> 现场检测边界与设备维护</h2>
-            <span class="badge badge-blue">${esc(modelKey)} · 交付运维指引</span>
+      <div class="slide-accent-bar"></div>
+      <header class="slide-hd">
+        <div class="slide-hd-left">
+          <span class="slide-kicker">04 · BOUNDARY &amp; MAINTENANCE</span>
+          <h2 class="slide-h2">现场边界与设备维护</h2>
+          <div class="slide-cyan-bar"></div>
+        </div>
+        <div class="slide-hd-right">
+          <span class="toc-tag mono">${esc(modelKey)}</span>
+          ${jonvisLogoSrc ? `<img class="slide-logo" src="${jonvisLogoSrc}" alt="JONVIS 匠选"/>` : ""}
+        </div>
+      </header>
+      <div class="slide-body" id="sec-boundary">
+        <div class="maint-grid-v2">
+          <div class="maint-card-v2">
+            <div class="mc2-head"><span class="mc2-num">01</span><h3>工装装夹与定位</h3></div>
+            <p>${esc(fixture)}。<br/>覆盖 ${exportViews.map(v => esc(v.name)).join("、")}（${exportViews.length} 面），上料贴平基准边即可稳定测控。</p>
           </div>
-          <div class="maint-grid">
-            <div class="maint-card">
-              <div class="maint-card-h"><span class="maint-ico"><svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M6 20V7l12 13M10 15v5"/></svg></span><h3>工装装夹与多面定位</h3><span class="maint-num">01</span></div>
-              <p><strong>装夹方式：</strong>${esc(fixture)}。<br/>本方案覆盖 ${exportViews.map(v => esc(v.name)).join("、")} 共 ${exportViews.length} 个测量面；翻面或批量上料时，建议沿定位基准边轻靠贴平，避免工件倾斜引起余弦误差与景深模糊。</p>
-            </div>
-            <div class="maint-card">
-              <div class="maint-card-h"><span class="maint-ico"><svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span><h3>公差边界与光学复核</h3><span class="maint-num">02</span></div>
-              <p>${warnCount ? `当前共有 <strong>${warnCount} 项</strong> 标记为「关注/风险/偶超」，已在第 1 页 SPC 曲线与第 2 页工业数据表中高亮标红。` : `当前 <strong>${okCount} 项</strong> 全部稳定落于公差带内。`}<br/>针对深孔倒角、高反光金属面或边缘毛刺处，建议结合正光环形光角度复核边缘提取阈值，确保批量量产一致性。</p>
-            </div>
-            <div class="maint-card">
-              <div class="maint-card-h"><span class="maint-ico"><svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c-3 4.2-6 7.5-6 11a6 6 0 0 0 12 0c0-3.5-3-6.8-6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/></svg></span><h3>日常清洁与光学保养</h3><span class="maint-num">03</span></div>
-              <p>上下料请保持垂直轻拿轻放，防止硬质金属工件划伤高透载物玻璃；每日班前使用无尘布配合镜头清洁液轻拭载物玻璃与远心物镜前端，严禁使用含丙酮或强腐蚀性溶剂。</p>
-            </div>
-            <div class="maint-card">
-              <div class="maint-card-h"><span class="maint-ico"><svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.1-3.1a5.5 5.5 0 0 1-7.4 7.4l-6.6 6.6a2.1 2.1 0 0 1-3-3l6.6-6.6a5.5 5.5 0 0 1 7.4-7.4l-3.1 3.1z"/></svg></span><h3>周期校准与运行环境</h3><span class="maint-num">04</span></div>
-              <p>建议按企业计量周期使用标准玻璃线纹尺复核像素当量与全视野畸变；设备建议运行于 20℃ ± 2℃ 恒温、无强震动与强侧向杂散光的检测室环境，定期检查光源亮度均匀性与风扇散热通道。</p>
-            </div>
+          <div class="maint-card-v2">
+            <div class="mc2-head"><span class="mc2-num">02</span><h3>公差边界与复核</h3></div>
+            <p>${warnCount ? `当前 <strong>${warnCount} 项</strong> 需关注，已在第 2 页与 SPC 图中标红。` : `全部 <strong>${okCount} 项</strong> 稳定位于公差带内。`}<br/>倒角与高反光面建议核对环光角度与提取阈值。</p>
           </div>
-          <div class="maint-foot" style="margin-top:14px;">
-            <span><strong>检测报告归属：</strong>${esc(customer)} · ${esc(sample)}</span>
-            <span class="mono">应用工程师：${esc(engineer)} · 报告日期：${esc(dateStr)}</span>
+          <div class="maint-card-v2">
+            <div class="mc2-head"><span class="mc2-num">03</span><h3>日常清洁保养</h3></div>
+            <p>工件垂直轻放避免划伤载物玻璃；每日无尘布轻拭玻璃与物镜前端，禁用强腐蚀溶剂。</p>
           </div>
-        </section>
-        <div class="home-wheel-foot">↕ 向下滚动鼠标滚轮 或 点击右侧箭头浏览图纸对照</div>
+          <div class="maint-card-v2">
+            <div class="mc2-head"><span class="mc2-num">04</span><h3>周期校准与环境</h3></div>
+            <p>定期以标准玻璃线纹尺复核精度；建议 20℃ ± 2℃ 恒温、无强震动与杂散光环境运行。</p>
+          </div>
+        </div>
+        <div class="maint-foot-v2">
+          <span><strong>${esc(customer)}</strong> · ${esc(sample)}</span>
+          <span class="mono">工程师：${esc(engineer)} ｜ ${esc(dateStr)}</span>
+        </div>
       </div>
     </div>
 
   </div>
 </div>
+
+<!-- 桌面端常驻 48px JONVIS 皇家蓝 PPTX 演示底栏 -->
+<footer class="deck-footer" id="deckFooter" aria-label="方案演示导航栏">
+  <div class="df-left">
+    <button type="button" class="df-toc-btn" id="dfTocBtn" aria-expanded="false">☰ 目录</button>
+    <span class="df-corp">浙江匠选科技有限公司 ｜ 专注自动化领域16年</span>
+  </div>
+  <nav class="df-stages" id="dfStages" aria-label="页面快速切换">
+    <button type="button" class="df-stage-btn active" data-page="0">首页封面</button>
+    <button type="button" class="df-stage-btn" data-page="1">图纸对照</button>
+    <button type="button" class="df-stage-btn" data-page="2">实测数据</button>
+    <button type="button" class="df-stage-btn" data-page="3">3D 选型</button>
+    <button type="button" class="df-stage-btn" data-page="4">维护说明</button>
+  </nav>
+  <div class="df-right">
+    <button type="button" class="df-nav-btn" id="dfPrev" disabled>← 上一页</button>
+    <span class="df-counter" id="dfCounter">01 / 05</span>
+    <button type="button" class="df-nav-btn next-pri" id="dfNext">下一页：图纸对照 →</button>
+    <button type="button" class="df-icon-btn" id="dfFullscreen">全屏</button>
+  </div>
+</footer>
+
+<!-- 弹出式完整目录抽屉 -->
+<aside class="toc-drawer" id="tocDrawer" aria-label="报告页面目录">
+  <div class="toc-drawer-hd">
+    <strong>报告目录（点击直达）</strong>
+    <button type="button" class="toc-drawer-close" id="tocDrawerClose">关闭 ×</button>
+  </div>
+  <div class="toc-drawer-list" id="tocDrawerList">
+    <button type="button" class="toc-drawer-item active" data-page="0">
+      <span class="toc-drawer-num">01</span><span class="toc-drawer-name">方案封面与核心结论</span><span class="toc-drawer-tag">COVER</span>
+    </button>
+    <button type="button" class="toc-drawer-item" data-page="1">
+      <span class="toc-drawer-num">02</span><span class="toc-drawer-name">图纸与实测对照（SPC）</span><span class="toc-drawer-tag">COMPARE</span>
+    </button>
+    <button type="button" class="toc-drawer-item" data-page="2">
+      <span class="toc-drawer-num">03</span><span class="toc-drawer-name">实测数据总表</span><span class="toc-drawer-tag">DATA</span>
+    </button>
+    <button type="button" class="toc-drawer-item" data-page="3">
+      <span class="toc-drawer-num">04</span><span class="toc-drawer-name">推荐机型与 3D 展厅</span><span class="toc-drawer-tag">3D SHOW</span>
+    </button>
+    <button type="button" class="toc-drawer-item" data-page="4">
+      <span class="toc-drawer-num">05</span><span class="toc-drawer-name">现场边界与设备维护</span><span class="toc-drawer-tag">GUIDE</span>
+    </button>
+  </div>
+</aside>
 
 <!-- 第 2 页点击名称弹出的检测位置液态玻璃悬浮预览卡 -->
 <div class="tbl-loc-pop" id="tbl-loc-pop" role="dialog" aria-label="检测位置预览">
@@ -9731,15 +10091,15 @@ if (typeof IntersectionObserver !== "undefined" && $("#rp-3d-wrap")) {
   const io3d = new IntersectionObserver(entries => {
     rp3dInView = entries.some(en => en.isIntersecting);
     syncRp3dVisibility();
-  }, { root: $("#slide-2"), threshold: 0.14 });
+  }, { root: $("#p3-scroll") || $("#slide-2"), threshold: 0.14 });
   io3d.observe($("#rp-3d-wrap"));
 }
 function scrollSlide2ToSolo(smooth = true) {
-  const s2 = $("#slide-2"), sec = $("#p3-solo-sec");
+  const s2 = $("#p3-scroll") || $("#slide-2"), sec = $("#p3-solo-sec");
   if (!s2 || !sec) return;
   const dvp = $("#deck-vp"); if (dvp) dvp.scrollLeft = 0;
   const s2r = s2.getBoundingClientRect(), secr = sec.getBoundingClientRect();
-  const top = Math.max(0, s2.scrollTop + (secr.top - s2r.top) - 56);
+  const top = Math.max(0, s2.scrollTop + (secr.top - s2r.top) - 24);
   s2.scrollTo({ top, behavior: smooth ? "smooth" : "instant" });
 }
 $("#p3-btn-scroll-3d")?.addEventListener("click", () => {
@@ -9747,9 +10107,9 @@ $("#p3-btn-scroll-3d")?.addEventListener("click", () => {
     scrollSlide2ToSolo(true);
     if (window.innerWidth > 860) { rp3dInView = true; mountRp3d(false, false); }
   } else {
-    const s2 = $("#slide-2"), kn = $("#p3-keynote") || $("#model-body");
+    const s2 = $("#p3-scroll") || $("#slide-2"), kn = $("#p3-keynote") || $("#model-body");
     if (s2 && kn) {
-      const top = Math.max(0, s2.scrollTop + (kn.getBoundingClientRect().top - s2.getBoundingClientRect().top) - 96);
+      const top = Math.max(0, s2.scrollTop + (kn.getBoundingClientRect().top - s2.getBoundingClientRect().top) - 40);
       s2.scrollTo({ top, behavior: "smooth" });
     }
   }
@@ -9852,16 +10212,16 @@ function renderModel(key) {
   const actsEl = $("#p3-hero-acts");
   if (actsEl) {
     if (can3dNow) {
-      actsEl.innerHTML = \`<button type="button" class="p3-link-primary" id="p3-btn-try-dyn">体验使用 <span class="p3-link-arr">›</span></button><button type="button" class="p3-link-sec" id="p3-btn-demo-dyn">自动演示 <span class="p3-link-arr">›</span></button>\`;
+      actsEl.innerHTML = \`<button type="button" class="p3-cta-btn pri" id="p3-btn-try-dyn">体验使用 ↗</button><button type="button" class="p3-cta-btn sec" id="p3-btn-demo-dyn">▶ 自动演示</button>\`;
       $("#p3-btn-try-dyn")?.addEventListener("click", enterRp3dTrial);
       $("#p3-btn-demo-dyn")?.addEventListener("click", enterRp3dDemo);
     } else {
       const fbKey = getFallback3dKey();
-      const jump3d = fbKey ? \`<button type="button" class="p3-link-sec" id="rp-3d-jump-sc">查看 \${esc(fbKey)} 3D 展厅 <span class="p3-link-arr">›</span></button>\` : "";
-      actsEl.innerHTML = \`<button type="button" class="p3-link-primary" id="p3-btn-spec-jump">查看完整技术规格 <span class="p3-link-arr">›</span></button>\${jump3d}\`;
+      const jump3d = fbKey ? \`<button type="button" class="p3-cta-btn sec" id="rp-3d-jump-sc">查看 \${esc(fbKey)} 3D 展厅 ↗</button>\` : "";
+      actsEl.innerHTML = \`<button type="button" class="p3-cta-btn pri" id="p3-btn-spec-jump">查看完整技术规格 ↓</button>\${jump3d}\`;
       $("#p3-btn-spec-jump")?.addEventListener("click", () => {
-        const s2 = $("#slide-2"), mb = $("#model-body");
-        if (s2 && mb) s2.scrollTo({ top: Math.max(0, s2.scrollTop + mb.getBoundingClientRect().top - s2.getBoundingClientRect().top - 104), behavior: "smooth" });
+        const s2 = $("#p3-scroll") || $("#slide-2"), mb = $("#model-body");
+        if (s2 && mb) s2.scrollTo({ top: Math.max(0, s2.scrollTop + mb.getBoundingClientRect().top - s2.getBoundingClientRect().top - 24), behavior: "smooth" });
       });
       $("#rp-3d-jump-sc")?.addEventListener("click", () => { if (fbKey) renderModel(fbKey); });
     }
@@ -10195,16 +10555,34 @@ const isDesktopHud = () => window.innerWidth > 860;
 const topNavEl = $("#rp-top-nav"), topTabEl = $("#rp-top-tab"), deckTrack = $("#deck-track"), prevBtn = $("#deck-prev"), nextBtn = $("#deck-next");
 const dimDr = $("#rp-dim-drawer"), dimTrigger = $("#rp-dim-trigger"), spcDr = $("#rp-spc-drawer"), spcDock = $("#rp-spc-dock"), heroSec = $("#sec-compare");
 
+const DF_STAGE_NAMES = ["首页封面", "图纸对照", "实测数据", "3D 选型", "维护说明"];
+function setTocDrawerOpen(open) {
+  const dr = $("#tocDrawer"), btn = $("#dfTocBtn");
+  const on = !!open;
+  dr?.classList.toggle("open", on);
+  btn?.classList.toggle("open", on);
+  btn?.setAttribute("aria-expanded", String(on));
+}
 function goPage(p) {
   curPage = clamp(Number(p) || 0, 0, 4);
   const dvp = $("#deck-vp"); if (dvp) dvp.scrollLeft = 0;
   if (deckTrack) deckTrack.style.transform = \`translate3d(-\${curPage * 20}%,0,0)\`;
   document.querySelectorAll("#tn-tabs .tn-tab").forEach(b => b.classList.toggle("active", Number(b.dataset.page) === curPage));
   document.querySelectorAll("#mob-bottom-nav .mbn-btn, #mob-land-tabs button").forEach(b => b.classList.toggle("active", Number(b.dataset.page) === curPage));
+  document.querySelectorAll("#dfStages .df-stage-btn, #tocDrawer .toc-drawer-item").forEach(b => b.classList.toggle("active", Number(b.dataset.page) === curPage));
   const pgInd = $("#tn-pg-ind");
   if (pgInd) pgInd.textContent = \`\${curPage + 1}/5 · 滚轮翻页\`;
+  const dfCnt = $("#dfCounter");
+  if (dfCnt) dfCnt.textContent = \`0\${curPage + 1} / 05\`;
+  const dfPrev = $("#dfPrev"), dfNext = $("#dfNext");
+  if (dfPrev) dfPrev.disabled = curPage <= 0;
+  if (dfNext) {
+    if (curPage >= 4) { dfNext.textContent = "返回首页 ↺"; }
+    else { dfNext.textContent = \`下一页：\${DF_STAGE_NAMES[curPage + 1]} →\`; }
+  }
   prevBtn?.classList.toggle("is-hidden", curPage <= 0);
   nextBtn?.classList.toggle("is-hidden", curPage >= 4);
+  setTocDrawerOpen(false);
   closeLocPopover();
   if (curPage !== 1) closeDimDropdown(true);
   if (curPage !== 3 && rp3dExpanded) toggleRp3dExpand(false);
@@ -10326,6 +10704,16 @@ $("#tn-pin")?.addEventListener("click", e => {
 });
 prevBtn?.addEventListener("click", () => goPage(curPage - 1));
 nextBtn?.addEventListener("click", () => goPage(curPage + 1));
+$("#dfTocBtn")?.addEventListener("click", e => { e.stopPropagation(); setTocDrawerOpen(!$("#tocDrawer")?.classList.contains("open")); });
+$("#tocDrawerClose")?.addEventListener("click", () => setTocDrawerOpen(false));
+$("#dfStages")?.addEventListener("click", e => { const b = e.target.closest("button[data-page]"); if (b) goPage(Number(b.dataset.page)); });
+$("#tocDrawerList")?.addEventListener("click", e => { const b = e.target.closest("button[data-page]"); if (b) goPage(Number(b.dataset.page)); });
+$("#dfPrev")?.addEventListener("click", () => goPage(curPage - 1));
+$("#dfNext")?.addEventListener("click", () => goPage(curPage >= 4 ? 0 : curPage + 1));
+$("#dfFullscreen")?.addEventListener("click", () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  else document.exitFullscreen?.().catch(() => {});
+});
 
 dimTrigger?.addEventListener("mouseenter", openDimDropdown);
 dimTrigger?.addEventListener("mouseleave", schedCloseDimDropdown);
@@ -10352,6 +10740,9 @@ document.addEventListener("click", e => {
   }
   if (locPopIdx >= 0 && !e.target.closest("#tbl-loc-pop, [data-loc], .tbl-th-loc, .p2-mc, [data-focus]")) {
     closeLocPopover();
+  }
+  if ($("#tocDrawer")?.classList.contains("open") && !e.target.closest("#tocDrawer, #dfTocBtn")) {
+    setTocDrawerOpen(false);
   }
 });
 
@@ -10434,9 +10825,10 @@ document.addEventListener("mousemove", e => {
         if ((e.deltaY < 0 && !atTop) || (e.deltaY > 0 && !atBot)) return;
       }
       const slide = document.querySelectorAll(".deck-slide")[curPage];
-      if (slide && slide.scrollHeight > slide.clientHeight + 4) {
-        const atTop = slide.scrollTop <= 1;
-        const atBot = slide.scrollTop + slide.clientHeight >= slide.scrollHeight - 2;
+      const scroller = slide?.querySelector("#p3-scroll, .slide-body") || slide;
+      if (scroller && scroller.scrollHeight > scroller.clientHeight + 4) {
+        const atTop = scroller.scrollTop <= 1;
+        const atBot = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
         if ((e.deltaY < 0 && !atTop) || (e.deltaY > 0 && !atBot)) return;
       }
     }
@@ -10460,6 +10852,7 @@ document.addEventListener("mousemove", e => {
 
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
+    if ($("#tocDrawer")?.classList.contains("open")) { setTocDrawerOpen(false); return; }
     if (rp3dExpanded) { toggleRp3dExpand(false); return; }
     if ($("#lb")?.classList.contains("on")) { $("#lb").classList.remove("on"); return; }
     if (locPopIdx >= 0) { closeLocPopover(); return; }
