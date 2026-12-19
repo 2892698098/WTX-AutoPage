@@ -9,11 +9,13 @@
 <body>
 <div class="app" id="app">
   <!-- ======================================================================
-       60px 极简精密仪器顶栏：品牌+项目切换 ｜ 居中 3 步流程 ｜ 右侧 4 个高频工具
+       54px 瑞士光学白 1px 建筑分栏顶栏：品牌+项目 ｜ 居中 01/02/03 ｜ 右侧工具
        ====================================================================== -->
   <header class="topbar">
     <div class="bar-l">
       <img class="brand-logo" src="assets/jonvis/logo-blue.png" alt="JONVIS 匠选"/>
+      <span class="tb-sep" aria-hidden="true"></span>
+      <span class="optical-dot" aria-hidden="true"></span>
       <div class="proj-switcher" id="projSwitcher">
         <input class="doc-title-inp" id="docTitleInput" value="未命名检测报告" maxlength="80" title="点击编辑当前检测报告名称"/>
         <button type="button" class="proj-drop-btn" id="btnProjDrop" title="切换历史检测项目 / 新建空白 / 载入样例" aria-haspopup="true" aria-expanded="false">
@@ -23,35 +25,33 @@
       </div>
     </div>
 
-    <!-- 居中唯一主流程：1 放素材 → 2 标点校对 → 3 导出交付 -->
+    <!-- 居中唯一主流程：01 放素材 / 02 标点校对 / 03 导出交付 -->
     <nav class="ed-steps" id="edStepTabs" aria-label="工作流程步骤">
       <button type="button" class="ed-step on" data-step="1" id="stepBtn1">
-        <span class="ed-step-no">1</span><span>放素材</span>
+        <span class="ed-step-no">01</span><span>放素材</span>
       </button>
-      <span class="ed-step-arr" aria-hidden="true">→</span>
       <button type="button" class="ed-step" data-step="2" id="stepBtn2">
-        <span class="ed-step-no">2</span><span>标点校对</span>
+        <span class="ed-step-no">02</span><span>标点校对</span>
       </button>
-      <span class="ed-step-arr" aria-hidden="true">→</span>
       <button type="button" class="ed-step" data-step="3" id="stepBtn3">
-        <span class="ed-step-no">3</span><span>导出交付</span>
+        <span class="ed-step-no">03</span><span>导出交付</span>
       </button>
     </nav>
 
-    <!-- 右侧精简 4 工具 + 更多折叠菜单 -->
+    <!-- 右侧 1px 分栏工具 + 墨黑 AI 触发键 -->
     <div class="bar-r">
       <div class="undo-group" id="undoGroup">
         <button type="button" class="top-tool-btn" id="btnUndo" title="撤销上一步操作 (Ctrl+Z)" disabled>↶ 撤销</button>
       </div>
-      <button type="button" class="top-tool-btn" id="btnFloating" title="后台自动悬浮收集条：本软件在前台时自动隐藏，切出到其它软件或最小化时自动浮出">📌 后台悬浮</button>
-      <button type="button" class="top-tool-btn ai-top-btn" id="btnAiChat" title="打开 AI 计量分析助手（支持自定义 API Key）">
-        <span class="ai-spark">✦</span><span>AI 助手</span><i class="ai-dot" id="aiCfgDot"></i>
-      </button>
+      <button type="button" class="top-tool-btn" id="btnFloating" title="后台自动悬浮收集条：本软件在前台时自动隐藏，切出到其它软件或最小化时自动浮出">后台悬浮</button>
       <div class="more-wrap" id="moreWrap">
         <button type="button" class="top-tool-btn" id="btnMoreMenu" title="字号缩放、操作历史、OCR 状态、自动保存与检查更新">
           <span>更多 ⋯</span><i class="upd-dot" id="btnUpdateDot"></i>
         </button>
       </div>
+      <button type="button" class="top-tool-btn ai-top-btn" id="btnAiChat" title="打开 AI 计量分析助手（支持自定义 API Key）">
+        <span class="ai-spark">✦</span><span>AI 助手</span><i class="ai-dot" id="aiCfgDot"></i>
+      </button>
     </div>
   </header>
 
@@ -73,30 +73,67 @@
        ====================================================================== -->
   <main class="main single-mode" id="mainStage">
 
-    <!-- ==================== STEP 1: 主页（极简：仅保留「选择素材文件夹」+「历史记录」） ==================== -->
+    <!-- ==================== STEP 1: 主页（瑞士光学白 · 仅保留「选择素材文件夹」+「历史记录」） ==================== -->
     <section class="step-view on" id="stepView1" aria-label="第1步 放素材">
       <div class="s1-inner">
-        <!-- 主入口：一键选择检测素材文件夹 -->
+        <div class="s1-eyebrow-bar">
+          <div class="s1-eyebrow-l">
+            <span class="eyebrow">INDEX / 01</span>
+            <span>检测报告档案工坊</span>
+          </div>
+          <div class="s1-eyebrow-r eyebrow">
+            <span>PRECISION SWISS LAB</span>
+            <span>OPTICAL METROLOGY</span>
+          </div>
+        </div>
+
+        <!-- 主入口：一键选择检测素材文件夹（四角对位标 + 同心光学十字准星） -->
         <div class="folder-hero" id="folderHero">
-          <div class="fh-main">
-            <div class="fh-ico" aria-hidden="true">📂</div>
-            <div class="fh-text">
-              <div class="fh-title-row">
-                <h2 id="fhTitle">选择检测素材文件夹</h2>
-                <span class="pill pill-brand" id="fhStatsPill" style="display:none;"></span>
-              </div>
-              <p class="fh-sub" id="fhSub">点击右侧按钮选择或直接拖入文件夹，自动识别截图、数据表、图纸、.jx 与实物照</p>
-              <div class="fh-path-row" id="fhPathRow" style="display:none;">
-                <span class="fh-path-lbl">当前目录</span>
-                <code class="fh-path-val" id="fhPathVal"></code>
+          <span class="fh-corner-tr" aria-hidden="true"></span>
+          <span class="fh-corner-bl" aria-hidden="true"></span>
+          <div class="fh-left-col">
+            <div class="fh-main">
+              <div class="fh-ico" aria-hidden="true">📂</div>
+              <div class="fh-text">
+                <div class="fh-meta-line">
+                  <span class="eyebrow">FOLDER / AUTO-DETECT</span>
+                  <span class="pill pill-brand" id="fhStatsPill" style="display:none;"></span>
+                </div>
+                <div class="fh-title-row">
+                  <h2 id="fhTitle">选择检测素材文件夹</h2>
+                </div>
+                <p class="fh-sub" id="fhSub">点击下方按钮选择或直接拖入文件夹，自动识别截图、数据表、图纸、.jx 与实物照</p>
+                <div class="fh-path-row" id="fhPathRow" style="display:none;">
+                  <span class="fh-path-lbl">PATH</span>
+                  <code class="fh-path-val" id="fhPathVal"></code>
+                </div>
               </div>
             </div>
+            <div class="fh-acts">
+              <button type="button" class="btn btn-primary fh-pick-btn" id="btnPickFolder">选择素材文件夹</button>
+              <button type="button" class="btn btn-ok fh-next-btn" id="btnS1GoNext" style="display:none;">进入标点校对 →</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnRescanFolder" style="display:none;" title="补齐文件后重新扫描该文件夹">↻ 重新扫描</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnOpenFolder" style="display:none;" title="在资源管理器中打开该文件夹">打开目录</button>
+            </div>
           </div>
-          <div class="fh-acts">
-            <button type="button" class="btn btn-primary fh-pick-btn" id="btnPickFolder">📂 选择素材文件夹</button>
-            <button type="button" class="btn btn-ok fh-next-btn" id="btnS1GoNext" style="display:none;">进入标点校对 →</button>
-            <button type="button" class="btn btn-outline btn-sm" id="btnRescanFolder" style="display:none;" title="补齐文件后重新扫描该文件夹">↻ 重新扫描</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="btnOpenFolder" style="display:none;" title="在资源管理器中打开该文件夹">📁 打开目录</button>
+          <div class="fh-reticle" aria-hidden="true">
+            <svg viewBox="0 0 240 180" fill="none">
+              <line x1="20" y1="90" x2="220" y2="90" stroke="#c9c9c1" stroke-width="1"/>
+              <line x1="120" y1="12" x2="120" y2="168" stroke="#c9c9c1" stroke-width="1"/>
+              <circle cx="120" cy="90" r="68" stroke="#c9c9c1" stroke-width="1"/>
+              <circle cx="120" cy="90" r="52" stroke="#8a8f96" stroke-width="1" stroke-dasharray="3 3"/>
+              <circle cx="120" cy="90" r="34" stroke="#0b5fff" stroke-width="1.2"/>
+              <circle cx="120" cy="90" r="14" stroke="#111315" stroke-width="1.2"/>
+              <line x1="108" y1="90" x2="132" y2="90" stroke="#111315" stroke-width="1"/>
+              <line x1="120" y1="78" x2="120" y2="102" stroke="#111315" stroke-width="1"/>
+              <circle cx="120" cy="90" r="2.8" fill="#e5392a"/>
+              <rect x="148" y="18" width="76" height="16" fill="#fff" stroke="#c9c9c1" stroke-width="1"/>
+              <text x="186" y="29" text-anchor="middle" fill="#0b5fff" font-family="Consolas,monospace" font-size="8.5" font-weight="700">Ø 1.00× TELE</text>
+              <rect x="16" y="140" width="44" height="15" fill="#fff" stroke="#c9c9c1" stroke-width="1"/>
+              <text x="38" y="150.5" text-anchor="middle" fill="#4a4f55" font-family="Consolas,monospace" font-size="8">520 nm</text>
+            </svg>
+            <span class="eyebrow fh-reticle-cap-l">AXIS X/Y</span>
+            <span class="eyebrow fh-reticle-cap-r">±1.5 μm</span>
           </div>
         </div>
 
@@ -106,13 +143,18 @@
         <!-- 历史记录（主页常驻） -->
         <div class="recent-wrap" id="recentWrap">
           <div class="recent-head">
-            <span class="recent-t">历史记录</span>
-            <div style="display:flex;gap:8px;align-items:center;">
-              <button type="button" class="btn btn-ghost btn-sm" id="btnRecentRefresh">↻ 刷新</button>
-              <button type="button" class="btn btn-outline btn-sm" id="btnRecentAll">全部历史项目 →</button>
+            <span class="recent-t"><span class="eyebrow">ARCHIVE</span><span>历史记录</span></span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" class="mini-btn" id="btnRecentRefresh">↻ 刷新</button>
+              <button type="button" class="mini-btn" id="btnRecentAll">全部历史项目 →</button>
             </div>
           </div>
           <div class="recent-list" id="recentList"></div>
+        </div>
+
+        <div class="s1-footer eyebrow">
+          <span>JONVIS INSPECTSTUDIO · PRECISION SWISS LAB</span>
+          <span>ISO-2768-mK</span>
         </div>
       </div>
     </section>
@@ -148,7 +190,10 @@
                   <span id="leftTitle" class="pane-fname">未载入图纸</span>
                 </div>
                 <div class="pane-tools">
-                  <button type="button" class="mini-btn ok" id="btnRunOcrTop" title="纯本地 RapidOCR + PyMuPDF 离线识图">🔍 OCR识图</button>
+                  <button type="button" class="mini-btn" id="btnBpRotL" title="图纸逆时针旋转 90°">↺</button>
+                  <button type="button" class="mini-btn" id="btnBpRotR" title="图纸顺时针旋转 90°">↻</button>
+                  <button type="button" class="mini-btn" id="btnBpAutoDeskew" title="自动检测竖拍/歪斜图纸并横向摆正">📐 自动摆正</button>
+                  <button type="button" class="mini-btn ok" id="btnRunOcrTop" title="纯本地 RapidOCR + PyMuPDF 离线识图">OCR</button>
                   <span id="pdfPager" style="display:none;align-items:center;gap:4px;">
                     <button type="button" class="mini-btn" id="pdfPrev">◀</button>
                     <span class="zoom-pill" id="pdfPageTxt">1/1</span>
@@ -186,6 +231,7 @@
                   <span id="rightTitle" class="pane-fname">待收集测量软件截图</span>
                 </div>
                 <div class="pane-tools">
+                  <button type="button" class="mini-btn accent" id="btnAiAlignOri" title="结合几何特征或视觉 AI 自动对齐产品与图纸方向">AI 对齐方向</button>
                   <button type="button" class="mini-btn" id="btnRightPick">选图</button>
                   <button type="button" class="mini-btn" id="btnPosturePop" title="调整旋转角度、镜像与叠图透视">↻ 姿态</button>
                   <button type="button" class="mini-btn" id="rightZoomOut">−</button>
@@ -213,7 +259,7 @@
             </div>
 
             <!-- 画布底部单行极简提示胶囊 -->
-            <div class="s2-hint-pill">💡 左键点击图像落点绑定 · 右键画布呼出工具菜单 · 拖动中线调比例 · 按住空格平移</div>
+            <div class="s2-hint-pill">左键点击图像落点绑定 · 右键画布呼出工具菜单 · 拖动中线调比例 · 按住空格平移</div>
           </div>
         </div>
 
@@ -269,19 +315,25 @@
           <div class="s3-left-scroll">
           <!-- 1. 交付形式 -->
           <div class="s3-block">
-            <div class="s3-sec-lbl">1. 交付形式</div>
+            <div class="s3-sec-hd">
+              <div class="s3-sec-lbl"><b>01</b><span>交付形式</span></div>
+              <span class="eyebrow">OUTPUT FORMAT</span>
+            </div>
             <div class="out-cards" id="exportModeTabs" role="tablist" aria-label="报告输出形式">
               <button type="button" class="out-card on" data-em="lab">
-                <b>📊 实验室方案</b>
-                <span>PPTX / 16:9 PDF</span>
+                <em>PPTX · 16:9</em>
+                <b>实验室方案</b>
+                <span>可编辑汇报稿</span>
               </button>
               <button type="button" class="out-card" data-em="h5">
-                <b>🌐 交互式 H5</b>
-                <span>3D 网页报告</span>
+                <em>HTML · WEB</em>
+                <b>交互式 H5</b>
+                <span>滚轮翻页 · 3D</span>
               </button>
               <button type="button" class="out-card" data-em="pdf">
-                <b>📄 A4 成绩书</b>
-                <span>品质验收 PDF</span>
+                <em>PDF · A4</em>
+                <b>A4 成绩书</b>
+                <span>品质验收归档</span>
               </button>
             </div>
           </div>
@@ -290,12 +342,15 @@
 
           <!-- 2. 基本信息（仅保留核心两项，不堆砌） -->
           <div class="s3-block">
-            <div class="s3-sec-lbl">2. 报告抬头</div>
+            <div class="s3-sec-hd">
+              <div class="s3-sec-lbl"><b>02</b><span>报告抬头</span></div>
+              <span class="eyebrow">LIVE SYNC</span>
+            </div>
             <div class="s3-form">
               <div class="field" id="fldCustomer">
                 <div class="field-hd">
                   <label for="mCustomer">客户名称</label>
-                  <span class="field-req">必填</span>
+                  <span class="field-req">REQUIRED</span>
                 </div>
                 <input id="mCustomer" placeholder="输入客户公司名"/>
               </div>
@@ -306,13 +361,25 @@
             </div>
           </div>
 
-          <!-- 3. 推荐检测机型：先选设备分类（闪测仪 / 二次元 / 3D 平台），再选具体型号 -->
+          <!-- 3. 推荐检测机型：带真实机台微缩图的一级分类 + 二级子类 + 型号铭牌卡 -->
           <div class="s3-block">
-            <div class="s3-sec-lbl">3. 推荐设备（先选分类，再选型号）</div>
+            <div class="s3-sec-hd">
+              <div class="s3-sec-lbl"><b>03</b><span>推荐设备</span></div>
+              <span class="eyebrow">18 MODELS</span>
+            </div>
             <div class="model-cat-tabs" id="modelCatTabs" role="tablist" aria-label="设备大类选择">
-              <button type="button" class="mcat-btn on" data-series="sc">⚡ 闪测仪 <em>12</em></button>
-              <button type="button" class="mcat-btn" data-series="ec">📐 二次元 <em>4</em></button>
-              <button type="button" class="mcat-btn" data-series="spt">🧊 3D平台 <em>2</em></button>
+              <button type="button" class="mcat-btn on" data-series="sc">
+                <span class="mcat-thumb"><img src="assets/sc-machine.webp" alt="闪测仪"/></span>
+                <span class="mcat-meta"><span>闪测仪</span><em>12</em></span>
+              </button>
+              <button type="button" class="mcat-btn" data-series="ec">
+                <span class="mcat-thumb"><img src="assets/ec-machine.webp" alt="二次元"/></span>
+                <span class="mcat-meta"><span>二次元</span><em>4</em></span>
+              </button>
+              <button type="button" class="mcat-btn" data-series="spt">
+                <span class="mcat-thumb"><img src="assets/spt-machine.webp" class="spt-crop" alt="3D平台"/></span>
+                <span class="mcat-meta"><span>3D平台</span><em>2</em></span>
+              </button>
             </div>
             <div class="model-sub-tabs" id="modelSubTabs">
               <button type="button" class="msub-btn on" data-sub="all">全部</button>
@@ -328,7 +395,7 @@
 
           <!-- 4. 更多选填项默认折叠，保持左侧清爽一屏看完 -->
           <details class="s3-more-details" id="s3MoreDetails">
-            <summary>更多设置（节拍、工程师、工装结论与格式选项）</summary>
+            <summary>04 更多设置（节拍、工程师、工装结论与格式选项）</summary>
             <div class="s3-more-body">
               <div class="s3-form">
                 <div class="field">

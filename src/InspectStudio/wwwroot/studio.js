@@ -854,6 +854,8 @@
   }
 
   function setEdStep(step, exportModeOpt = null) {
+    clearTimeout(toastTimer);
+    $("toast")?.classList.remove("on");
     const n = step === 2 ? 2 : (step === 3 ? 3 : 1);
     cs.edStep = n;
     cs.subTab = (n === 3 && metaExportMode === "h5") ? "preview" : "stage";
@@ -957,12 +959,12 @@
       } else if (hasFolder && !vr.ready) {
         $("fhSub").textContent = `扫描完成，【${v.name}】缺少必需文件：${vr.missing.map(m => m.short).join("、")}，补入后点「重新扫描」即可`;
       } else {
-        $("fhSub").textContent = "点击右侧按钮选择或直接拖入文件夹，自动识别截图、数据表、图纸、.jx 与实物照";
+        $("fhSub").textContent = "点击下方按钮选择或直接拖入文件夹，自动识别截图、数据表、图纸、.jx 与实物照";
       }
     }
     if ($("fhPathRow")) $("fhPathRow").style.display = fs.path ? "" : "none";
     if ($("fhPathVal") && fs.path) $("fhPathVal").textContent = fs.path;
-    if ($("btnPickFolder")) $("btnPickFolder").textContent = (hasFolder || anyReady) ? "📂 更换文件夹" : "📂 选择素材文件夹";
+    if ($("btnPickFolder")) $("btnPickFolder").textContent = (hasFolder || anyReady) ? "更换文件夹" : "选择素材文件夹";
     if ($("btnS1GoNext")) $("btnS1GoNext").style.display = anyReady ? "" : "none";
     if ($("btnRescanFolder")) $("btnRescanFolder").style.display = (bridge && fs.path) ? "" : "none";
     if ($("btnOpenFolder")) $("btnOpenFolder").style.display = (bridge && fs.path) ? "" : "none";
@@ -1007,11 +1009,15 @@
       msg.innerHTML = `👉 已选图纸锚点，请点击右侧【${esc(v.name)}】实测图对应位置完成绑定`;
       acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-act="bindLeftOnly">仅标左图</button><button type="button" class="btn btn-outline btn-sm" data-gb-act="cancelPending">取消</button>`;
     } else if (unboundHere.length > 0) {
+      const activeIt = v.items.find(x => x.id === cs.activeItemId);
+      const activeIsBound = !!(activeIt && (activeIt.rightPin || activeIt.leftPin));
       const target = unboundHere.find(x => x.id === cs.activeItemId) || unboundHere[0];
       gb.className = "guide-banner";
       tag.textContent = `还差 ${unboundHere.length} 项未标`;
-      msg.innerHTML = `👉 请点击实测图，为「#${target.globalIndex} ${esc(target.name)}」落点绑定<span class="gb-sub">或右键画布切换工具</span>`;
-      acts.innerHTML = `${vr.jxOk ? `<button type="button" class="btn btn-ok btn-sm" data-gb-fix="jxBind">⚡ 自动关联 .jx</button>` : ""}<button type="button" class="btn btn-primary btn-sm" data-gb-step="3">跳过并去导出 →</button>`;
+      msg.innerHTML = activeIsBound
+        ? `当前查看「#${activeIt.globalIndex} ${esc(activeIt.name)}」（已绑定）<span class="gb-sub">仍有 ${unboundHere.length} 项待标，下一项：#${target.globalIndex} ${esc(target.name)}</span>`
+        : `请点击实测图，为「#${target.globalIndex} ${esc(target.name)}」落点绑定<span class="gb-sub">或右键画布切换工具</span>`;
+      acts.innerHTML = `${vr.jxOk ? `<button type="button" class="btn btn-ok btn-sm" data-gb-fix="jxBind">自动关联 .jx</button>` : ""}<button type="button" class="btn btn-primary btn-sm" data-gb-step="3">跳过并去导出 →</button>`;
     } else {
       gb.className = "guide-banner is-ok";
       tag.textContent = "第 2 步 · 已标完";
@@ -1504,11 +1510,14 @@
       } else if (m.event === "openUpdateModal") {
         openUpdateModal(m.state || null);
       } else if (m.event === "aiDelta") {
-        handleAiStreamDelta(m.chatId, m.content || "", m.reasoning || "");
+        if (window.__oriAlignHook && m.chatId === window.__oriAlignHook.cid) window.__oriAlignHook.onDelta(m.content || "");
+        else handleAiStreamDelta(m.chatId, m.content || "", m.reasoning || "");
       } else if (m.event === "aiDone") {
-        handleAiStreamDone(m.chatId, !!m.stopped);
+        if (window.__oriAlignHook && m.chatId === window.__oriAlignHook.cid) window.__oriAlignHook.onDone();
+        else handleAiStreamDone(m.chatId, !!m.stopped);
       } else if (m.event === "aiError") {
-        handleAiStreamError(m.chatId, m.message || "AI 请求失败");
+        if (window.__oriAlignHook && m.chatId === window.__oriAlignHook.cid) window.__oriAlignHook.onErr(m.message || "AI 请求失败");
+        else handleAiStreamError(m.chatId, m.message || "AI 请求失败");
       }
     });
   }
@@ -1685,15 +1694,330 @@
     }
   }
 
-  function focusPin(side, pin) {
+  function focusPin(side, pin, minScale = null) {
     const p = getPaneObj(side);
     if (!pin || !p.w) return;
+    if (minScale != null && Number.isFinite(minScale)) {
+      p.scale = clamp(Math.max(p.scale || 1, minScale), 0.08, 12);
+    }
     const u = pin.type === "line" ? (pin.u1 + pin.u2) / 2 : pin.u;
     const v = pin.type === "line" ? (pin.v1 + pin.v2) / 2 : pin.v;
     const dx = u * p.w - p.w / 2, dy = v * p.h - p.h / 2, x1 = p.flipX ? -dx : dx;
     const rad = (p.rot || 0) * Math.PI / 180;
     p.tx = -(x1 * Math.cos(rad) - dy * Math.sin(rad)) * p.scale;
     p.ty = -(x1 * Math.sin(rad) + dy * Math.cos(rad)) * p.scale;
+  }
+
+  function focusLeftBlueprintForItem(item) {
+    if (!item || !hasBlueprint() || !cs.left.w || !item.leftPin) return false;
+    const vp = $("leftViewport");
+    if (!vp || vp.clientWidth < 40) return false;
+    const rad = Math.abs((cs.left.rot || 0) * Math.PI / 180);
+    const bw = Math.abs(cs.left.w * Math.cos(rad)) + Math.abs(cs.left.h * Math.sin(rad));
+    const bh = Math.abs(cs.left.w * Math.sin(rad)) + Math.abs(cs.left.h * Math.cos(rad));
+    const fitScale = clamp(Math.min((vp.clientWidth - 28) / Math.max(1, bw), (vp.clientHeight - 28) / Math.max(1, bh)), 0.08, 6);
+    const pin = item.leftPin;
+    let zoomMul = 2.6;
+    if (pin.type === "line" && pin.u1 != null && pin.u2 != null) {
+      const span = Math.max(Math.abs(pin.u2 - pin.u1), Math.abs(pin.v2 - pin.v1), 0.06);
+      zoomMul = clamp(0.42 / span, 2.0, 3.8);
+    }
+    const targetScale = fitScale * zoomMul;
+    focusPin("left", pin, targetScale);
+    return true;
+  }
+
+  function setLeftRot(deg, opts = {}) {
+    let d = Number(deg) || 0;
+    while (d > 180) d -= 360;
+    while (d < -180) d += 360;
+    cs.left.rot = Number(d.toFixed(1));
+    cs.views.forEach(v => { v.align = null; v.leftCam = null; });
+    cs.ghostPin = null;
+    if (cs.left.w) fitPane("left");
+    renderControls();
+    updateTransforms();
+    if (opts.recordUndo !== false) recordHistory(`旋转客户图纸（${cs.left.rot}°）`, "bp-rot");
+    schedulePreviewRefresh();
+    scheduleAutoSave();
+    return cs.left.rot;
+  }
+
+  // 自动检测竖拍或微歪工程图纸并横向摆正（优先按标题栏位于右下角的 GB/T & ISO 规范判断 -90°/+90°/180°）
+  async function autoDeskewBlueprintAsync(imgSrc, opts = {}) {
+    if (!imgSrc) return { rotated: false, deg: 0, reason: "无图纸" };
+    try {
+      const img = await loadHtmlImageAsync(imgSrc);
+      const nw = img.naturalWidth || img.width || 0;
+      const nh = img.naturalHeight || img.height || 0;
+      if (nw < 120 || nh < 120) return { rotated: false, deg: 0, reason: "尺寸过小" };
+
+      const maxDim = 420;
+      const sc = Math.min(1, maxDim / Math.max(nw, nh));
+      const dw = Math.max(40, Math.round(nw * sc));
+      const dh = Math.max(40, Math.round(nh * sc));
+      const cv = document.createElement("canvas");
+      cv.width = dw; cv.height = dh;
+      const ctx = cv.getContext("2d");
+      ctx.drawImage(img, 0, 0, dw, dh);
+      const rgba = ctx.getImageData(0, 0, dw, dh).data;
+      const gray = new Uint8Array(dw * dh);
+      for (let i = 0; i < dw * dh; i++) {
+        gray[i] = Math.round(0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]);
+      }
+
+      // Sobel 边缘强度 + 水平/竖直线密度
+      const edge = new Float32Array(dw * dh);
+      for (let y = 1; y < dh - 1; y++) {
+        for (let x = 1; x < dw - 1; x++) {
+          const i = y * dw + x;
+          const gx = Math.abs(gray[i + 1] - gray[i - 1]);
+          const gy = Math.abs(gray[i + dw] - gray[i - dw]);
+          const m = gx + gy;
+          if (m > 55) edge[i] = m;
+        }
+      }
+
+      const cornerDensity = (x0, y0, x1, y1) => {
+        let sum = 0, cnt = 0;
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            sum += edge[y * dw + x];
+            cnt++;
+          }
+        }
+        return sum / Math.max(1, cnt);
+      };
+      const cw = Math.round(dw * 0.34), ch = Math.round(dh * 0.34);
+      const cTL = cornerDensity(4, 4, cw, ch);
+      const cTR = cornerDensity(dw - cw, 4, dw - 4, ch);
+      const cBL = cornerDensity(4, dh - ch, cw, dh - 4);
+      const cBR = cornerDensity(dw - cw, dh - ch, dw - 4, dh - 4);
+
+      let baseDeg = 0;
+      let reason = "已处于横向正置";
+      if (nh > nw * 1.10) {
+        // 竖拍 A4/A3 图纸：必须先转 ±90° 横过来；按右下标题栏位置选方向
+        const bottomEdgeBias = (cBL + cBR) - (cTL + cTR);
+        if (cBL >= cTR * 1.05 && cBL >= cBR * 0.90) {
+          baseDeg = -90;
+          reason = "检测到竖拍图纸标题栏位于左下角，自动逆时针旋转 -90° 横向摆正";
+        } else if (cTR >= cBL * 1.05 && cTR >= cTL * 0.90) {
+          baseDeg = 90;
+          reason = "检测到竖拍图纸标题栏位于右上角，自动顺时针旋转 +90° 横向摆正";
+        } else if (cTL > cBR * 1.25 && cTL > cBL * 1.15) {
+          baseDeg = 90;
+          reason = "检测到竖拍图纸图框密度偏左上，旋转 +90° 横向摆正";
+        } else if (bottomEdgeBias >= 0) {
+          baseDeg = -90;
+          reason = "检测到竖拍图纸（" + nw + "×" + nh + "），默认逆时针旋转 -90° 横向摆正";
+        } else {
+          baseDeg = 90;
+          reason = "检测到竖拍图纸（" + nw + "×" + nh + "），默认顺时针旋转 +90° 横向摆正";
+        }
+      } else if (cTL > cBR * 1.45 && cTL > cTR * 1.25 && cTL > cBL * 1.25) {
+        baseDeg = 180;
+        reason = "检测到横向倒置图纸，自动旋转 180°";
+      }
+
+      // 在基角基础上做 -10°..+10°（0.5° 步进 + 峰值加权质心）微歪斜角精校正
+      const bins = new Float32Array(41); // -10..+10 deg at 0.5 deg step
+      for (let y = 2; y < dh - 2; y += 2) {
+        for (let x = 2; x < dw - 2; x += 2) {
+          const i = y * dw + x;
+          const gx = gray[i + 1] - gray[i - 1];
+          const gy = gray[i + dw] - gray[i - dw];
+          const mag = Math.hypot(gx, gy);
+          if (mag < 45) continue;
+          let ang = Math.atan2(gy, gx) * 180 / Math.PI;
+          // 归一化到 [-45, 45]，同时统计近水平与近垂直的主框线/表格线
+          ang = ((ang % 90) + 90) % 90;
+          if (ang > 45) ang -= 90;
+          if (Math.abs(ang) <= 10) {
+            const bi = Math.max(0, Math.min(40, Math.round((ang + 10) * 2)));
+            bins[bi] += mag;
+          }
+        }
+      }
+      let peakIdx = 20, peakVal = 0, avgVal = 0;
+      for (let k = 0; k < bins.length; k++) {
+        avgVal += bins[k];
+        if (bins[k] > peakVal) { peakVal = bins[k]; peakIdx = k; }
+      }
+      avgVal /= bins.length;
+      let wSum = 0, wAng = 0;
+      for (let k = Math.max(0, peakIdx - 2); k <= Math.min(40, peakIdx + 2); k++) {
+        wSum += bins[k];
+        wAng += bins[k] * (k * 0.5 - 10);
+      }
+      const skewDeg = wSum > 0 ? Number((wAng / wSum).toFixed(1)) : 0;
+      let fineAdj = 0;
+      if (Math.abs(skewDeg) >= 0.8 && peakVal > avgVal * 1.45) {
+        fineAdj = Number((-skewDeg).toFixed(1));
+        reason += `（微斜 ${skewDeg > 0 ? "+" : ""}${skewDeg}° 已补偿）`;
+      }
+
+      let finalDeg = baseDeg + fineAdj;
+      while (finalDeg > 180) finalDeg -= 360;
+      while (finalDeg < -180) finalDeg += 360;
+      const changed = Math.abs(finalDeg - (cs.left.rot || 0)) >= 1.5;
+      if (changed || opts.forceApply) {
+        setLeftRot(finalDeg, { recordUndo: !opts.silentUndo });
+        if (!opts.quiet) toast(`📐 ${reason}`);
+      } else if (!opts.quiet) {
+        toast("📐 当前图纸方向已正置，无需旋转");
+      }
+      return { rotated: changed, deg: finalDeg, baseDeg, fineAdj, reason };
+    } catch (e) {
+      return { rotated: false, deg: cs.left.rot || 0, reason: "分析失败：" + e.message };
+    }
+  }
+
+  // 离线几何特征对齐 + 可选多模态 Vision AI 方向对齐（专门应对斜放双方形/倒角歧义）
+  async function alignShotToBlueprintAsync() {
+    const v = activeView();
+    if (!v?.right?.src) { toast("请先在右侧载入实测截图"); return; }
+    if (!hasBlueprint()) { toast("请先载入左侧客户图纸后再执行方向对齐"); return; }
+    const btn = $("btnAiAlignOri");
+    if (btn) { btn.disabled = true; btn.textContent = "对齐分析中…"; }
+    try {
+      // 1. 先确保左侧图纸横向摆正
+      await autoDeskewBlueprintAsync(cs.left.src, { quiet: true, silentUndo: true });
+
+      // 2. 层 1：离线几何主轴 PCA + 内部亮孔非对称偏置分析
+      const shotImg = await loadHtmlImageAsync(v.right.src);
+      const sw = shotImg.naturalWidth || 1, sh = shotImg.naturalHeight || 1;
+      const dw = 400, dh = Math.max(80, Math.round(sh * (dw / sw)));
+      const cv = document.createElement("canvas");
+      cv.width = dw; cv.height = dh;
+      const ctx = cv.getContext("2d");
+      ctx.drawImage(shotImg, 0, 0, dw, dh);
+      const rgba = ctx.getImageData(0, 0, dw, dh).data;
+      const gray = new Uint8Array(dw * dh);
+      for (let i = 0; i < dw * dh; i++) {
+        gray[i] = Math.round(0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]);
+      }
+
+      // 漫水剔除远心暗角外框，提取背光零件剪影主轴角
+      const outer = new Uint8Array(dw * dh);
+      const q = new Int32Array(dw * dh);
+      let qh = 0, qt = 0;
+      const push = idx => { if (!outer[idx] && gray[idx] < 110) { outer[idx] = 1; q[qt++] = idx; } };
+      for (let x = 0; x < dw; x++) { push(x); push((dh - 1) * dw + x); }
+      for (let y = 0; y < dh; y++) { push(y * dw); push(y * dw + dw - 1); }
+      while (qh < qt) {
+        const cur = q[qh++], x = cur % dw, y = (cur - x) / dw;
+        if (x > 0) push(cur - 1);
+        if (x + 1 < dw) push(cur + 1);
+        if (y > 0) push(cur - dw);
+        if (y + 1 < dh) push(cur + dw);
+      }
+
+      let cnt = 0, sx = 0, sy = 0;
+      const pts = [];
+      for (let y = 2; y < dh - 2; y++) {
+        for (let x = 2; x < dw - 2; x++) {
+          const i = y * dw + x;
+          if (!outer[i] && gray[i] < 105) {
+            cnt++; sx += x; sy += y;
+            if ((cnt & 1) === 0) pts.push(x, y);
+          }
+        }
+      }
+      let offDeg = 0;
+      if (cnt >= 35) {
+        const mx = sx / cnt, my = sy / cnt;
+        let xx = 0, yy = 0, xy = 0;
+        for (let i = 0; i < pts.length; i += 2) {
+          const ux = pts[i] - mx, uy = pts[i + 1] - my;
+          xx += ux * ux; yy += uy * uy; xy += ux * uy;
+        }
+        const pcaRad = 0.5 * Math.atan2(2 * xy, xx - yy);
+        const pcaDeg = pcaRad * 180 / Math.PI;
+        if (Math.abs(pcaDeg) >= 2 && Math.abs(pcaDeg) <= 88) {
+          offDeg = Number((-pcaDeg).toFixed(1));
+        }
+      }
+
+      // 3. 若用户配置了非离线多模态 AI（且有 Key），构造并排方向参考图请求 Vision AI 判别 180°/双孔方向
+      await loadAiConfig();
+      const cfg = aiState.config;
+      const isVisionReady = cfg && cfg.provider !== "offline" && aiIsConfigured(cfg) && /gpt-4o|gemini|vl|claude|vision/i.test(cfg.model || "");
+      if (isVisionReady && !bridge) {
+        // 浏览器兜底直接走离线结果
+      }
+      if (isVisionReady) {
+        const bpImg = await loadHtmlImageAsync(cs.left.src);
+        const sideCv = document.createElement("canvas");
+        sideCv.width = 1120; sideCv.height = 520;
+        const sctx = sideCv.getContext("2d");
+        sctx.fillStyle = "#ffffff";
+        sctx.fillRect(0, 0, 1120, 520);
+        const drawFit = (im, x, y, w, h, rotDeg, bg) => {
+          sctx.save();
+          sctx.fillStyle = bg;
+          sctx.fillRect(x, y, w, h);
+          sctx.translate(x + w / 2, y + h / 2);
+          sctx.rotate((rotDeg || 0) * Math.PI / 180);
+          const r = (Math.abs(rotDeg || 0) * Math.PI) / 180;
+          const bw = im.naturalWidth * Math.abs(Math.cos(r)) + im.naturalHeight * Math.abs(Math.sin(r));
+          const bh = im.naturalWidth * Math.abs(Math.sin(r)) + im.naturalHeight * Math.abs(Math.cos(r));
+          const f = Math.min((w - 24) / Math.max(1, bw), (h - 24) / Math.max(1, bh));
+          sctx.drawImage(im, (-im.naturalWidth * f) / 2, (-im.naturalHeight * f) / 2, im.naturalWidth * f, im.naturalHeight * f);
+          sctx.restore();
+        };
+        drawFit(bpImg, 16, 44, 530, 456, cs.left.rot || 0, "#f8fafc");
+        drawFit(shotImg, 574, 44, 530, 456, v.right.rot || 0, "#0d1116");
+        sctx.fillStyle = "#111315"; sctx.font = "bold 16px sans-serif";
+        sctx.fillText(`LEFT: 图纸 (当前 ${cs.left.rot || 0}° · 目标正向横置)`, 20, 28);
+        sctx.fillText(`RIGHT: 实拍工件 (当前 ${v.right.rot || 0}° · 需对齐到 LEFT)`, 578, 28);
+        const pairUrl = sideCv.toDataURL("image/jpeg", 0.80);
+        const prompt = "你是精密光学计量视觉对齐助手。左图是工程图纸，右图是实拍背光工件。请重点辨认非对称孔位/大小方孔/倒角/斜放双矩形朝向，只返回一个合法 JSON 对象，字段为 {\"blueprintRotDelta\":0,\"shotRotDelta\":0,\"flipX\":false,\"confidence\":0.85,\"reason\":\"简短中文原因\"}，其中角度取值范围 -180~180（顺时针为正）。";
+        const aiRes = await new Promise(resolve => {
+          const cid = "ori_" + Date.now();
+          let buf = "";
+          const prevCb = window.__oriAlignHook;
+          const finish = (ok, txt) => {
+            window.__oriAlignHook = prevCb;
+            resolve({ ok, txt });
+          };
+          window.__oriAlignHook = { cid, onDelta: d => { buf += d; }, onDone: () => finish(true, buf), onErr: m => finish(false, m) };
+          const msgs = [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: pairUrl } }] }];
+          if (bridge) {
+            bridgeRequest({ type: "aiChatStart", chatId: cid, config: cfg, messages: msgs }, 25000).then(r => { if (!r || !r.ok) finish(false, r?.message || "请求失败"); });
+          } else {
+            fetch(aiNormalizeChatEndpoint(cfg.baseUrl), {
+              method: "POST",
+              headers: { "Content-Type": "application/json", ...(cfg.apiKey ? { Authorization: "Bearer " + cfg.apiKey } : {}) },
+              body: JSON.stringify({ model: cfg.model, messages: msgs, stream: false })
+            }).then(r => r.json()).then(j => finish(true, j?.choices?.[0]?.message?.content || "")).catch(e => finish(false, e.message));
+          }
+          setTimeout(() => finish(false, "timeout"), 28000);
+        });
+        if (aiRes.ok && aiRes.txt) {
+          const m = aiRes.txt.match(/\{[\s\S]*\}/);
+          if (m) {
+            try {
+              const j = JSON.parse(m[0]);
+              if (Math.abs(Number(j.blueprintRotDelta) || 0) >= 1) setLeftRot((cs.left.rot || 0) + Number(j.blueprintRotDelta), { recordUndo: false });
+              if (Math.abs(Number(j.shotRotDelta) || 0) >= 0.5) setRightRot((v.right.rot || 0) + Number(j.shotRotDelta));
+              if (j.flipX === true && !v.right.flipX) { v.right.flipX = true; updateTransforms(); }
+              toast(`✨ Vision AI 已完成方向对齐（置信度 ${Math.round((j.confidence || 0.8) * 100)}%）：${j.reason || ""}`);
+              return;
+            } catch {}
+          }
+        }
+      }
+
+      if (Math.abs(offDeg) >= 1.5) {
+        setRightRot(offDeg);
+        toast(`📐 已用离线主轴几何旋平实拍工件（${offDeg}°）；若遇双斜方形 180° 镜像，请在右上「AI 助手」接入多模态模型精校`);
+      } else {
+        toast("📐 图纸与工件主轴均已水平正置；若需判别 180° 对称孔位朝向，请在「AI 助手」配置视觉模型或点右侧「↻ 姿态」微调");
+      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "AI 对齐方向"; }
+    }
   }
 
   function computeTwoPointAlignment(applyToView = true) {
@@ -1894,7 +2218,7 @@
       if (nameRow && nameRow !== stdRow) {
         let lblCol = -1;
         for (let c = 0; c < nameRow.length; c++) {
-          if (/^(元素名称|尺寸名称|内容|项目|名称|特征|尺寸|Item|Name|Feature)$/i.test(nameRow[c])) lblCol = c;
+          if (/^(元素名称|尺寸名称|内容|项目|名称|特征|尺寸|类别|类型|Item|Name|Feature|Type|Category)$/i.test(nameRow[c])) lblCol = c;
           else if (lblCol < 0 && /^(序号|No\.?|Index)$/i.test(nameRow[c])) lblCol = c;
         }
         if (lblCol >= 0) nameStartCol = lblCol + 1;
@@ -3166,14 +3490,20 @@
   function loadBlueprintImage(src, name, onDone, recordUndo = true) {
     cs.left.src = src;
     cs.left.name = name || "客户图纸";
+    cs.left.rot = 0;
+    cs.left.flipX = false;
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       cs.left.w = img.naturalWidth || 1000;
       cs.left.h = img.naturalHeight || 750;
       cs.views.forEach(v => { v.align = null; v.leftCam = null; });
       cs.pendingPin = null; cs.ghostPin = null;
       renderAll();
-      requestAnimationFrame(() => { fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
+      if (cs.left.h > cs.left.w * 1.10 && !/示例-正侧双视图/.test(cs.left.name || "")) {
+        await autoDeskewBlueprintAsync(src, { silentUndo: true });
+      } else {
+        requestAnimationFrame(() => { fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
+      }
       if (recordUndo) recordHistory(`载入客户图纸：${cs.left.name}`);
       scheduleAutoSave();
       if (typeof onDone === "function") onDone();
@@ -4218,8 +4548,12 @@
       } else { px = pin.u * p.w; py = pin.v * p.h; }
 
       const r = isAct ? 13 : (isHov ? 12 : 10.5);
+      const spotSvg = (side === "left" && isAct)
+        ? `<circle class="bp-focus-ring" r="${r + 18}" fill="rgba(11,95,255,0.12)" stroke="#0b5fff" stroke-width="2" stroke-dasharray="5 3"/>`
+        : "";
       html += `<g class="pin-node" data-side="${side}" data-id="${item.id}" opacity="${op}">${lineHtml}
         <g transform="translate(${px.toFixed(2)},${py.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
+          ${spotSvg}
           <circle class="${isAct || isHov ? "active-ring" : ""}" r="${r + 7}" fill="${col}" opacity="${isAct || isHov ? 0.36 : 0.14}"/>
           <circle r="${r}" fill="${col}" stroke="#fff" stroke-width="2.2"/>
           <text y="4" text-anchor="middle" fill="#fff" font-size="${isAct ? 11.5 : 10.5}" font-weight="800" font-family="Consolas,monospace">${item.globalIndex}</text>
@@ -4402,6 +4736,8 @@
           cs.selectedJxId = jxId;
           const boundIt = v.items.find(it => it.jxId === jxId);
           if (boundIt) {
+            cs.activeItemId = boundIt.id;
+            if (boundIt.leftPin) { focusLeftBlueprintForItem(boundIt); updateTransforms(); }
             openPinEditPopover(boundIt.id, e.clientX, e.clientY);
           } else {
             const pinObj = jxElemToRightPin(elem, v.jx, v.right.w, v.right.h);
@@ -4485,6 +4821,14 @@
           recordHistory(mf ? `移动标点 #${mf.item.globalIndex} ${mf.item.name}` : "移动画布标点");
           schedulePreviewRefresh(); scheduleAutoSave();
         } else {
+          if (side === "right") {
+            const clicked = findItemById(st.id);
+            if (clicked?.item?.leftPin) {
+              cs.activeItemId = clicked.item.id;
+              focusLeftBlueprintForItem(clicked.item);
+              updateTransforms();
+            }
+          }
           openPinEditPopover(st.id, e.clientX, e.clientY);
         }
       }
@@ -4529,7 +4873,7 @@
     } else {
       $("rightLayer").style.display = "none"; $("rightEmpty").style.display = "flex";
     }
-    $("leftTitle").textContent = cs.left.name || "未载入图纸";
+    $("leftTitle").textContent = (cs.left.name || "未载入图纸") + (bpOk && Math.abs(cs.left.rot || 0) > 0.5 ? `（${cs.left.rot}°）` : "");
     $("rightTitle").textContent = v.right.name || `待收集【${v.name}】软件截图`;
     $("pdfPager").style.display = cs.left.pdfPages > 1 ? "inline-flex" : "none";
     $("pdfPageTxt").textContent = `${(cs.left.pdfPage || 0) + 1}/${cs.left.pdfPages}`;
@@ -4671,7 +5015,7 @@
         if (item.shotId && item.shotId !== view.activeShotId) selectShotInActiveView(item.shotId);
         cs.activeItemId = item.id;
         cs.selectedJxId = item.jxId || null;
-        if (item.leftPin) focusPin("left", item.leftPin);
+        if (item.leftPin) focusLeftBlueprintForItem(item);
         if (item.rightPin) focusPin("right", item.rightPin);
         renderDrawer(); updateTransforms(); renderGuidanceUi();
       });
@@ -4752,7 +5096,7 @@
     const sel = $("mModel");
     if (sel) {
       sel.innerHTML = candidates.map(([k, x]) =>
-        `<option value="${esc(k)}">${esc(x.code)} · ${esc(x.short)}（${esc(x.rangeShort)}${x.has3d ? " · 3D" : ""}）</option>`
+        `<option value="${esc(k)}">${esc(x.code)} · ${esc(x.rangeShort)}${x.has3d ? " · 3D" : ""}</option>`
       ).join("");
       sel.value = activeKey;
     }
@@ -4760,7 +5104,7 @@
     const brief = $("modelSpecBrief");
     const m = MODELS_DB[activeKey];
     if (brief && m) {
-      brief.innerHTML = `<div class="msb-top"><b>${esc(m.title)}</b><span class="pill ${m.has3d ? "pill-brand" : "pill-muted"}">${m.has3d ? "含 3D 展厅" : "参数详单"}</span></div><div class="msb-meta">视野/行程：${esc(m.rangeShort)} · 精度：${esc(m.accShort)}</div>`;
+      brief.innerHTML = `<div class="msb-top"><b>${esc(m.code || activeKey)}</b><span class="pill ${m.has3d ? "pill-brand" : "pill-muted"}">${m.has3d ? "含 3D" : "规格详单"}</span></div><div class="msb-meta">${esc(m.title)}</div><div class="msb-grid"><div class="msb-kv"><span>视野 / 行程</span><b title="${esc(m.rangeShort)}">${esc(m.rangeShort)}</b></div><div class="msb-kv"><span>示值精度</span><b title="${esc(m.accShort)}">${esc(m.accShort)}</b></div></div>`;
     }
     return activeKey;
   }
@@ -4847,7 +5191,7 @@
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="760" height="860" viewBox="0 0 760 860">
       <rect width="760" height="860" fill="#0b1220"/>
       <rect width="760" height="44" fill="#1e293b"/>
-      <text x="18" y="28" font-family="Microsoft YaHei" font-size="14" font-weight="700" fill="#e2e8f0">正面程序 · 闪测仪实景（竖向摆放 -90°）</text>
+      <text x="18" y="28" font-family="Microsoft YaHei" font-size="14" font-weight="700" fill="#e2e8f0">正面程序 · 闪测仪实景</text>
       <rect x="55" y="70" width="650" height="740" rx="16" fill="#d8e3ee"/>
       <g transform="translate(380,440) rotate(-90) translate(-240,-145)">
         <rect x="0" y="0" width="480" height="290" rx="40" fill="#1f2937" stroke="#0f172a" stroke-width="3"/>
@@ -5202,9 +5546,43 @@
 
     const recommendationParagraph = `推荐机型：${modelInfo.code}（${modelInfo.short}，${modelInfo.rangeShort}）；装夹工装方案：${fixture}；预估单件检测节拍 ${cycle}。`;
 
+    // 最严公差项：优先取公差占比最高项（如 #9 距离9 · 10%），无占比时取公差带最窄项
+    const tolBandPool = items
+      .filter(i => i.up != null && i.low != null && Number.isFinite(i.up - i.low) && (i.up - i.low) > 1e-9)
+      .sort((a, b) => (a.up - a.low) - (b.up - b.low));
+    const tightestTolItem = worstUsageItem || tolBandPool[0] || null;
+    const tightestTolPct = tightestTolItem && tightestTolItem.tolUsagePct != null && Number.isFinite(tightestTolItem.tolUsagePct)
+      ? Math.round(tightestTolItem.tolUsagePct)
+      : null;
+    const tightestLabel = tightestTolItem
+      ? `#${tightestTolItem.index} ${tightestTolItem.name}${tightestTolPct != null ? ` ${tightestTolPct}%` : ""}`
+      : "—";
+    const tightestMarginPct = tightestTolPct != null ? Math.max(0, 100 - tightestTolPct) : null;
+    const tightestCap = tightestTolItem ? (tightestTolItem.cap || computeItemCapability(tightestTolItem)) : null;
+    const tightestTone = !tightestTolItem ? "ok"
+      : (tightestTolItem.status === "NG" || (tightestTolPct != null && tightestTolPct > 100) || (tightestCap?.cpk != null && tightestCap.cpk < 1.0)) ? "ng"
+      : (tightestTolItem.status === "RISK" || (tightestTolPct != null && tightestTolPct >= 75) || (tightestCap?.cpk != null && tightestCap.cpk < 1.33)) ? "warn"
+      : "ok";
+    const tightestNote = !tightestTolItem ? "待导入公差"
+      : (tightestTone === "ng" ? `偏移/Cpk 偏低（极差占 ${tightestTolPct ?? "—"}%）`
+      : (tightestTone === "warn" ? `边界关注 · 余量 ${tightestMarginPct ?? "—"}%`
+      : (tightestMarginPct != null ? `余量 ${tightestMarginPct}% · 稳居公差带` : "公差最窄特征")));
+
+    const anomalyItems = items.filter(i => i.status === "NG" || i.status === "RISK" || i.status === "UNMEAS");
+    const anomalySummaryText = anomalyItems.length
+      ? `${anomalyItems.length} 项需关注：${anomalyItems.slice(0, 3).map(i => `#${i.index} ${i.name}`).join("、")}${anomalyItems.length > 3 ? " 等" : ""}`
+      : (totalItems > 0 ? "0 项异常（全项稳居公差带内）" : "待导入实测数据");
+
+    const compactParts = [];
+    if (totalItems > 0) compactParts.push(`${passRate}% 合格（${okCount}/${totalItems} 项）`);
+    if (tightestTolItem) compactParts.push(`最严公差占用 ${tightestLabel}`);
+    if (rangePool.length) compactParts.push(`${maxTrials} 次重复性极差 ${rangeTxt}`);
+    const compactSummaryLine = compactParts.join(" · ") || "待补齐实测数据表";
+
     return {
       totalItems, okCount, ngCount, riskCount, unmeasItems, pendingCount, warnCount,
       passRate, pinnedCount, maxTrials, rangeTxt, maxRangeItem, worstUsageItem,
+      tightestTolItem, tightestTolPct, tightestLabel, tightestMarginPct, tightestTone, tightestNote, anomalySummaryText, compactSummaryLine,
       minCpkEntry, avgCpk, cpkCounts,
       faceSummaries, verdictCls, verdictBadge, verdictTitle,
       introParagraph, repeatabilityParagraph, attentionItems, attentionParagraph, recommendationParagraph
@@ -5420,7 +5798,7 @@
       customer, sample, model: modelKey, engineer, date: dateStr, cycle, fixture, uiStyle,
       batchCode: cs.meta.batchCode || "", maxTrials, items: exportItems, views: exportViews,
       series: MODEL_SERIES, scSubGroups: SC_SUBGROUPS, models: MODELS_DB, modelImgs,
-      blueprint: { src: bpInline || "", name: cs.left.name || "客户图纸" },
+      blueprint: { src: bpInline || "", name: cs.left.name || "客户图纸", rot: cs.left.rot || 0, flipX: !!cs.left.flipX },
       model3dUrls, model3dKey, has3dAsset
     };
 
@@ -5478,6 +5856,8 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .tn-tab{border:none;background:transparent;color:var(--text2);font-size:12.5px;font-weight:700;padding:5px 12px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background .16s,color .16s,box-shadow .16s}
 .tn-tab:hover{color:var(--navy);background:rgba(255,255,255,.68)}
 .tn-tab.active{background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;box-shadow:0 4px 12px rgba(37,99,235,.32)}
+.tn-wheel-tip{font-size:11.5px;font-weight:700;color:#334155;background:#f8fafc;border:1px solid #cbd5e1;border-radius:4px;white-space:nowrap;padding:3px 9px;letter-spacing:.02em}
+@media (max-width:1120px){.tn-wheel-tip{display:none}}
 
 /* 5 页左右水平翻页容器 + 左右轻盈翻页箭头 */
 .deck-viewport{position:fixed;inset:0;width:100vw;height:100vh;overflow:hidden}
@@ -5503,10 +5883,23 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .hv-body strong{font-size:14.5px;font-weight:800;color:var(--navy)}
 .hv-body p{margin:0;font-size:12.5px;color:var(--text2);line-height:1.62}
 .home-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.home-kpi{padding:11px 13px;border-radius:14px;background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.92);display:flex;flex-direction:column;gap:3px}
-.home-kpi span{font-size:11px;font-weight:700;color:var(--muted)}
-.home-kpi strong{font-size:18px;font-weight:900;color:var(--navy);line-height:1.2}
-.home-kpi small{font-size:11px;color:var(--muted);font-weight:600}
+.home-kpi{padding:12px 13px;border-radius:12px;background:rgba(255,255,255,.86);border:1px solid #e2e8f0;display:flex;flex-direction:column;justify-content:space-between;gap:5px;text-align:left;min-height:92px}
+button.home-kpi.is-link{cursor:pointer;border-color:#cbd5e1;transition:border-color .16s,background .16s,box-shadow .16s}
+button.home-kpi.is-link:hover{background:#fff;border-color:#1456f0;box-shadow:0 0 0 1px rgba(20,86,240,.25)}
+.rp-go-chip{display:inline-flex;align-items:center;padding:1px 6px;margin-left:4px;border-radius:3px;background:#eff6ff;border:1px solid #bfdbfe;color:#1456f0;font-size:10.5px;font-weight:700;white-space:nowrap}
+.home-wheel-foot{text-align:center;font-size:12px;font-weight:600;color:#64748b;padding-top:4px;letter-spacing:.02em}
+.rp-bp-spotlight{position:absolute;transform:translate(-50%,-50%);pointer-events:none;z-index:26;border:1.8px solid #1456f0;border-radius:50%;background:transparent;box-shadow:0 0 0 1px rgba(255,255,255,.92)}
+.rp-bp-spotlight-lbl{position:absolute;z-index:40;isolation:isolate;padding:3px 9px;border-radius:2px;background:#1456f0;color:#fff;border:1px solid rgba(255,255,255,.94);font-family:Consolas,"Cascadia Mono",monospace;font-size:11.5px;line-height:1.35;font-weight:800;white-space:nowrap;box-shadow:0 4px 12px rgba(15,23,42,.24);transform-origin:center center}
+#rp-stage-left:has(.rp-bp-spotlight) .rp-pin-dot:not(.is-act){opacity:.30!important}
+.rp-bp-reset-float{position:absolute;left:12px;top:52px;z-index:28;display:none;align-items:center;gap:5px;height:28px;padding:0 11px;border-radius:3px;background:#111315;color:#fff;font-size:11.5px;font-weight:700;border:1px solid rgba(255,255,255,.22);cursor:pointer;box-shadow:0 4px 12px rgba(15,23,42,.22)}
+.rp-bp-reset-float.on{display:inline-flex}
+.rp-bp-reset-float:hover{background:#1456f0}
+.rp-bp-miss-pill{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:18;display:none;padding:4px 12px;border-radius:3px;background:rgba(180,83,9,.94);color:#fff;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none}
+.rp-bp-miss-pill.on{display:block}
+.home-kpi span.hk-lbl{font-size:11px;font-weight:700;color:var(--muted)}
+.home-kpi strong{font-size:21px;font-weight:900;color:var(--navy);line-height:1.15;display:flex;align-items:baseline;gap:4px;white-space:nowrap}
+.home-kpi strong em.hk-unit{font-style:normal;font-size:11.5px;font-weight:700;color:#64748b}
+.home-kpi small{font-size:11px;color:#475569;font-weight:600;display:flex;align-items:center;flex-wrap:wrap;gap:2px}
 .home-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:2px}
 .home-btn-pri{border:none;padding:10px 20px;border-radius:999px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;box-shadow:0 10px 24px -8px rgba(37,99,235,.55);transition:transform .16s,filter .16s}
 .home-btn-pri:hover{transform:translateY(-1px);filter:brightness(1.06)}
@@ -6136,8 +6529,8 @@ html[data-ui="minimal"] .mob-bottom-nav,html[data-ui="minimal"] .mob-stage-bar{
   html[data-ui="minimal"] .deck-viewport{top:56px;height:calc(100vh - 56px)}
   html[data-ui="minimal"] #tn-pin{display:none!important}
 }
-html[data-ui="minimal"] .tn-brand{border-right:none;padding-right:0;min-width:0;overflow:hidden;display:flex;align-items:baseline;gap:8px;flex:1;max-width:340px}
-html[data-ui="minimal"] .tn-title{font-size:15px;font-weight:800;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-ui="minimal"] .tn-brand{border-right:none;padding-right:0;min-width:0;overflow:hidden;display:flex;align-items:baseline;gap:8px;flex:1;max-width:440px}
+html[data-ui="minimal"] .tn-title{font-size:15px;font-weight:800;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:280px}
 html[data-ui="minimal"] .tn-sub{font-size:12.5px;color:#64748b;white-space:nowrap;flex:none}
 @media(max-width:1180px){html[data-ui="minimal"] .tn-sub{display:none!important}}
 html[data-ui="minimal"] .tn-tabs{background:#eef2f7;border:1px solid #e2e8f0;border-radius:9px;padding:3px;gap:4px}
@@ -6690,11 +7083,12 @@ html[data-ui="industrial"] .emo-pfx{display:none}
     <button type="button" class="tn-style-btn${uiStyle === "minimal" ? " active" : ""}" data-ui="minimal">极简亮白</button>
     <button type="button" class="tn-style-btn${uiStyle === "industrial" ? " active" : ""}" data-ui="industrial">工业冷静</button>
   </div>
+  <span class="tn-wheel-tip" title="鼠标滚轮上下滚动即可切换页面">↕ 滚轮翻页</span>
   <button type="button" class="glass-pin-btn" id="tn-pin" title="固定 / 取消固定顶部导航">📌</button>
 </nav>
-<button type="button" class="top-nav-tab" id="rp-top-tab" title="鼠标靠近或点击展开导航菜单">
+<button type="button" class="top-nav-tab" id="rp-top-tab" title="鼠标靠近或点击展开导航菜单 · 支持滚轮上下翻页">
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg>
-  <span class="tn-pg" id="tn-pg-ind">1/5</span>
+  <span class="tn-pg" id="tn-pg-ind">1/5 · 滚轮翻页</span>
 </button>
 
 <!-- 移动端专属极简顶栏 + 横屏内联导航 + 底部 5 页拇指导航（桌面端完全隐藏） -->
@@ -6746,30 +7140,30 @@ html[data-ui="industrial"] .emo-pfx{display:none}
               <span class="hv-dot"></span>
               <div class="hv-body">
                 <strong>${esc(overall.verdictTitle)}</strong>
-                <p>${overall.attentionItems.length ? `重点关注：${overall.attentionItems.slice(0, 4).map(i => `#${i.index} ${esc(i.name)}`).join("、")}${overall.attentionItems.length > 4 ? " 等" : ""}，可在数据表与图纸对照中逐项核查。` : `全项尺寸稳定落于公差带内，过程能力优良，满足产线全检交付标准。`}</p>
+                <p>${esc(overall.compactSummaryLine)} · ${esc(overall.anomalySummaryText)}</p>
               </div>
             </div>
 
             <div class="home-kpis">
               <div class="home-kpi">
-                <span>一次合格率</span>
+                <span class="hk-lbl">一次合格率</span>
                 <strong class="mono" style="color:${overall.ngCount > 0 ? "#dc2626" : (overall.warnCount > 0 ? "#b45309" : "#059669")};">${overall.passRate}%</strong>
                 <small>${overall.okCount} / ${overall.totalItems} 项合格</small>
               </div>
+              <button type="button" class="home-kpi is-link"${overall.tightestTolItem ? ` data-go-item="${overall.tightestTolItem.index}" title="点击直达第 1 页并自动放大定位到该项"` : ""}>
+                <span class="hk-lbl">最严公差占用</span>
+                <strong class="mono" style="color:${overall.tightestTone === "ng" ? "#dc2626" : (overall.tightestTone === "warn" ? "#b45309" : "#059669")};">${overall.tightestTolPct != null ? `${overall.tightestTolPct}%` : (overall.tightestTolItem ? "已识别" : "—")}</strong>
+                <small>${overall.tightestTolItem ? `#${overall.tightestTolItem.index} ${esc(overall.tightestTolItem.name)}<span class="rp-go-chip">定位 →</span>` : "待导入公差"}</small>
+              </button>
+              <button type="button" class="home-kpi is-link"${overall.attentionItems.length ? ` data-go-item="${overall.attentionItems[0].index}" title="点击直达异常项定位"` : ` data-go-page="2"`}>
+                <span class="hk-lbl">异常项汇总</span>
+                <strong class="mono" style="color:${overall.ngCount > 0 ? "#dc2626" : (overall.warnCount > 0 ? "#b45309" : "#059669")};">${overall.warnCount} 项异常</strong>
+                <small>${overall.attentionItems.length ? esc(overall.attentionItems.slice(0, 2).map(i => `#${i.index} ${i.name}`).join("、")) : "全项稳居公差带"}</small>
+              </button>
               <div class="home-kpi">
-                <span>重复性极差 R</span>
-                <strong class="mono" style="font-size:14.5px;">${esc(overall.rangeTxt)}</strong>
-                <small>${overall.faceSummaries.length} 面${overall.maxTrials >= 2 ? ` × ${overall.maxTrials} 次` : " · 单次"}</small>
-              </div>
-              <div class="home-kpi">
-                <span>最低 Cpk</span>
-                <strong class="mono" style="color:${overall.minCpkEntry ? overall.minCpkEntry.cap.grade.color : "var(--navy)"};">${overall.minCpkEntry ? esc(overall.minCpkEntry.cap.cpkStr) : "—"}</strong>
-                <small>${overall.minCpkEntry ? `#${overall.minCpkEntry.it.index} · ${overall.minCpkEntry.cap.grade.label}` : "单次实测"}</small>
-              </div>
-              <div class="home-kpi">
-                <span>评估节拍</span>
-                <strong class="mono" style="font-size:15.5px;">${esc(cycle)}</strong>
-                <small title="${esc(fixture)}">${esc(fixture.length > 15 ? fixture.slice(0, 15) + "…" : fixture)}</small>
+                <span class="hk-lbl">${overall.maxTrials >= 2 ? `${overall.maxTrials} 次重复性极差` : "重复性极差 R"}</span>
+                <strong class="mono" style="font-size:15.5px;">${esc(String(overall.rangeTxt || "—").replace(/\s*mm$/i, ""))}<em class="hk-unit">mm</em></strong>
+                <small>${overall.minCpkEntry ? `最低 Cpk ${esc(overall.minCpkEntry.cap.cpkStr)}（#${overall.minCpkEntry.it.index}）` : (overall.faceSummaries.length + " 面实测")}</small>
               </div>
             </div>
 
@@ -6857,6 +7251,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
             </button>
           </div>
         </section>
+        <div class="home-wheel-foot">↕ 向下滚动鼠标滚轮 或 点击右侧箭头浏览图纸对照</div>
       </div>
     </div>
 
@@ -6891,6 +7286,8 @@ html[data-ui="industrial"] .emo-pfx{display:none}
                       <span class="dd-chev">▾</span>
                     </button>
                   </div>` : ""}
+                  <button type="button" class="rp-zbtn" id="rp-bp-rotl" title="图纸逆时针旋转 90°">↺</button>
+                  <button type="button" class="rp-zbtn" id="rp-bp-rotr" title="图纸顺时针旋转 90°">↻</button>
                   <button type="button" class="rp-zbtn" data-zact="out" data-side="left" title="缩小">−</button>
                   <button type="button" class="rp-zbtn rp-zval" id="rp-zval-left" data-zact="reset" data-side="left" title="点击复位 100%">100%</button>
                   <button type="button" class="rp-zbtn" data-zact="in" data-side="left" title="放大">+</button>
@@ -6898,6 +7295,8 @@ html[data-ui="industrial"] .emo-pfx{display:none}
                 </div>
               </div>
               <div class="rp-stage" id="rp-stage-left"></div>
+              <div class="rp-bp-miss-pill" id="rp-bp-miss-pill"></div>
+              <button type="button" class="rp-bp-reset-float" id="rp-bp-reset-float" title="恢复左侧图纸 100% 全图视野（快捷键 ESC）">↺ 复位全图 (ESC)</button>
             </div>
             ${hasBoth ? `<div class="rp-splitter" id="rp-splitter" title="左右拖动调整分屏宽度 · 双击恢复 50:50">
               <div class="rp-split-pill">
@@ -6997,6 +7396,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
           <div class="p2-bar" id="p2-toolbar"></div>
           <div class="ind-tbl-wrap" id="p2-tbl-host" style="margin-top:10px;"></div>
         </section>
+        <div class="home-wheel-foot">↕ 向下滚动鼠标滚轮 或 点击右侧箭头浏览图纸对照</div>
       </div>
     </div>
 
@@ -7106,6 +7506,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
             <div id="model-body"></div>
           </div>
         </section>
+        <div class="home-wheel-foot">↕ 向下滚动鼠标滚轮 或 点击右侧箭头浏览图纸对照</div>
       </div>
     </div>
 
@@ -7140,6 +7541,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
             <span class="mono">应用工程师：${esc(engineer)} · 报告日期：${esc(dateStr)}</span>
           </div>
         </section>
+        <div class="home-wheel-foot">↕ 向下滚动鼠标滚轮 或 点击右侧箭头浏览图纸对照</div>
       </div>
     </div>
 
@@ -7319,6 +7721,8 @@ function applyCamTransforms() {
       stageEl.style.touchAction = c.scale > 1.02 ? "none" : "pan-y pinch-zoom";
     }
   });
+  const rstBtn = $("#rp-bp-reset-float");
+  if (rstBtn) rstBtn.classList.toggle("on", cam.left.scale > 1.08);
   updateJxTextScale();
 }
 
@@ -7384,7 +7788,7 @@ function panStage(side, dx, dy) {
   applyCamTransforms();
 }
 
-function focusSidesForActivePin(focusTarget = "both", syncScaleFrom = null) {
+function focusSidesForActivePin(focusTarget = "both", syncScaleFrom = null, autoZoomLeft = true) {
   const it = D.items[activeIdx];
   if (!it) return;
   const sides = focusTarget === "both" ? ["left", "right"] : (focusTarget === "left" || focusTarget === "right" ? [focusTarget] : []);
@@ -7421,10 +7825,20 @@ function focusSidesForActivePin(focusTarget = "both", syncScaleFrom = null) {
     }
 
     const prevScale = c.scale, prevTx = c.tx, prevTy = c.ty;
-    const nextScale = targetScale != null ? clamp(targetScale, 0.5, 8) : prevScale;
+    let nextScale = targetScale != null ? clamp(targetScale, 0.5, 8) : prevScale;
     let nextTx = prevTx, nextTy = prevTy;
 
     if (marker) {
+      // 点击右侧或检测项联动定位左侧图纸时，自动局部放大并高亮聚焦框
+      if (side === "left" && autoZoomLeft !== false && it.leftPin && nextScale < 2.0) {
+        const lp = it.leftPin;
+        let dz = 2.6;
+        if (lp.type === "line" && lp.u1 != null && lp.u2 != null) {
+          const span = Math.max(Math.abs(lp.u2 - lp.u1), Math.abs(lp.v2 - lp.v1), 0.06);
+          dz = clamp(0.42 / span, 2.0, 4.0);
+        }
+        nextScale = clamp(Math.max(prevScale, dz), 0.5, 8);
+      }
       // 同步测量目标缩放下的真实坐标，确保任意旋转/翻转/缩放倍率下像素级精确居中
       rotEl.style.width = (c.baseW * nextScale).toFixed(2) + "px";
       rotEl.style.height = (c.baseH * nextScale).toFixed(2) + "px";
@@ -7442,7 +7856,6 @@ function focusSidesForActivePin(focusTarget = "both", syncScaleFrom = null) {
         nextTx = prevTx + (targetX - (mr.left + mr.width / 2));
         nextTy = prevTy + (targetY - (mr.top + mr.height / 2));
       } else {
-        // 100% 全图视口：优先归位居中；若该点会被底部 SPC 抽屉遮挡则自动上移露出
         camEl.style.transform = "translate3d(0px,0px,0)";
         void rotEl.offsetWidth;
         const mr0 = marker.getBoundingClientRect();
@@ -7453,6 +7866,43 @@ function focusSidesForActivePin(focusTarget = "both", syncScaleFrom = null) {
       if (marker.classList?.contains("rp-pin-dot")) pingEls.push(marker);
     } else if (nextScale <= 1.03) {
       nextTx = 0; nextTy = 0;
+    }
+
+    if (side === "left") {
+      const mp = $("#rp-bp-miss-pill");
+      if (mp) {
+        if (!it.leftPin && D.blueprint.src) {
+          mp.textContent = \`#\${it.index} \${dispName(it)} 尚未在图纸标点\`;
+          mp.classList.add("on");
+          clearTimeout(mp._t);
+          mp._t = setTimeout(() => mp.classList.remove("on"), 2400);
+        } else {
+          mp.classList.remove("on");
+        }
+      }
+      const oldSpot = rotEl.querySelector(".rp-bp-spotlight");
+      if (oldSpot) oldSpot.remove();
+      if (it.leftPin) {
+        const lp = it.leftPin;
+        const u = lp.type === "line" ? (lp.u1 + lp.u2) / 2 : lp.u;
+        const vv = lp.type === "line" ? (lp.v1 + lp.v2) / 2 : lp.v;
+        const spanW = lp.type === "line" ? Math.max(72, Math.abs(lp.u2 - lp.u1) * c.baseW * nextScale + 44) : 84;
+        const spanH = lp.type === "line" ? Math.max(72, Math.abs(lp.v2 - lp.v1) * c.baseH * nextScale + 44) : 84;
+        const spot = document.createElement("div");
+        spot.className = "rp-bp-spotlight";
+        spot.style.left = (u * 100).toFixed(3) + "%";
+        spot.style.top = (vv * 100).toFixed(3) + "%";
+        spot.style.width = Math.min(260, spanW).toFixed(0) + "px";
+        spot.style.height = Math.min(220, spanH).toFixed(0) + "px";
+        const rNorm = ((((c.rot || 0) % 360) + 360) % 360);
+        let lblStyle = "left:50%;top:-34px;transform:translate(-50%,-50%)";
+        if (rNorm === 270) lblStyle = "left:calc(100% + 34px);top:50%;transform:translate(-50%,-50%) rotate(90deg)";
+        else if (rNorm === 90) lblStyle = "left:-34px;top:50%;transform:translate(-50%,-50%) rotate(-90deg)";
+        else if (rNorm === 180) lblStyle = "left:50%;top:calc(100% + 34px);transform:translate(-50%,-50%) rotate(180deg)";
+        if (c.flip) lblStyle += " scaleX(-1)";
+        spot.innerHTML = \`<div class="rp-bp-spotlight-lbl" style="\${lblStyle}">#\${it.index} \${esc(dispName(it))} · \${fmt(it.actual)}</div>\`;
+        rotEl.appendChild(spot);
+      }
     }
 
     const changed = Math.abs(nextScale - prevScale) > 1e-3 || Math.abs(nextTx - prevTx) > 1.5 || Math.abs(nextTy - prevTy) > 1.5;
@@ -7541,7 +7991,7 @@ function renderStages() {
     jxBtn.style.display = canOverlayJx ? "inline-flex" : "none";
     jxBtn.classList.toggle("on", showJxLayer);
   }
-  if (D.blueprint.src) renderOneStage("left", D.blueprint.src, D.blueprint.name, 0, false, "#rp-stage-left");
+  if (D.blueprint.src) renderOneStage("left", D.blueprint.src, D.blueprint.name, D.blueprint.rot || 0, !!D.blueprint.flipX, "#rp-stage-left");
   if (sh) {
     const tagTxt = sh.label || sh.name;
     $("#rp-right-head").innerHTML = \`<span class="emo-pfx">\${sh.kind === "wf" ? "📐 " : (sh.kind === "sample" ? "🖼 " : "📷 ")}</span>\${esc(v.name)} · \${esc(tagTxt)}\${sh.kind === "camera" && v.rot ? \`（已旋 \${v.rot}°）\` : ""}\${sh.kind === "camera" && v.flipX ? "（镜像）" : ""}\`;
@@ -7735,13 +8185,21 @@ function bindStageInteractions(side) {
   const activePtrs = new Map();
   let pan = null, pinch = null;
 
+  let wheelEdgeGuardUntil = 0;
   stage.addEventListener("wheel", e => {
     if (window.innerWidth <= 860 && !e.ctrlKey && !e.metaKey) return;
+    const isZoomGesture = e.ctrlKey || e.metaKey;
+    // 默认 100% 未放大且未按 Ctrl 时，把滚轮让给全局翻页器（上下滚即可翻页）
+    if (!isZoomGesture && cam[side].scale <= 1.03) return;
     e.preventDefault();
+    e.stopPropagation();
     const r = stage.getBoundingClientRect();
     const step = Math.abs(e.deltaY) < 40 ? 1.08 : 1.16;
+    const prevS = cam[side].scale;
     zoomStage(side, e.deltaY < 0 ? step : 1 / step, e.clientX - r.left, e.clientY - r.top);
+    if (prevS > 1.03 && cam[side].scale <= 1.03) wheelEdgeGuardUntil = Date.now() + 450;
   }, { passive: false });
+  stage._getEdgeGuardUntil = () => wheelEdgeGuardUntil;
 
   stage.addEventListener("dblclick", e => {
     if (e.target.closest(".rp-pin-dot, .rp-jx-elem")) return;
@@ -7844,6 +8302,8 @@ function updateSpcDock() {
   if (txt) txt.innerHTML = \`#\${it.index} \${esc(dispName(it))} · <span class="mono" style="color:#93c5fd;">\${fmt(it.actual)} \${u}</span> · \${st.l}\`;
   if (ddDot) ddDot.className = "dd-dot" + stCls;
   if (ddLbl) ddLbl.textContent = \`#\${it.index} \${dispName(it)}\`;
+  const ddCnt = $("#rp-dim-trigger .dd-cnt");
+  if (ddCnt) ddCnt.textContent = \`\${it.index}/\${D.items.length}\`;
 }
 
 function renderSpc() {
@@ -8191,7 +8651,7 @@ function openLocPopover(idx, anchorEl) {
   const bodyL = $("#tlp-body-l"), bodyR = $("#tlp-body-r");
   if (D.blueprint.src) {
     bodyL.innerHTML = '<canvas class="tlp-cvs" id="tlp-cvs-l" width="520" height="372"></canvas>';
-    drawLocCrop($("#tlp-cvs-l"), D.blueprint.src, it.leftPin, 0, false, it.index, st.c, null, null);
+    drawLocCrop($("#tlp-cvs-l"), D.blueprint.src, it.leftPin, D.blueprint.rot || 0, !!D.blueprint.flipX, it.index, st.c, null, null);
   } else {
     bodyL.innerHTML = '<div class="tlp-empty">未导入客户图纸</div>';
   }
@@ -9176,6 +9636,21 @@ $("#rp-sync-btn")?.addEventListener("click", e => {
   e.currentTarget.classList.toggle("active", syncZoom);
 });
 $("#rp-reset-btn")?.addEventListener("click", () => resetCam("both"));
+$("#rp-bp-reset-float")?.addEventListener("click", () => resetCam("left"));
+$("#rp-bp-rotl")?.addEventListener("click", () => {
+  D.blueprint.rot = (D.blueprint.rot || 0) - 90;
+  while (D.blueprint.rot <= -180) D.blueprint.rot += 360;
+  cam.left.tx = 0; cam.left.ty = 0; cam.left.scale = 1;
+  renderStages();
+  measureStageBase("left");
+});
+$("#rp-bp-rotr")?.addEventListener("click", () => {
+  D.blueprint.rot = (D.blueprint.rot || 0) + 90;
+  while (D.blueprint.rot > 180) D.blueprint.rot -= 360;
+  cam.left.tx = 0; cam.left.ty = 0; cam.left.scale = 1;
+  renderStages();
+  measureStageBase("left");
+});
 $("#rp-jx-toggle")?.addEventListener("click", () => { showJxLayer = !showJxLayer; renderStages(); });
 document.querySelectorAll(".rp-zbtn[data-zact]").forEach(b => b.addEventListener("click", () => {
   const act = b.dataset.zact, side = b.dataset.side || "left";
@@ -9294,8 +9769,8 @@ document.querySelectorAll(".rp-zoom-btn").forEach(b => b.addEventListener("click
   const v = curView(), sh = curShot(v), isLeft = b.dataset.lb === "left";
   const src = isLeft ? D.blueprint.src : sh?.src;
   if (!src) return;
-  lbCam.rot = isLeft ? 0 : (v?.rot || 0);
-  lbCam.flip = isLeft ? false : !!(v?.flipX);
+  lbCam.rot = isLeft ? (D.blueprint.rot || 0) : (v?.rot || 0);
+  lbCam.flip = isLeft ? !!(D.blueprint.flipX) : !!(v?.flipX);
   lbCam.tx = 0; lbCam.ty = 0; lbCam.scale = 1; lbCam.baseW = 0; lbCam.baseH = 0;
   const img = $("#lb-img");
   img.src = src;
@@ -9318,7 +9793,7 @@ function goPage(p) {
   document.querySelectorAll("#tn-tabs .tn-tab").forEach(b => b.classList.toggle("active", Number(b.dataset.page) === curPage));
   document.querySelectorAll("#mob-bottom-nav .mbn-btn, #mob-land-tabs button").forEach(b => b.classList.toggle("active", Number(b.dataset.page) === curPage));
   const pgInd = $("#tn-pg-ind");
-  if (pgInd) pgInd.textContent = \`\${curPage + 1}/5\`;
+  if (pgInd) pgInd.textContent = \`\${curPage + 1}/5 · 滚轮翻页\`;
   prevBtn?.classList.toggle("is-hidden", curPage <= 0);
   nextBtn?.classList.toggle("is-hidden", curPage >= 4);
   closeLocPopover();
@@ -9523,6 +9998,57 @@ document.addEventListener("mousemove", e => {
   }, { passive: true });
 })();
 
+// 全局鼠标滚轮上下翻页（保留顶部导航点击切换 + 兼容内滚页面边缘与放大态画布）
+(() => {
+  const WHEEL_THRESH = 42, COOLDOWN_MS = 560;
+  let acc = 0, accTimer = null, lockUntil = 0;
+  $("#deck-vp")?.addEventListener("wheel", e => {
+    if (e.ctrlKey || e.metaKey) return;
+    if (rp3dExpanded || $("#lb")?.classList.contains("on")) return;
+    if (e.target.closest("#rp-dim-drawer, #rp-spc-drawer, #tbl-loc-pop, .rp3d-wrap")) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.2) return;
+    const now = Date.now();
+    if (now < lockUntil) { e.preventDefault(); return; }
+
+    // 第 1 页图纸对照：若画布处于放大态或刚缩回 100% 的保护期内，不触发翻页
+    if (curPage === 1) {
+      const sl = $("#rp-stage-left"), sr = $("#rp-stage-right");
+      const guardMax = Math.max(sl?._getEdgeGuardUntil?.() || 0, sr?._getEdgeGuardUntil?.() || 0);
+      if (now < guardMax) return;
+      if (e.target.closest(".rp-stage") && (cam.left.scale > 1.03 || cam.right.scale > 1.03)) return;
+    } else {
+      // 可滚动容器/页面（0/2/3/4）：先让内部（如数据表）自然滚动，抵达顶部/底部边缘继续滚动再翻页
+      const tblWrap = e.target.closest(".ind-tbl-wrap");
+      if (tblWrap && tblWrap.scrollHeight > tblWrap.clientHeight + 4) {
+        const atTop = tblWrap.scrollTop <= 1;
+        const atBot = tblWrap.scrollTop + tblWrap.clientHeight >= tblWrap.scrollHeight - 2;
+        if ((e.deltaY < 0 && !atTop) || (e.deltaY > 0 && !atBot)) return;
+      }
+      const slide = document.querySelectorAll(".deck-slide")[curPage];
+      if (slide && slide.scrollHeight > slide.clientHeight + 4) {
+        const atTop = slide.scrollTop <= 1;
+        const atBot = slide.scrollTop + slide.clientHeight >= slide.scrollHeight - 2;
+        if ((e.deltaY < 0 && !atTop) || (e.deltaY > 0 && !atBot)) return;
+      }
+    }
+
+    const dir = e.deltaY > 0 ? 1 : (e.deltaY < 0 ? -1 : 0);
+    if (!dir) return;
+    const next = clamp(curPage + dir, 0, 4);
+    if (next === curPage) return;
+
+    e.preventDefault();
+    acc += e.deltaY;
+    clearTimeout(accTimer);
+    accTimer = setTimeout(() => { acc = 0; }, 180);
+    if (Math.abs(acc) >= WHEEL_THRESH) {
+      acc = 0;
+      lockUntil = now + COOLDOWN_MS;
+      goPage(next);
+    }
+  }, { passive: false });
+})();
+
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     if (rp3dExpanded) { toggleRp3dExpand(false); return; }
@@ -9530,11 +10056,12 @@ document.addEventListener("keydown", e => {
     if (locPopIdx >= 0) { closeLocPopover(); return; }
     if (dimDr?.classList.contains("is-open") && !rightPinned) closeDimDropdown();
     if (spcDr?.classList.contains("is-open") && !bottomPinned) closeBottomDrawer(true);
+    if (curPage === 1 && cam.left.scale > 1.08) { resetCam("left"); return; }
     return;
   }
   if (rp3dExpanded || $("#lb")?.classList.contains("on") || e.target.closest("input, textarea")) return;
-  if (e.key === "ArrowRight") goPage(curPage + 1);
-  else if (e.key === "ArrowLeft") goPage(curPage - 1);
+  if (e.key === "ArrowRight" || e.key === "PageDown") goPage(curPage + 1);
+  else if (e.key === "ArrowLeft" || e.key === "PageUp") goPage(curPage - 1);
 });
 
 window.addEventListener("resize", () => {
@@ -9552,6 +10079,12 @@ if (typeof ResizeObserver !== "undefined") {
 }
 document.querySelectorAll("[data-go-page]").forEach(el => el.addEventListener("click", () => {
   goPage(Number(el.dataset.goPage));
+}));
+document.querySelectorAll("[data-go-item]").forEach(el => el.addEventListener("click", () => {
+  const targetNum = Number(el.dataset.goItem);
+  const idx = D.items.findIndex(x => x.index === targetNum);
+  goPage(1);
+  if (idx >= 0) setTimeout(() => selectItem(idx, "both", false, null), 140);
 }));
 document.querySelectorAll("[data-go-sample]").forEach(el => el.addEventListener("click", () => {
   const sid = el.dataset.goSample;
@@ -9631,11 +10164,12 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     if (!rd) return;
     const pr = getProjectReadiness();
     if (pr.missingReq.length === 0) {
-      rd.className = "meta-readiness is-ok";
-      const pinTip = (pr.allCount > 0 && pr.unboundCnt > 0)
-        ? `<button type="button" class="mr-fix" data-mview="${esc(activeView().id)}" data-mkind="pin">还有 ${pr.unboundCnt} 项未标 →</button>`
+      const hasUnpinned = pr.allCount > 0 && pr.unboundCnt > 0;
+      rd.className = "meta-readiness " + (hasUnpinned ? "is-warn" : "is-ok");
+      const pinTip = hasUnpinned
+        ? `<button type="button" class="mr-fix" data-mview="${esc(activeView().id)}" data-mkind="pin">去标点 (${pr.unboundCnt}) →</button>`
         : "";
-      rd.innerHTML = `<div class="mr-row"><span class="mr-head">✅ 素材齐备 · ${cs.views.length} 面 ${pr.allCount} 项</span>${pinTip}</div>`;
+      rd.innerHTML = `<div class="mr-row"><span class="mr-head">${hasUnpinned ? `素材已齐 · ${pr.unboundCnt} 项待标` : `✓ 素材齐备 · ${cs.views.length} 面 ${pr.allCount} 项`}</span>${pinTip}</div>`;
     } else {
       rd.className = "meta-readiness is-warn";
       const btns = pr.missingReq.slice(0, 2).map(m =>
@@ -9670,39 +10204,53 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       const idx = cs.labPrevSlide || 0;
       $("labPrevTabs")?.querySelectorAll("button").forEach(b => b.classList.toggle("on", Number(b.dataset.lslide) === idx));
       if (idx === 0) {
-        host.innerHTML = `<div style="flex:1;position:relative;background:#10294e;color:#fff;display:flex;flex-direction:column;justify-content:center;padding:42px 48px;">
+        const mInfo = MODELS_DB[mKey] || MODELS_DB["JX-SCC100X80-19X16"];
+        const coverMach = mInfo.series === "ec" ? "assets/ec-machine.webp" : (mInfo.series === "spt" ? "assets/spt-machine.webp" : "assets/sc-machine.webp");
+        host.innerHTML = `<div style="flex:1;position:relative;background:#0a1220;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:38px 42px;overflow:hidden;">
           <img src="assets/jonvis/cover-building.jpg" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"/>
-          <div style="position:relative;z-index:2;max-width:520px;">
+          <div style="position:absolute;inset:0;background:linear-gradient(90deg, rgba(10,18,32,0.94) 0%, rgba(10,18,32,0.74) 58%, rgba(10,18,32,0.18) 100%);"></div>
+          <div style="position:relative;z-index:2;max-width:490px;">
             <img src="assets/jonvis/logo-white.png" style="height:22px;margin-bottom:12px;"/>
             <div style="font-size:12px;letter-spacing:1.8px;color:#7dd3fc;font-weight:700;margin-bottom:8px;">MEASUREMENT SOLUTION · V2.0</div>
-            <div style="font-size:32px;font-weight:800;line-height:1.2;margin-bottom:14px;">${esc(title)}</div>
-            <div style="width:80px;height:4px;background:#0ea5e9;margin-bottom:14px;"></div>
-            <div style="display:inline-flex;flex-direction:column;gap:4px;padding:11px 16px;background:rgba(12,38,82,.82);border-left:4px solid #0ea5e9;font-size:13.5px;">
+            <div style="font-size:31px;font-weight:800;line-height:1.22;margin-bottom:14px;">${esc(title)}</div>
+            <div style="width:72px;height:3px;background:#0ea5e9;margin-bottom:14px;"></div>
+            <div style="display:inline-flex;flex-direction:column;gap:4px;padding:10px 14px;background:rgba(12,38,82,.86);border-left:3px solid #0ea5e9;font-size:13px;">
               <b style="color:#7dd3fc;">推荐机型：${esc(mKey)}</b>
               <span>检测规模：${cs.views.length} 面 · ${all.length} 项${maxT >= 2 ? `（${maxT} 次重复）` : ""} · ${esc(cs.meta.engineer || "应用工程师")} · ${esc(cs.meta.date || "")}</span>
             </div>
           </div>
+          <div style="position:relative;z-index:2;width:196px;padding:12px;background:rgba(255,255,255,0.95);border:1px solid rgba(255,255,255,0.8);display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 10px 26px rgba(0,0,0,.32);margin-top:auto;">
+            <img src="${coverMach}" style="width:100%;height:142px;object-fit:${mInfo.series === "spt" ? "cover" : "contain"};object-position:${mInfo.series === "spt" ? "52% 84%" : "center"};" alt="${esc(mKey)}"/>
+            <div class="mono" style="font-size:11.5px;font-weight:800;color:#111315;text-align:center;">${esc(mKey)}</div>
+            <div style="font-size:10px;color:#4a4f55;text-align:center;">${esc(mInfo.rangeShort || "")}</div>
+          </div>
         </div>`;
       } else if (idx === 1) {
+        const flat = all.map(x => ({ ...x.item, viewId: x.view.id, viewName: x.view.name }));
+        const ov = buildOverallReportNarrative({
+          items: flat, views: cs.views, modelInfo: MODELS_DB[mKey] || MODELS_DB["JX-SCC100X80-19X16"],
+          cycle: cs.meta.cycle || "2.4 s / 件", fixture: cs.meta.fixture || "免定制工装，直接平放载物玻璃",
+          customer: cust, sample
+        });
         host.innerHTML = `<div style="flex:1;display:flex;flex-direction:column;background:#fff;">
-          <div style="height:4px;background:#1b56b5;"></div>
-          <div style="padding:18px 28px 10px;display:flex;justify-content:space-between;align-items:center;">
-            <div><div style="font-size:11px;font-weight:800;color:#1b56b5;letter-spacing:.08em;">00 EXECUTIVE SUMMARY</div><div style="font-size:21px;font-weight:800;">一页看懂：实验综合结论与方案目录</div></div>
-            <img src="assets/jonvis/logo-blue.png" style="height:22px;"/>
+          <div style="height:3px;background:#0b5fff;"></div>
+          <div style="padding:18px 28px 10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e4e4df;">
+            <div><div style="font-family:Consolas,monospace;font-size:10.5px;font-weight:700;color:#0b5fff;letter-spacing:.12em;">00 EXECUTIVE SUMMARY</div><div style="font-size:20px;font-weight:800;color:#111315;">一页看懂：检测综合结论与方案目录</div></div>
+            <img src="assets/jonvis/logo-blue.png" style="height:20px;"/>
           </div>
-          <div style="flex:1;padding:6px 28px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+          <div style="flex:1;padding:12px 28px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">
+              ${[["01","样品与需求"],["02","实测与 SPC"],["03","放大与选型"],["04","环境与明细"]].map(([n,t])=>`<div style="padding:7px 11px;background:#fafaf8;border:1px solid #e4e4df;display:flex;align-items:center;gap:8px;"><b class="mono" style="color:#0b5fff;font-size:14px;">${n}</b><span style="font-size:12.5px;font-weight:700;color:#111315;">${t}</span></div>`).join("")}
+            </div>
             <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;">
-              ${[["01","样品与需求"],["02","实测与 SPC"],["03","放大与选型"],["04","环境与明细"]].map(([n,t])=>`<div style="padding:9px 12px;background:#f5f7fa;border-radius:7px;display:flex;align-items:center;gap:8px;"><b style="color:#1b56b5;font-size:16px;">${n}</b><span style="font-size:13px;font-weight:800;">${t}</span></div>`).join("")}
+              <div style="padding:14px;background:#fff;border:1px solid #c9c9c1;border-top:2px solid ${ov.ngCount ? "#e5392a" : (ov.warnCount ? "#b86500" : "#137a4b")};display:flex;flex-direction:column;justify-content:space-between;min-height:96px;"><div style="font-size:11px;color:#7a7f86;font-weight:700;">一次合格率</div><div class="mono" style="font-size:24px;font-weight:800;color:${ov.ngCount ? "#e5392a" : (ov.warnCount ? "#b86500" : "#137a4b")};margin:4px 0 2px;">${ov.passRate}%</div><div style="font-size:11.5px;color:#4a4f55;">${ov.okCount} / ${ov.totalItems} 项合格</div></div>
+              <div style="padding:14px;background:#fff;border:1px solid #c9c9c1;border-top:2px solid ${ov.tightestTone === "ng" ? "#e5392a" : (ov.tightestTone === "warn" ? "#b86500" : "#137a4b")};display:flex;flex-direction:column;justify-content:space-between;min-height:96px;"><div style="font-size:11px;color:#7a7f86;font-weight:700;">最严公差占用</div><div class="mono" style="font-size:24px;font-weight:800;color:${ov.tightestTone === "ng" ? "#e5392a" : (ov.tightestTone === "warn" ? "#b86500" : "#137a4b")};margin:4px 0 2px;">${ov.tightestTolPct != null ? `${ov.tightestTolPct}%` : "—"}</div><div style="font-size:11.5px;color:#4a4f55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(ov.tightestNote)}">${ov.tightestTolItem ? `#${ov.tightestTolItem.index} ${esc(ov.tightestTolItem.name)} · ${esc(ov.tightestTone === "ng" ? "偏移风险" : (ov.tightestTone === "warn" ? "边界关注" : `余量 ${ov.tightestMarginPct ?? "—"}%`))}` : "待导入公差"}</div></div>
+              <div style="padding:14px;background:${ov.warnCount ? "#fdf4e6" : "#ecf6f1"};border:1px solid ${ov.warnCount ? "#eac285" : "#9ed4ba"};border-top:2px solid ${ov.ngCount ? "#e5392a" : (ov.warnCount ? "#b86500" : "#137a4b")};display:flex;flex-direction:column;justify-content:space-between;min-height:96px;"><div style="font-size:11px;color:#7a7f86;font-weight:700;">异常项汇总</div><div class="mono" style="font-size:22px;font-weight:800;color:${ov.ngCount ? "#e5392a" : (ov.warnCount ? "#b86500" : "#137a4b")};margin:4px 0 2px;">${ov.warnCount} 项异常</div><div style="font-size:11.5px;color:#4a4f55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${ov.attentionItems.length ? esc(ov.attentionItems.slice(0,2).map(i=>`#${i.index} ${i.name}`).join("、")) : "全项稳居公差带"}</div></div>
+              <div style="padding:14px;background:#fff;border:1px solid #c9c9c1;border-top:2px solid #111315;display:flex;flex-direction:column;justify-content:space-between;min-height:96px;"><div style="font-size:11px;color:#7a7f86;font-weight:700;">${ov.maxTrials >= 2 ? `${ov.maxTrials}次重复性极差` : "制程能力"}</div><div class="mono" style="font-size:16px;font-weight:800;color:#111315;margin:4px 0 2px;white-space:nowrap;">${esc(String(ov.rangeTxt || "—").replace(/\s*mm$/i, ""))}<span style="font-size:11px;color:#7a7f86;margin-left:3px;">mm</span></div><div style="font-size:11.5px;color:${Number(minCpk) < 1.0 ? "#e5392a" : "#4a4f55"};">最低 Cpk ${minCpk}${Number(minCpk) < 1.0 ? "（偏低）" : ""}</div></div>
             </div>
-            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;">
-              <div style="padding:16px;background:#f5f7fa;border-radius:8px;border-top:3px solid #1b56b5;"><div style="font-size:12px;color:#64748b;font-weight:700;">评估规模</div><div class="mono" style="font-size:24px;font-weight:800;margin:5px 0 2px;white-space:nowrap;">${cs.views.length}面 · ${all.length}项</div><div style="font-size:12px;color:#334155;">${maxT >= 2 ? `连续 ${maxT} 次重复` : "单次实测"}</div></div>
-              <div style="padding:16px;background:${ngCnt ? "#fef5e6" : "#e9f7ef"};border-radius:8px;border-top:3px solid ${ngCnt ? "#b45309" : "#0d7a43"};"><div style="font-size:12px;color:${ngCnt ? "#b45309" : "#0d7a43"};font-weight:700;">综合合格率</div><div class="mono" style="font-size:24px;font-weight:800;color:${ngCnt ? "#b45309" : "#0d7a43"};margin:5px 0 2px;">${passRate}</div><div style="font-size:12px;color:#334155;">${okCnt} 合格 · ${ngCnt} 关注/NG</div></div>
-              <div style="padding:16px;background:#e9f7ef;border-radius:8px;border-top:3px solid #0d7a43;"><div style="font-size:12px;color:#0d7a43;font-weight:700;">平均制程能力</div><div class="mono" style="font-size:24px;font-weight:800;color:#0d7a43;margin:5px 0 2px;">Cpk ${avgCpk}</div><div style="font-size:12px;color:#334155;">最低 Cpk ${minCpk}</div></div>
-              <div style="padding:16px;background:#ebf2fc;border-radius:8px;border-top:3px solid #1b56b5;"><div style="font-size:12px;color:#1b56b5;font-weight:700;">单面实测节拍</div><div class="mono" style="font-size:21px;font-weight:800;color:#1b56b5;margin:5px 0 2px;white-space:nowrap;">${esc(cs.meta.cycle || "2.4 s")}</div><div style="font-size:12px;color:#334155;">${esc(mKey)}</div></div>
-            </div>
-            <div style="padding:14px 18px;background:#0f172a;color:#fff;border-radius:8px;">
-              <div style="font-size:11px;color:#7dd3fc;font-weight:800;margin-bottom:3px;">核心结论与工装说明</div>
-              <div style="font-size:14.5px;font-weight:700;">${esc(cs.meta.fixture || "免定制工装，直接平放载物玻璃")}${cs.meta.labNote ? " · " + esc(cs.meta.labNote) : ""}</div>
+            <div style="padding:12px 16px;background:#111315;color:#fff;border-left:3px solid #0b5fff;">
+              <div style="font-family:Consolas,monospace;font-size:10.5px;color:#93c5fd;font-weight:700;margin-bottom:3px;">SUMMARY · 核心结论与工装说明</div>
+              <div style="font-size:12.5px;font-weight:600;line-height:1.45;">${esc(ov.compactSummaryLine)} · ${esc(cs.meta.fixture || "免定制工装，直接平放载物玻璃")}</div>
             </div>
           </div>
         </div>`;
@@ -10661,7 +11209,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
 
     const bpSrc = await toDataUrl(cs.left.src);
     const bpImg = await loadHtmlImageAsync(bpSrc);
-    const bpBase = bpImg ? createRotatedBaseForPdf(bpImg, { rot: 0, flipX: false, bg: "#ffffff", maxSide: 1500 }) : null;
+    const bpBase = bpImg ? createRotatedBaseForPdf(bpImg, { rot: cs.left.rot || 0, flipX: !!cs.left.flipX, bg: "#ffffff", maxSide: 1500 }) : null;
     const heroPosterSrc = await loadModelAssetDataUrlAsync(modelInfo.img || "scc100-hero.webp");
 
     // 整理全部测量面与编号后的检测项，并将每个面的图纸、实测图及逐项局部放大图静态烘焙
@@ -12434,7 +12982,7 @@ ${boundaryPageHtml}
 
     const bpSrc = await toDataUrl(cs.left.src);
     const bpImg = await loadHtmlImageAsync(bpSrc);
-    const bpBase = bpImg ? createRotatedBaseForPdf(bpImg, { rot: 0, flipX: false, bg: "#ffffff", maxSide: 1400 }) : null;
+    const bpBase = bpImg ? createRotatedBaseForPdf(bpImg, { rot: cs.left.rot || 0, flipX: !!cs.left.flipX, bg: "#ffffff", maxSide: 1400 }) : null;
 
     const faces = [];
     const allItemsFlat = [];
@@ -13926,7 +14474,7 @@ ${slides.join("\n")}
   function serializeState() {
     return {
       v: 2, title: cs.title, meta: cs.meta,
-      left: { src: cs.left.src, name: cs.left.name, w: cs.left.w, h: cs.left.h, pdfPages: cs.left.pdfPages, pdfPage: cs.left.pdfPage },
+      left: { src: cs.left.src, name: cs.left.name, w: cs.left.w, h: cs.left.h, pdfPages: cs.left.pdfPages, pdfPage: cs.left.pdfPage, rot: cs.left.rot || 0, flipX: !!cs.left.flipX },
       activeViewId: cs.activeViewId,
       views: cs.views.map(v => ({
         id: v.id, name: v.name, shots: v.shots, activeShotId: v.activeShotId,
@@ -13946,7 +14494,7 @@ ${slides.join("\n")}
     cs.title = d.title || "未命名检测报告";
     cs.folderScan = d.folderScan ? { path: d.folderScan.path || "", name: d.folderScan.name || "", matchedCount: Number(d.folderScan.matchedCount) || 0, ignoredFiles: Array.isArray(d.folderScan.ignoredFiles) ? d.folderScan.ignoredFiles : [], multiFace: !!d.folderScan.multiFace } : { path: "", name: "", matchedCount: 0, ignoredFiles: [], multiFace: false };
     cs.meta = { ...cs.meta, ...(d.meta || {}) };
-    cs.left = { ...cs.left, ...(d.left || {}), tx: 0, ty: 0, scale: 1, rot: 0, flipX: false, diskPath: "", _pdfB64: "" };
+    cs.left = { ...cs.left, ...(d.left || {}), tx: 0, ty: 0, scale: 1, rot: Number(d.left?.rot) || 0, flipX: !!d.left?.flipX, diskPath: "", _pdfB64: "" };
     if (Array.isArray(d.views) && d.views.length) {
       cs.views = d.views.map(v => ({
         ...createView(v.name, v.id), ...v,
@@ -14156,7 +14704,8 @@ ${slides.join("\n")}
     ].filter(Boolean);
 
     row.innerHTML = `
-      <div class="ri-thumb">${p.thumb ? `<img src="${esc(p.thumb)}" alt=""/>` : `<span class="ph">${p.hasBlueprint ? "双屏" : "单图"}</span>`}</div>
+      <span class="ri-code">R-00</span>
+      <div class="ri-thumb">${p.thumb ? `<img src="${esc(p.thumb)}" alt=""/>` : `<span class="ph">${p.hasBlueprint ? "DUAL" : "SOLO"}</span>`}</div>
       <div class="ri-body">
         <div class="ri-name-row">
           <span class="ri-name">${esc(p.name || "未命名检测报告")}</span>
@@ -14203,7 +14752,12 @@ ${slides.join("\n")}
       list.innerHTML = `<div class="recent-empty">暂无历史检测记录 · 选择素材文件夹后将自动保存</div>`;
       return;
     }
-    items.slice(0, 6).forEach(p => list.appendChild(buildProjectCardEl(p, true)));
+    items.slice(0, 6).forEach((p, i) => {
+      const el = buildProjectCardEl(p, true);
+      const code = el.querySelector(".ri-code");
+      if (code) code.textContent = `R-${String(items.length - i).padStart(2, "0")}`;
+      list.appendChild(el);
+    });
   }
 
   function renderHistoryModalList() {
@@ -14892,6 +15446,10 @@ ${slides.join("\n")}
     $("rightZoomVal").addEventListener("click", () => { fitPane("right"); updateTransforms(); });
     $("pdfPrev").addEventListener("click", () => switchPdfPage(-1));
     $("pdfNext").addEventListener("click", () => switchPdfPage(1));
+    $("btnBpRotL")?.addEventListener("click", () => setLeftRot((cs.left.rot || 0) - 90));
+    $("btnBpRotR")?.addEventListener("click", () => setLeftRot((cs.left.rot || 0) + 90));
+    $("btnBpAutoDeskew")?.addEventListener("click", () => autoDeskewBlueprintAsync(cs.left.src, { forceApply: false }));
+    $("btnAiAlignOri")?.addEventListener("click", () => alignShotToBlueprintAsync());
 
     // 设备二级分类事件（先选闪测仪 / 二次元 / 3D平台，再选具体型号）
     $("modelCatTabs")?.addEventListener("click", e => {
@@ -15094,22 +15652,22 @@ ${slides.join("\n")}
 
   const AI_QUICK_PROMPTS = [
     {
-      title: "📊 诊断超差与波动原因",
+      title: "诊断超差与波动原因",
       sub: "排查 NG / 风险项与重复性极差根因",
       prompt: "请逐项分析当前检测数据中的 NG / 风险项和波动较大的尺寸，指出可能的原因（如边缘对比度、装夹姿态、光路景深、公差设定），并给出可落地的排查与改善建议。"
     },
     {
-      title: "📝 生成客户交付总结",
+      title: "生成客户交付总结",
       sub: "可直接发给客户的简明结论与建议",
       prompt: "请基于当前项目的全部测量面与实测数据，生成一份可直接发给客户的简洁中文检测总结（包含总体判定、关键风险提示、节拍与落地建议），控制在 250 字以内。"
     },
     {
-      title: "🎯 推荐检测机型与工装",
+      title: "推荐检测机型与工装",
       sub: "匹配 SC 闪测 / EC 二次元 / SPT 3D 具体型号",
       prompt: "请结合本项目的零件尺寸、公差要求与 2D 不可测项，在 WTX-SC 闪测仪（桌面标准 JX-SC19X16/SC34X29/SC100X80/SCC100X80-19X16、正光升降 40mm G系列 SC19X16G/SC34X29G/SC100X80G/SCC100X80-19X16G、立卧一体 JX-LW100X80、落地大视野 JX-SC190X127/SC186X186/SC271X203）、WTX-EC 二次元（WTX-EC2010/JX-EC3020/JX-EC4030/JX-EC5040）与 WTX-SPT 3D 平台（SPT50-40/SPT400）中给出最匹配的具体型号及工装治具建议。"
     },
     {
-      title: "✨ 精炼工装结论短句",
+      title: "精炼工装结论短句",
       sub: "生成可直接填入报告抬头的简洁文案",
       prompt: "请根据当前测量面与检测特征，帮我写一句专业、客观、28 字以内的「工装与装夹结论」（仅输出这一句话即可，便于直接填入报告抬头）。"
     }
@@ -15574,7 +16132,7 @@ ${slides.join("\n")}
               ${m.withImg ? `<span class="ai-msg-tag">📷 含实测图</span>` : ""}
               <span>${esc(m.ts || "")}</span>
             </div>
-            <div class="ai-bubble">${esc(m.content)}</div>
+            <div class="ai-bubble">${esc(m.displayContent || m.content)}</div>
           </div>`;
       }
       const hasThink = !!(m.reasoning && m.reasoning.trim());
@@ -15811,7 +16369,7 @@ ${slides.join("\n")}
     return lines.join("\n");
   }
 
-  async function sendAiMessage(textOverride = null) {
+  async function sendAiMessage(textOverride = null, displayOverride = null) {
     if (aiState.streaming) return;
     await loadAiConfig();
     const cfg = aiSyncConfigFromInputs();
@@ -15839,6 +16397,7 @@ ${slides.join("\n")}
       id: "u_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
       role: "user",
       content: userText,
+      displayContent: displayOverride ? String(displayOverride).trim() : "",
       withCtx,
       withImg,
       ts: nowHm
@@ -16068,7 +16627,7 @@ ${slides.join("\n")}
       const qBtn = e.target.closest("[data-qidx]");
       if (qBtn) {
         const q = AI_QUICK_PROMPTS[Number(qBtn.dataset.qidx)];
-        if (q) sendAiMessage(q.prompt);
+        if (q) sendAiMessage(q.prompt, q.title);
         return;
       }
       const actBtn = e.target.closest("[data-ai-act]");
@@ -16144,7 +16703,7 @@ ${slides.join("\n")}
     await loadAiConfig();
     setOcrBusy(false);
     refreshRecentProjects();
-    window.InspectStudio = { cs, setEdStep, setUiScale, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, openExportMetaModal, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
+    window.InspectStudio = { cs, setEdStep, setUiScale, setLeftRot, autoDeskewBlueprintAsync, alignShotToBlueprintAsync, focusLeftBlueprintForItem, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, openExportMetaModal, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
   }
 
   boot();
