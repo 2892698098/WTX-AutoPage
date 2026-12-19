@@ -9427,7 +9427,6 @@ function renderPage2Table() {
     <th class="col-l th-sort\${p2Sort==="idx"?" is-on":""}" data-thsort="idx">检测项</th>
     <th>标称 / 公差</th>
     <th class="th-sort\${p2Sort==="dev"?" is-on":""}" data-thsort="dev">\${hasRep ? "实测均值" : "实测值"}\${sMark("dev")}</th>
-    <th class="col-c">公差落点</th>
     \${hasRep ? \`<th class="th-sort\${p2Sort==="usage"?" is-on":""}" data-thsort="usage">极差 R\${sMark("usage")}</th>\` : \`<th class="th-sort\${p2Sort==="dev"?" is-on":""}" data-thsort="dev">偏差\${sMark("dev")}</th>\`}
     <th class="col-c th-sort\${p2Sort==="risk"?" is-on":""}" data-thsort="risk">判定\${sMark("risk")}</th>
   </tr>\`;
@@ -9457,7 +9456,6 @@ function renderPage2Table() {
         <span class="p2-mc-val mono\${valCls}">\${valMain}<small>\${u}</small></span>
         <span class="p2-mc-spec mono">标称 \${fmt(x.nom)} \${tolStr}</span>
       </div>
-      <div class="p2-mc-gauge">\${buildTolGaugeSvg(x, true)}</div>
       <div class="p2-mc-foot">
         <span class="mono">\${hasRep ? \`极差 R \${fmt(x.range)} (\${x.tolUsagePct ?? 0}%)\` : \`偏差 \${devStr} \${u}\`}</span>
         <span class="p2-mc-loc">位置与详情 ›</span>
@@ -9471,7 +9469,7 @@ function renderPage2Table() {
       const rngCls = (m.loBreach || m.hiBreach) ? " is-oot" : "";
       const devCls = m.valOot ? " is-oot" : (m.edgeRatio >= 0.75 ? " is-warn" : "");
       const sparkHtml = hasRep ? \`<button type="button" class="p2-det-spark" data-spc="\${i}" title="点击查看第 1 页完整 SPC 曲线">\${buildMiniSparkSvg(x)}</button>\` : "";
-      detHtml = \`<tr class="p2-det-row"><td colspan="6"><div class="p2-det-box">
+      detHtml = \`<tr class="p2-det-row"><td colspan="5"><div class="p2-det-box">
         <div class="p2-det-grid">
           <div class="p2-det-kv"><span>实测偏差 Δ</span><strong class="mono\${devCls}">\${devStr} \${u}</strong></div>
           \${hasRep ? \`<div class="p2-det-kv"><span>最小 ~ 最大</span><strong class="mono\${rngCls}">\${rngStr}</strong></div>
@@ -9500,13 +9498,12 @@ function renderPage2Table() {
       </td>
       <td class="p2-nom-cell mono">\${fmt(x.nom)}<span class="p2-tol-tag">\${tolStr} \${u}</span></td>
       <td class="p2-hero-num mono\${valCls}">\${valMain}</td>
-      <td class="col-c p2-gauge-cell">\${buildTolGaugeSvg(x, false)}</td>
       \${hasRep
         ? \`<td><div class="p2-r-cell mono"><span class="p2-r-val">\${fmt(x.range)}</span><span class="p2-r-pct\${pctCls}">\${x.tolUsagePct ?? 0}%</span></div></td>\`
         : \`<td class="mono p2-r-val\${valCls}">\${devStr}</td>\`}
       <td class="col-c"><div class="p2-status-wrap">\${statusHtml}<span class="p2-chev">▾</span></div></td>
     </tr>\${detHtml}\`;
-  }).join("") || '<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--muted);">暂无匹配检测项</td></tr>';
+  }).join("") || '<tr><td colspan="5" style="text-align:center;padding:32px;color:var(--muted);">暂无匹配检测项</td></tr>';
 
   const mobHtml = mobCards.length ? \`<div class="p2-mob-cards">\${mobCards.join("")}</div>\` : '<div class="p2-mob-cards"><div style="text-align:center;padding:28px;color:var(--muted);">暂无匹配检测项</div></div>';
   host.innerHTML = \`<table class="ind-tbl"><thead>\${th}</thead><tbody>\${rowsHtml}</tbody></table>\${mobHtml}\`;
