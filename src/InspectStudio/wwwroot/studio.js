@@ -929,204 +929,94 @@
     const fs = cs.folderScan || {};
     const hasFolder = !!(fs.name || fs.path);
 
-    // 1. Step 1 主入口「选择素材文件夹」Hero Card 实时状态
+    // 1. Step 1 极简主页「选择素材文件夹」Hero Card 实时状态
+    const anyReady = cs.views.some(x => getViewReadiness(x).ready);
     const hero = $("folderHero");
     if (hero) {
-      hero.classList.toggle("is-ready", vr.ready);
-      hero.classList.toggle("is-warn", hasFolder && !vr.ready);
+      hero.classList.toggle("is-ready", anyReady);
+      hero.classList.toggle("is-warn", hasFolder && !anyReady);
     }
     if ($("fhTitle")) {
-      $("fhTitle").textContent = hasFolder ? `已关联素材文件夹：${fs.name}` : "一键选择检测素材文件夹";
+      $("fhTitle").textContent = hasFolder ? `已导入素材文件夹：${fs.name}` : "选择检测素材文件夹";
     }
     const statsPill = $("fhStatsPill");
     if (statsPill) {
-      if (hasFolder) {
+      if (hasFolder || anyReady) {
         statsPill.style.display = "";
-        statsPill.className = "pill " + (vr.ready ? "pill-ok" : "pill-warn");
-        statsPill.textContent = `已识别 ${fs.matchedCount || 0} 个文件${fs.multiFace ? ` · ${cs.views.length} 个测量面` : ""}`;
+        statsPill.className = "pill " + (anyReady ? "pill-ok" : "pill-warn");
+        statsPill.textContent = hasFolder
+          ? `已识别 ${fs.matchedCount || 0} 个文件${fs.multiFace ? ` · ${cs.views.length} 面` : ""}`
+          : `${cs.views.length} 面 · ${pr.allCount} 项已就绪`;
       } else {
         statsPill.style.display = "none";
       }
     }
     if ($("fhSub")) {
-      if (hasFolder && vr.ready) {
-        $("fhSub").textContent = `【${v.name}】必需文件已齐备！可直接进入「② 标点校对」，或继续补放可选文件后点「重新扫描」`;
+      if (anyReady) {
+        $("fhSub").textContent = `已识别 ${cs.views.length} 个测量面共 ${pr.allCount} 项实测数据，可直接进入「② 标点校对」或「③ 导出交付」`;
       } else if (hasFolder && !vr.ready) {
-        $("fhSub").textContent = `扫描完成，但【${v.name}】还缺必需文件：${vr.missing.map(m => m.short).join("、")}。补进该文件夹后点「重新扫描」即可`;
+        $("fhSub").textContent = `扫描完成，【${v.name}】缺少必需文件：${vr.missing.map(m => m.short).join("、")}，补入后点「重新扫描」即可`;
       } else {
-        $("fhSub").textContent = "把本次检测的实测截图、数据表格、图纸、.jx 程序与实物照放进同一个文件夹，选一次自动归类导入";
+        $("fhSub").textContent = "点击右侧按钮选择或直接拖入文件夹，自动识别截图、数据表、图纸、.jx 与实物照";
       }
     }
     if ($("fhPathRow")) $("fhPathRow").style.display = fs.path ? "" : "none";
     if ($("fhPathVal") && fs.path) $("fhPathVal").textContent = fs.path;
-    if ($("btnPickFolder")) $("btnPickFolder").textContent = hasFolder ? "📂 更换文件夹" : "📂 选择素材文件夹";
+    if ($("btnPickFolder")) $("btnPickFolder").textContent = (hasFolder || anyReady) ? "📂 更换文件夹" : "📂 选择素材文件夹";
+    if ($("btnS1GoNext")) $("btnS1GoNext").style.display = anyReady ? "" : "none";
     if ($("btnRescanFolder")) $("btnRescanFolder").style.display = (bridge && fs.path) ? "" : "none";
     if ($("btnOpenFolder")) $("btnOpenFolder").style.display = (bridge && fs.path) ? "" : "none";
 
-    // 2. 文件夹应备文件清单头部摘要 & 忽略文件提示
-    if ($("fcFaceName")) $("fcFaceName").textContent = v.name;
-    const reqDoneCnt = (vr.shotOk ? 1 : 0) + (vr.tblOk ? 1 : 0);
-    const optDoneCnt = (bpOk ? 1 : 0) + (vr.jxOk ? 1 : 0) + (hasSamplePh ? 1 : 0);
-    const fcSum = $("fcSummaryPill");
-    if (fcSum) {
-      fcSum.className = "pill " + (reqDoneCnt === 2 ? "pill-ok" : "pill-warn");
-      fcSum.textContent = reqDoneCnt === 2
-        ? `必需 2/2 已齐备 · 可选 ${optDoneCnt}/3`
-        : `必需 ${reqDoneCnt}/2 · 还缺 ${2 - reqDoneCnt} 项`;
-    }
-    const ignEl = $("fcIgnoredNote");
-    if (ignEl) {
-      if (fs.ignoredFiles && fs.ignoredFiles.length) {
-        ignEl.style.display = "";
-        ignEl.textContent = `本次扫描略过非素材文件：${fs.ignoredFiles.join("、")}`;
+    // 主页紧凑缺件提示条（仅在导入文件夹后发现缺必需文件时显示）
+    const missBar = $("s1MissBar");
+    if (missBar) {
+      if (hasFolder && !vr.ready && vr.missing.length) {
+        missBar.style.display = "flex";
+        missBar.innerHTML = `<span>⚠ 当前【${esc(v.name)}】缺少：${esc(vr.missing.map(m => m.short).join("、"))}</span><div class="s1-miss-acts">${
+          vr.missing.map(m => `<button type="button" class="btn btn-outline btn-xs" data-s1miss="${esc(m.kind)}">补选${esc(m.short)}</button>`).join("")
+        }</div>`;
+        missBar.querySelectorAll("[data-s1miss]").forEach(b => b.addEventListener("click", () => triggerMissingFix(v.id, b.dataset.s1miss)));
       } else {
-        ignEl.style.display = "none";
+        missBar.style.display = "none";
       }
-    }
-
-    // 3. 5 行「文件夹应备文件清单」实时状态
-    const setRow = (rowId, tagId, subId, badgeId, state, tagCls, tagTxt, subTxt, badgeTxt) => {
-      const row = $(rowId), tag = $(tagId), subEl = $(subId), bEl = $(badgeId);
-      if (row) {
-        row.classList.toggle("is-done", state === "done");
-        row.classList.toggle("is-opt-done", state === "opt-done");
-        row.classList.toggle("is-miss", state === "miss");
-      }
-      if (tag) { tag.className = "pill " + tagCls; tag.textContent = tagTxt; }
-      if (subEl) subEl.textContent = subTxt;
-      if (bEl) bEl.textContent = badgeTxt;
-    };
-
-    setRow("gsShot", "gsShotTag", "gsShotSub", "gsShotCnt",
-      vr.shotOk ? "done" : "miss",
-      vr.shotOk ? "pill-ok" : "pill-warn",
-      vr.shotOk ? "必需 · 已找到" : "必需 · 缺少",
-      vr.shotOk ? `${v.right.name || "实测截图"} (${v.right.w}×${v.right.h})` : "未检测到实测截图 — 放入 .bmp / .png 或点右侧截屏",
-      vr.shotOk ? `${vr.shotCount} 张` : "0 张");
-    const shotTh = $("gsShotThumb");
-    if (shotTh) {
-      if (vr.shotOk && v.right.src) { shotTh.src = v.right.src; shotTh.classList.add("on"); }
-      else { shotTh.removeAttribute("src"); shotTh.classList.remove("on"); }
-    }
-    if ($("cpShot")) $("cpShot").style.display = vr.shotOk ? "" : "none";
-
-    setRow("gsTable", "gsTableTag", "gsTableSub", "gsTableCnt",
-      vr.tblOk ? "done" : "miss",
-      vr.tblOk ? "pill-ok" : "pill-warn",
-      vr.tblOk ? "必需 · 已找到" : "必需 · 缺少",
-      vr.tblOk ? `${v.tableName || "实测数据表"} · 已算出均值、极差与 Cpk` : "未检测到数据表 — 放入 .xlsx / .csv 或点右侧直接粘贴",
-      vr.tblOk ? (v.maxTrials >= 2 ? `${v.items.length}项×${v.maxTrials}次` : `${v.items.length} 项`) : "0 项");
-    if ($("cpTable")) $("cpTable").style.display = vr.tblOk ? "" : "none";
-    if ($("btnS1JxGen")) $("btnS1JxGen").style.display = (!vr.tblOk && vr.jxOk) ? "" : "none";
-
-    setRow("gsBp", "gsBpTag", "gsBpSub", "gsBpBadge",
-      bpOk ? "opt-done" : "opt",
-      bpOk ? "pill-brand" : "pill-muted",
-      bpOk ? "可选 · 已找到" : "可选 · 未放入",
-      bpOk ? `${cs.left.name || "客户图纸"}${cs.left.pdfPages > 1 ? ` (共 ${cs.left.pdfPages} 页)` : ""}` : "未放入工程图纸（不放可单图标注，放入后支持双屏对比与离线 OCR）",
-      bpOk ? `${cs.left.w}×${cs.left.h}` : "");
-    const bpTh = $("gsBpThumb");
-    if (bpTh) {
-      if (bpOk && cs.left.src) { bpTh.src = cs.left.src; bpTh.classList.add("on"); }
-      else { bpTh.removeAttribute("src"); bpTh.classList.remove("on"); }
-    }
-    if ($("btnS1Ocr")) $("btnS1Ocr").style.display = bpOk ? "" : "none";
-    if ($("cpBp")) $("cpBp").style.display = bpOk ? "" : "none";
-
-    setRow("gsJx", "gsJxTag", "gsJxSub", "gsJxBadge",
-      vr.jxOk ? "opt-done" : "opt",
-      vr.jxOk ? "pill-brand" : "pill-muted",
-      vr.jxOk ? "可选 · 已找到" : "可选 · 未放入",
-      vr.jxOk ? `${v.jx.name || "program.jx"} · 已叠矢量层，支持一键关联` : "未放入 .jx 程序（无 .jx 也可在下一步直接点图手工标点）",
-      vr.jxOk ? `${vr.jxCnt} 矢量` : "");
-    if ($("cpJx")) $("cpJx").style.display = vr.jxOk ? "" : "none";
-
-    setRow("gsSample", "gsSampleTag", "gsSampleSub", "gsSampleBadge",
-      hasSamplePh ? "opt-done" : "opt",
-      hasSamplePh ? "pill-brand" : "pill-muted",
-      hasSamplePh ? "可选 · 已找到" : "可选 · 未放入",
-      hasSamplePh ? `${v.samplePhotoName || `【${v.name}】样品实物照`} · 将写入方案 PPT 封面与实物页` : "未放入实物照（未上传时，方案 PPT 自动使用实测截图兜底）",
-      hasSamplePh ? "已就绪" : "");
-    const spTh = $("gsSampleThumb");
-    if (spTh) {
-      if (hasSamplePh) { spTh.src = v.samplePhoto; spTh.classList.add("on"); }
-      else { spTh.removeAttribute("src"); spTh.classList.remove("on"); }
     }
 
     // 4. 顶部 3 步状态圆点
-    const step1Done = cs.views.some(x => getViewReadiness(x).ready);
+    const step1Done = anyReady;
     const step2Done = pr.allCount > 0 && pr.boundCnt >= pr.allCount;
     $("stepBtn1")?.classList.toggle("done", step1Done);
     $("stepBtn2")?.classList.toggle("done", step2Done);
     $("stepBtn3")?.classList.toggle("done", step1Done && !!(cs.meta.customer || "").trim());
 
-    // 5. 常驻 18px 大字引导条（始终明确告知「下一步做什么」）
+    // 5. 顶部大字引导条：仅在「② 标点校对」画布工作时显示，主页与导出页保持纯净零干扰！
     const gb = $("v2GuideBanner"), tag = $("v2GbTag"), msg = $("v2GbMsg"), acts = $("v2GbActs");
-    if (!gb || !tag || !msg || !acts) return;
+    const gbWrap = gb?.parentElement;
+    if (gbWrap) gbWrap.style.display = cs.edStep === 2 ? "" : "none";
+    if (!gb || !tag || !msg || !acts || cs.edStep !== 2) return;
 
-    if (cs.edStep === 1) {
-      if (!vr.ready) {
-        const missNames = vr.missing.map(m => m.short).join("、");
-        const isFreshBlank = !vr.shotOk && !vr.tblOk && !bpOk && !vr.jxOk && !hasFolder;
-        gb.className = isFreshBlank ? "guide-banner" : "guide-banner is-warn";
-        if (isFreshBlank) {
-          tag.textContent = "第 1 步 · 选文件夹";
-          msg.innerHTML = `请选择本次检测的素材文件夹<span class="gb-sub">自动识别里面的截图、数据表、图纸、.jx 与实物照</span>`;
-          acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-fix="folder">📂 选择素材文件夹 →</button>`;
-        } else {
-          tag.textContent = "第 1 步 · 缺件";
-          msg.innerHTML = `【${esc(v.name)}】还缺必需文件：${esc(missNames)}<span class="gb-sub">${fs.path ? "补进文件夹后点「重新扫描」，或点下方行末快捷补充" : "选择素材文件夹或按下方清单补齐即可进入标点"}</span>`;
-          const firstKind = vr.missing[0]?.kind === "shot" ? "shot" : "table";
-          const firstLabel = firstKind === "shot" ? "补选截图" : "补选数据表";
-          acts.innerHTML = (bridge && fs.path)
-            ? `<button type="button" class="btn btn-primary btn-sm" data-gb-fix="rescan">↻ 重新扫描文件夹</button><button type="button" class="btn btn-outline btn-sm" data-gb-fix="${firstKind}">${firstLabel}</button>`
-            : `<button type="button" class="btn btn-primary btn-sm" data-gb-fix="folder">📂 选择素材文件夹</button><button type="button" class="btn btn-outline btn-sm" data-gb-fix="${firstKind}">${firstLabel}</button>`;
-        }
-      } else {
-        gb.className = "guide-banner is-ok";
-        tag.textContent = "第 1 步 · 已齐备";
-        msg.innerHTML = `【${esc(v.name)}】必需素材已就绪（${v.items.length} 项${v.maxTrials >= 2 ? `×${v.maxTrials} 次` : ""}），下一步进入「② 标点校对」`;
-        acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-step="2">进入 ② 标点校对 →</button>`;
-      }
-    } else if (cs.edStep === 2) {
-      const waitRight = !!(bpOk && cs.pendingPin && cs.pendingPin.leftPin && !cs.pendingPin.rightPin);
-      const unboundHere = v.items.filter(it => !it.rightPin && !it.leftPin);
-      if (!vr.shotOk) {
-        gb.className = "guide-banner is-warn";
-        tag.textContent = "第 2 步 · 缺图";
-        msg.innerHTML = `【${esc(v.name)}】还没有实测截图，请先放图后再标点`;
-        acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-step="1">← 回到 ① 放素材</button>`;
-      } else if (waitRight) {
-        gb.className = "guide-banner";
-        tag.textContent = "双屏联动";
-        msg.innerHTML = `👉 已选图纸锚点，请点击右侧【${esc(v.name)}】实测图对应位置完成绑定`;
-        acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-act="bindLeftOnly">仅标左图</button><button type="button" class="btn btn-outline btn-sm" data-gb-act="cancelPending">取消</button>`;
-      } else if (unboundHere.length > 0) {
-        const target = unboundHere.find(x => x.id === cs.activeItemId) || unboundHere[0];
-        gb.className = "guide-banner";
-        tag.textContent = `还差 ${unboundHere.length} 项未标`;
-        msg.innerHTML = `👉 请点击实测图，为「#${target.globalIndex} ${esc(target.name)}」落点绑定<span class="gb-sub">或右键画布切换工具</span>`;
-        acts.innerHTML = `${vr.jxOk ? `<button type="button" class="btn btn-ok btn-sm" data-gb-fix="jxBind">⚡ 自动关联 .jx</button>` : ""}<button type="button" class="btn btn-primary btn-sm" data-gb-step="3">跳过并去导出 →</button>`;
-      } else {
-        gb.className = "guide-banner is-ok";
-        tag.textContent = "第 2 步 · 已标完";
-        msg.innerHTML = `✅ 【${esc(v.name)}】全部 ${v.items.length} 项已完成标点校对，可以前往「③ 导出交付」`;
-        acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-step="3">进入 ③ 导出交付 →</button>`;
-      }
+    const waitRight = !!(bpOk && cs.pendingPin && cs.pendingPin.leftPin && !cs.pendingPin.rightPin);
+    const unboundHere = v.items.filter(it => !it.rightPin && !it.leftPin);
+    if (!vr.shotOk) {
+      gb.className = "guide-banner is-warn";
+      tag.textContent = "第 2 步 · 缺图";
+      msg.innerHTML = `【${esc(v.name)}】还没有实测截图，请先放图后再标点`;
+      acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-step="1">← 回到 ① 放素材</button>`;
+    } else if (waitRight) {
+      gb.className = "guide-banner";
+      tag.textContent = "双屏联动";
+      msg.innerHTML = `👉 已选图纸锚点，请点击右侧【${esc(v.name)}】实测图对应位置完成绑定`;
+      acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-act="bindLeftOnly">仅标左图</button><button type="button" class="btn btn-outline btn-sm" data-gb-act="cancelPending">取消</button>`;
+    } else if (unboundHere.length > 0) {
+      const target = unboundHere.find(x => x.id === cs.activeItemId) || unboundHere[0];
+      gb.className = "guide-banner";
+      tag.textContent = `还差 ${unboundHere.length} 项未标`;
+      msg.innerHTML = `👉 请点击实测图，为「#${target.globalIndex} ${esc(target.name)}」落点绑定<span class="gb-sub">或右键画布切换工具</span>`;
+      acts.innerHTML = `${vr.jxOk ? `<button type="button" class="btn btn-ok btn-sm" data-gb-fix="jxBind">⚡ 自动关联 .jx</button>` : ""}<button type="button" class="btn btn-primary btn-sm" data-gb-step="3">跳过并去导出 →</button>`;
     } else {
-      const hasCust = !!(cs.meta.customer || "").trim();
-      if (!hasCust) {
-        gb.className = "guide-banner is-warn";
-        tag.textContent = "第 3 步 · 待填抬头";
-        msg.innerHTML = `请填写左侧「客户名称」（将自动写入方案封面与报告抬头）`;
-        acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-focus="mCustomer">定位填写 →</button>`;
-      } else {
-        const modeTxt = metaExportMode === "lab" ? "📊 立即导出 PPTX" : (metaExportMode === "pdf" ? "📄 立即导出 A4 PDF" : "⬇ 立即导出离线 H5");
-        gb.className = "guide-banner is-ok";
-        tag.textContent = "第 3 步 · 可交付";
-        msg.innerHTML = `✅ 方案抬头与 ${cs.views.length} 面 ${pr.allCount} 项实测数据已就绪，右侧实时预看，一键导出交付`;
-        acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-export="1">${modeTxt}</button>`;
-      }
+      gb.className = "guide-banner is-ok";
+      tag.textContent = "第 2 步 · 已标完";
+      msg.innerHTML = `✅ 【${esc(v.name)}】全部 ${v.items.length} 项已完成标点校对，可以前往「③ 导出交付」`;
+      acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-step="3">进入 ③ 导出交付 →</button>`;
     }
   }
 
@@ -3186,7 +3076,7 @@
       }
       if (parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
         cs.meta.model = "JX-EC3020";
-        if ($("mModel")) $("mModel").value = cs.meta.model;
+        syncModelPickerUi(cs.meta.model);
       }
       cs.selectedJxId = null;
       const autoCnt = autoMatchJxToItems(v, false);
@@ -3607,7 +3497,7 @@
           }
           if (parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
             cs.meta.model = "JX-EC3020";
-            if ($("mModel")) $("mModel").value = cs.meta.model;
+            syncModelPickerUi(cs.meta.model);
             if (!cs.meta.cycle || cs.meta.cycle === "2.4 s / 件") cs.meta.cycle = "自动编程扫描（约 15–30 s / 件）";
           }
         }
@@ -4819,11 +4709,68 @@
     });
   }
 
+  let modelPickerSeries = "sc";
+  let modelPickerSub = "all";
+
+  // 设备二级分类选择器同步：先选「闪测仪 / 二次元 / 3D平台」，再选具体型号
+  function syncModelPickerUi(modelKeyOverride = null, forceSeries = null, forceSub = null) {
+    const resolved = resolveModelKey(modelKeyOverride || cs.meta.model);
+    const curSpec = MODELS_DB[resolved] || MODELS_DB["JX-SCC100X80-19X16"];
+    modelPickerSeries = forceSeries || curSpec.series || "sc";
+    if (forceSub != null) {
+      modelPickerSub = forceSub;
+    } else if (modelPickerSeries === "sc" && !forceSeries) {
+      // 若外部切换了具体机型且不在当前子分组中，回到全部以保证可见
+      if (modelPickerSub !== "all" && (curSpec.subGroup || "std") !== modelPickerSub) modelPickerSub = "all";
+    } else if (modelPickerSeries !== "sc") {
+      modelPickerSub = "all";
+    }
+
+    $("modelCatTabs")?.querySelectorAll(".mcat-btn").forEach(b => {
+      b.classList.toggle("on", b.dataset.series === modelPickerSeries);
+    });
+    const subWrap = $("modelSubTabs");
+    if (subWrap) {
+      subWrap.style.display = modelPickerSeries === "sc" ? "flex" : "none";
+      subWrap.querySelectorAll(".msub-btn").forEach(b => {
+        b.classList.toggle("on", b.dataset.sub === modelPickerSub);
+      });
+    }
+
+    const candidates = Object.entries(MODELS_DB).filter(([, x]) => {
+      if ((x.series || "sc") !== modelPickerSeries) return false;
+      if (modelPickerSeries === "sc" && modelPickerSub !== "all") return (x.subGroup || "std") === modelPickerSub;
+      return true;
+    });
+
+    let activeKey = resolved;
+    if (!candidates.some(([k]) => k === activeKey) && candidates.length) {
+      activeKey = candidates[0][0];
+      cs.meta.model = activeKey;
+    }
+
+    const sel = $("mModel");
+    if (sel) {
+      sel.innerHTML = candidates.map(([k, x]) =>
+        `<option value="${esc(k)}">${esc(x.code)} · ${esc(x.short)}（${esc(x.rangeShort)}${x.has3d ? " · 3D" : ""}）</option>`
+      ).join("");
+      sel.value = activeKey;
+    }
+
+    const brief = $("modelSpecBrief");
+    const m = MODELS_DB[activeKey];
+    if (brief && m) {
+      brief.innerHTML = `<div class="msb-top"><b>${esc(m.title)}</b><span class="pill ${m.has3d ? "pill-brand" : "pill-muted"}">${m.has3d ? "含 3D 展厅" : "参数详单"}</span></div><div class="msb-meta">视野/行程：${esc(m.rangeShort)} · 精度：${esc(m.accShort)}</div>`;
+    }
+    return activeKey;
+  }
+
   function renderMeta() {
     if (document.activeElement !== $("docTitleInput")) $("docTitleInput").value = cs.title || "未命名检测报告";
     cs.meta.model = resolveModelKey(cs.meta.model);
+    syncModelPickerUi(cs.meta.model);
     [
-      ["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"],
+      ["mCustomer", "customer"], ["mSample", "sample"],
       ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"],
       ["mUiStyle", "uiStyle"], ["mLabTitle", "labTitle"], ["mLabReq", "labReq"],
       ["mLabSensor", "labSensor"], ["mLabNote", "labNote"]
@@ -9683,24 +9630,22 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     const rd = $("metaReadiness");
     if (!rd) return;
     const pr = getProjectReadiness();
-    const rows = [];
-    pr.missingReq.forEach(m => {
-      const btnTxt = m.kind === "shot" ? "去选图 →" : "去导表 →";
-      rows.push(`<div class="mr-row"><span class="mr-row-l"><span class="mr-pill miss">缺失</span><span>【${esc(m.viewName)}】${esc(m.label)}</span></span><button type="button" class="mr-fix" data-mview="${esc(m.viewId)}" data-mkind="${esc(m.kind)}">${btnTxt}</button></div>`);
-    });
-    if (pr.allCount > 0 && pr.unboundCnt > 0) {
-      rows.push(`<div class="mr-row"><span class="mr-row-l"><span class="mr-pill opt">建议</span><span>还有 ${pr.unboundCnt}/${pr.allCount} 项未标点（可去 ② 标点补齐）</span></span><button type="button" class="mr-fix" data-mview="${esc(activeView().id)}" data-mkind="pin">去标点 →</button></div>`);
-    }
     if (pr.missingReq.length === 0) {
       rd.className = "meta-readiness is-ok";
-      rd.innerHTML = `<div class="mr-head">✅ 全部必需素材已齐备（${cs.views.map(x => esc(x.name)).join("、")}）</div>${rows.length ? `<div class="mr-list">${rows.join("")}</div>` : ""}`;
+      const pinTip = (pr.allCount > 0 && pr.unboundCnt > 0)
+        ? `<button type="button" class="mr-fix" data-mview="${esc(activeView().id)}" data-mkind="pin">还有 ${pr.unboundCnt} 项未标 →</button>`
+        : "";
+      rd.innerHTML = `<div class="mr-row"><span class="mr-head">✅ 素材齐备 · ${cs.views.length} 面 ${pr.allCount} 项</span>${pinTip}</div>`;
     } else {
       rd.className = "meta-readiness is-warn";
-      rd.innerHTML = `<div class="mr-head">⚠ 检测到 ${pr.missingReq.length} 处必需文件缺失（点右侧一键补齐）</div><div class="mr-list">${rows.join("")}</div>`;
+      const btns = pr.missingReq.slice(0, 2).map(m =>
+        `<button type="button" class="mr-fix" data-mview="${esc(m.viewId)}" data-mkind="${esc(m.kind)}">补${esc(m.short)}</button>`
+      ).join("");
+      rd.innerHTML = `<div class="mr-row"><span class="mr-head">⚠ 缺少：${esc(pr.missingReq.map(m => `${m.viewName}${m.short}`).join("、"))}</span><span style="display:flex;gap:5px;">${btns}</span></div>`;
     }
     rd.querySelectorAll(".mr-fix").forEach(b => b.addEventListener("click", () => {
       if (b.dataset.mkind === "pin") setEdStep(2);
-      else { setEdStep(1); triggerMissingFix(b.dataset.mview, b.dataset.mkind); }
+      else triggerMissingFix(b.dataset.mview, b.dataset.mkind);
     }));
   }
 
@@ -14252,10 +14197,13 @@ ${slides.join("\n")}
   function renderRecentPanel(items) {
     const wrap = $("recentWrap"), list = $("recentList");
     if (!wrap || !list) return;
-    if (!items || !items.length) { wrap.style.display = "none"; return; }
-    wrap.style.display = "block";
+    wrap.style.display = "flex";
     list.innerHTML = "";
-    items.slice(0, 5).forEach(p => list.appendChild(buildProjectCardEl(p, true)));
+    if (!items || !items.length) {
+      list.innerHTML = `<div class="recent-empty">暂无历史检测记录 · 选择素材文件夹后将自动保存</div>`;
+      return;
+    }
+    items.slice(0, 6).forEach(p => list.appendChild(buildProjectCardEl(p, true)));
   }
 
   function renderHistoryModalList() {
@@ -14618,7 +14566,8 @@ ${slides.join("\n")}
     });
     $("projLoadDemo")?.addEventListener("click", () => { closeAllPopovers(false); loadTwoFaceDemo(); });
     $("btnDemoDual")?.addEventListener("click", loadTwoFaceDemo);
-    $("btnEmptyDemo").addEventListener("click", loadTwoFaceDemo);
+    $("btnEmptyDemo")?.addEventListener("click", loadTwoFaceDemo);
+    $("btnS1GoNext")?.addEventListener("click", () => setEdStep(2));
 
     $("btnProjDrop")?.addEventListener("click", e => { e.stopPropagation(); openHistoryModal(false); });
     $("histClose").addEventListener("click", () => closeAllPopovers(false));
@@ -14735,7 +14684,7 @@ ${slides.join("\n")}
       e.target.value = "";
     });
     $("inBp").addEventListener("change", e => { const f = e.target.files?.[0]; if (f) handleBlueprintFile(f); e.target.value = ""; });
-    ["btnEmptyPickTbl", "btnDrawerPickTbl"].forEach(id => $(id).addEventListener("click", () => $("inTable").click()));
+    ["btnEmptyPickTbl", "btnDrawerPickTbl"].forEach(id => $(id)?.addEventListener("click", () => $("inTable")?.click()));
     $("inTable").addEventListener("change", e => { const f = e.target.files?.[0]; if (f) handleTableFile(f); e.target.value = ""; });
     $("inSamplePhoto")?.addEventListener("change", async e => {
       const f = e.target.files?.[0];
@@ -14944,6 +14893,28 @@ ${slides.join("\n")}
     $("pdfPrev").addEventListener("click", () => switchPdfPage(-1));
     $("pdfNext").addEventListener("click", () => switchPdfPage(1));
 
+    // 设备二级分类事件（先选闪测仪 / 二次元 / 3D平台，再选具体型号）
+    $("modelCatTabs")?.addEventListener("click", e => {
+      const b = e.target.closest(".mcat-btn[data-series]");
+      if (!b) return;
+      const nextKey = syncModelPickerUi(cs.meta.model, b.dataset.series, "all");
+      cs.meta.model = nextKey;
+      recordHistory("切换设备大类", "meta");
+      renderStep3Preview();
+      schedulePreviewRefresh();
+      scheduleAutoSave();
+    });
+    $("modelSubTabs")?.addEventListener("click", e => {
+      const b = e.target.closest(".msub-btn[data-sub]");
+      if (!b) return;
+      const nextKey = syncModelPickerUi(cs.meta.model, "sc", b.dataset.sub);
+      cs.meta.model = nextKey;
+      recordHistory("切换闪测子系列", "meta");
+      renderStep3Preview();
+      schedulePreviewRefresh();
+      scheduleAutoSave();
+    });
+
     [
       ["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"],
       ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"],
@@ -14951,9 +14922,14 @@ ${slides.join("\n")}
       ["mLabSensor", "labSensor"], ["mLabNote", "labNote"]
     ].forEach(([id, k]) => $(id)?.addEventListener(id === "mUiStyle" || id === "mModel" ? "change" : "input", e => {
       cs.meta[k] = e.target.value;
+      if (id === "mModel") {
+        syncModelPickerUi(cs.meta.model, modelPickerSeries, modelPickerSub);
+        renderStep3Preview();
+      }
       if (id === "mCustomer") {
         $("fldCustomer")?.classList.toggle("is-missing", !e.target.value.trim());
         renderGuidanceUi();
+        renderStep3Preview();
       }
       recordHistory("编辑报告抬头信息", "meta");
       schedulePreviewRefresh();
@@ -15104,11 +15080,13 @@ ${slides.join("\n")}
      ======================================================================== */
   const AI_LS_KEY = "inspect_studio_ai_cfg_v1";
   const AI_PRESETS = {
+    offline:     { label: "本地离线快诊", baseUrl: "local://offline",                                    model: "内置计量规则引擎",         models: ["内置计量规则引擎"], needsKey: false },
     deepseek:    { label: "DeepSeek",    baseUrl: "https://api.deepseek.com/v1",                       model: "deepseek-chat",            models: ["deepseek-chat", "deepseek-reasoner"], needsKey: true },
     qwen:        { label: "通义千问",     baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus",                models: ["qwen-plus", "qwen-max", "qwen-turbo", "qwen-vl-max", "qwq-plus"], needsKey: true },
     zhipu:       { label: "智谱 GLM",     baseUrl: "https://open.bigmodel.cn/api/paas/v4",              model: "glm-4-plus",               models: ["glm-4-plus", "glm-4-flash", "glm-4v-plus"], needsKey: true },
     kimi:        { label: "Kimi",        baseUrl: "https://api.moonshot.cn/v1",                        model: "moonshot-v1-8k",           models: ["moonshot-v1-8k", "moonshot-v1-32k", "kimi-k2-0711-preview"], needsKey: true },
     siliconflow: { label: "硅基流动",     baseUrl: "https://api.siliconflow.cn/v1",                     model: "deepseek-ai/DeepSeek-V3",  models: ["deepseek-ai/DeepSeek-V3", "deepseek-ai/DeepSeek-R1", "Qwen/Qwen2.5-72B-Instruct"], needsKey: true },
+    gemini:      { label: "Gemini",      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash",  models: ["gemini-2.5-flash", "gemini-2.5-pro"], needsKey: true },
     openai:      { label: "OpenAI",      baseUrl: "https://api.openai.com/v1",                         model: "gpt-4o-mini",              models: ["gpt-4o-mini", "gpt-4o", "o3-mini"], needsKey: true },
     ollama:      { label: "本地 Ollama",  baseUrl: "http://localhost:11434/v1",                         model: "qwen2.5:7b",               models: ["qwen2.5:7b", "deepseek-r1:8b", "llama3.2:latest"], needsKey: false },
     custom:      { label: "自定义",       baseUrl: "",                                                  model: "",                         models: [], needsKey: false }
@@ -15192,7 +15170,9 @@ ${slides.join("\n")}
   }
 
   function aiIsConfigured(cfg = aiState.config) {
-    if (!cfg || !String(cfg.baseUrl || "").trim() || !String(cfg.model || "").trim()) return false;
+    if (!cfg) return false;
+    if (cfg.provider === "offline") return true;
+    if (!String(cfg.baseUrl || "").trim() || !String(cfg.model || "").trim()) return false;
     const isLocal = /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?/i.test(String(cfg.baseUrl).trim()) || cfg.provider === "ollama";
     if (isLocal) return true;
     return !!String(cfg.apiKey || "").trim();
@@ -15237,19 +15217,26 @@ ${slides.join("\n")}
 
   function renderAiHeaderStatus() {
     const c = aiState.config;
+    const isOffline = c.provider === "offline";
     const ready = aiIsConfigured(c);
     const preset = AI_PRESETS[c.provider];
     $("btnAiChat")?.classList.toggle("is-ready", ready);
+    $("aiCfgDot")?.classList.toggle("ready", ready);
     $("aiModelPill")?.classList.toggle("is-ready", ready);
+    $("aiMpDot")?.classList.toggle("ready", ready);
     const pillTxt = $("aiModelPillTxt");
     if (pillTxt) {
-      pillTxt.textContent = ready
-        ? `${preset && c.provider !== "custom" ? preset.label + " · " : ""}${c.model}`
-        : "未配置 API · 点此填写";
+      pillTxt.textContent = isOffline
+        ? "本地离线快诊 · 免 API Key"
+        : (ready
+          ? `${preset && c.provider !== "custom" ? preset.label + " · " : ""}${c.model}`
+          : "未配置 API · 点此填写");
     }
     document.querySelectorAll("#aiPresets .ai-preset").forEach(b => {
       b.classList.toggle("on", b.dataset.p === c.provider);
     });
+    const grid = document.querySelector("#aiCfgPanel .ai-cfg-grid");
+    if (grid) grid.style.display = isOffline ? "none" : "flex";
     const ep = aiNormalizeChatEndpoint(c.baseUrl);
     const hint = $("aiEndpointHint");
     if (hint) {
@@ -15273,7 +15260,7 @@ ${slides.join("\n")}
 
   function setAiCfgOpen(open) {
     aiState.cfgOpen = !!open;
-    $("aiCfgPanel")?.classList.toggle("open", aiState.cfgOpen);
+    $("aiCfgPanel")?.classList.toggle("on", aiState.cfgOpen);
     $("btnAiCfgToggle")?.classList.toggle("on", aiState.cfgOpen);
   }
 
@@ -15325,16 +15312,18 @@ ${slides.join("\n")}
     if (cs.aiDrawerOpen) {
       cs.drawerOpen = false;
       closeAllPopovers(false);
-      await loadAiConfig();
-      if (!aiIsConfigured()) setAiCfgOpen(true);
-      renderAiMessages();
     }
     renderControls();
     if (cs.aiDrawerOpen) {
+      await loadAiConfig();
+      updateAiContextBadge();
+      if (!aiIsConfigured()) setAiCfgOpen(true);
+      renderAiHeaderStatus();
+      renderAiMessages();
       setTimeout(() => {
         if (aiState.cfgOpen && !aiIsConfigured()) $("aiApiKey")?.focus({ preventScroll: true });
         else $("aiInput")?.focus({ preventScroll: true });
-      }, 260);
+      }, 220);
     }
   }
 
@@ -15555,11 +15544,13 @@ ${slides.join("\n")}
     if (!list) return;
 
     if (!aiState.messages.length) {
+      const configured = aiIsConfigured();
       list.innerHTML = `
         <div class="ai-welcome" id="aiWelcome">
           <div class="ai-welcome-hero">
-            <h4>✦ 填入你的 API，随时分析检测数据</h4>
-            <p>支持 DeepSeek、通义千问、智谱 GLM、Kimi、硅基流动、OpenAI、本地 Ollama 及任意 OpenAI 兼容接口。开启下方「携带检测数据」后，AI 会自动读取当前项目所有测量面的实测值与超差状态。</p>
+            <h4>✦ ${configured ? "AI 计量助手已就绪，点击下方卡片或直接提问" : "填入 API Key，或免 Key 启用本地离线快诊"}</h4>
+            <p>支持 DeepSeek、通义千问、智谱 GLM、Kimi、硅基流动、Gemini、OpenAI、本地 Ollama 及任意 OpenAI 兼容接口；也可免 API Key 使用内置计量规则引擎快速分析数据与选型。</p>
+            ${configured ? "" : `<button type="button" class="ai-offline-cta" data-ai-enable-offline="1">⚡ 暂不填 Key，立即启用「本地离线快诊」</button>`}
           </div>
           <div class="ai-quick-grid">
             ${AI_QUICK_PROMPTS.map((q, idx) => `
@@ -15745,14 +15736,89 @@ ${slides.join("\n")}
     }
   }
 
+  // 内置本地离线计量分析引擎（免 API Key / 断网也能直接分析数据、推荐闪测仪/二次元、生成工装结论）
+  function buildOfflineMetrologyReply(userText) {
+    const q = String(userText || "");
+    const all = allItemsWithView();
+    const okList = all.filter(x => x.item.status === "OK");
+    const ngList = all.filter(x => x.item.status === "NG");
+    const riskList = all.filter(x => x.item.status === "RISK");
+    const unmeasList = all.filter(x => x.item.status === "UNMEAS");
+    const mKey = resolveModelKey(cs.meta.model);
+    const mObj = MODELS_DB[mKey] || MODELS_DB["JX-SCC100X80-19X16"];
+    const maxDim = all.reduce((mx, { item }) => Math.max(mx, Math.abs(Number(item.nom) || 0), Math.abs(Number(item.actual) || 0)), 0);
+    const worstRange = all
+      .filter(x => x.item.range != null && x.item.up != null && x.item.low != null && (x.item.up - x.item.low) > 0)
+      .map(x => ({ ...x, pct: (x.item.range / (x.item.up - x.item.low)) * 100 }))
+      .sort((a, b) => b.pct - a.pct);
+
+    if (/结论短句|一句话|28\s*字|仅输出这一句/.test(q) || (/工装|装夹/.test(q) && !/推荐|机型|型号|选型/.test(q))) {
+      if (cs.views.length >= 2) return "正面免工装直接平放载物玻璃，侧面配简易 L 型靠山块贴平基准一键测量。";
+      if (mObj.series === "ec") return "建议配简易限位治具固定基准面，由二次元 CNC 自动巡边全尺寸检测。";
+      return "免定制工装，工件直接平放超白载物玻璃即可一键全尺寸测量。";
+    }
+
+    if (/推荐|机型|型号|选型|闪测|二次元/.test(q)) {
+      let recCode = mKey, reason = "";
+      if (unmeasList.length > 0 && maxDim > 100) {
+        recCode = "JX-EC3020";
+        reason = `存在 ${unmeasList.length} 项 2D 不可测/高度类特征且最大尺寸约 ${maxDim.toFixed(1)} mm，建议选用 **二次元影像测量仪 JX-EC3020（可配光谱共焦）**。`;
+      } else if (maxDim > 180) {
+        recCode = "JX-SC271X203";
+        reason = `最大特征尺寸约 ${maxDim.toFixed(1)} mm 超出常规桌面视野，建议选用 **落地大视野闪测仪 JX-SC271X203** 或 **二次元 JX-EC3020 / EC4030**。`;
+      } else if (maxDim > 100) {
+        recCode = "JX-SC190X127";
+        reason = `最大特征尺寸约 ${maxDim.toFixed(1)} mm，建议选用 **大视野闪测仪 JX-SC190X127（190×127 mm）** 或 **二次元 JX-EC3020**。`;
+      } else if (maxDim > 0 && maxDim <= 18) {
+        recCode = "JX-SC19X16";
+        reason = `零件尺寸紧凑（≤ ${maxDim.toFixed(1)} mm），建议选用 **高倍微视野闪测仪 JX-SC19X16（±1.5 μm）** 或 **双视野 JX-SCC100X80-19X16**。`;
+      } else {
+        recCode = "JX-SCC100X80-19X16";
+        reason = `当前工件尺寸适中，推荐 **双视野旗舰闪测仪 JX-SCC100X80-19X16（100×80 + 19×16 mm）**，兼顾全局快检与微米级局部特征。`;
+      }
+      const rSpec = MODELS_DB[recCode] || mObj;
+      return `### 🎯 设备选型与工装建议（本地离线快诊）\n\n- **优先推荐**：\`${rSpec.code}\`（${rSpec.title}）\n- **选型依据**：${reason}\n- **关键参数**：视野/行程 ${rSpec.rangeShort} ｜ 精度 ${rSpec.accShort} ｜ 节拍 ${rSpec.cycleShort}\n- **工装建议**：${cs.views.length >= 2 ? "多面检测建议正面免工装平放、侧面配简易 L 型靠山块贴平基准。" : "单面常规轮廓免定制工装，直接平放载物玻璃即可。"}`;
+    }
+
+    if (/客户.*总结|交付总结|简明结论/.test(q) && all.length) {
+      const passRate = ((okList.length / all.length) * 100).toFixed(1);
+      return `### 📝 客户交付总结（本地离线快诊）\n\n本次针对 **${cs.meta.sample || "待测样品"}** 完成 **${cs.views.length} 个测量面、共 ${all.length} 项** 精密尺寸验证，合格率 **${passRate}%**（合格 ${okList.length} 项${ngList.length ? `、超差 ${ngList.length} 项` : ""}${riskList.length ? `、风险关注 ${riskList.length} 项` : ""}${unmeasList.length ? `、2D 不可测 ${unmeasList.length} 项` : ""}）。推荐配置 **${mObj.code}**（${mObj.rangeShort}，${mObj.accShort}），单件节拍约 **${cs.meta.cycle || mObj.cycleShort}**；${cs.meta.fixture || "免定制工装平放即可测量"}。${ngList.length || riskList.length ? "建议针对异常项重点复核倒角反光与来料基准贴平度。" : "各项重复性稳定，满足产线全检交付要求。"}`;
+    }
+
+    if (!all.length) {
+      return `### ✦ 本地离线计量助手已就绪\n\n当前项目暂未导入实测数据表。你可以：\n1. 在 **① 放素材** 中选择素材文件夹（自动识别截图与数据表）；\n2. 或点击顶部 **⚙ API设置**，切换 DeepSeek / 通义千问 / Gemini / Ollama 并填入 API Key，开启大模型自由问答。`;
+    }
+
+    const passRate = ((okList.length / all.length) * 100).toFixed(1);
+    const lines = [
+      `### 📊 实测数据诊断摘要（本地离线快诊）`,
+      `- **评估规模**：${cs.views.length} 个测量面 · 共 **${all.length}** 项（合格 **${okList.length}** / NG **${ngList.length}** / 风险 **${riskList.length}** / 不可测 **${unmeasList.length}**，合格率 **${passRate}%**）`,
+      `- **当前选型**：\`${mObj.code}\`（${mObj.rangeShort} · ${mObj.accShort}）`
+    ];
+    if (ngList.length || riskList.length) {
+      lines.push(`\n**重点关注项（超差 / 风险）**：`);
+      [...ngList, ...riskList].slice(0, 6).forEach(({ view, item }) => {
+        lines.push(`- **#${item.globalIndex} ${item.name}**（${view.name}）：实测 \`${item.actual ?? "-"}\` vs 标准 \`${item.nom ?? "-"}\`（+${item.up ?? 0}/${item.low ?? 0}），极差 R = \`${item.range ?? "-"}\` → 建议核查边缘对比度、倒角反光及来料贴平度。`);
+      });
+    } else {
+      lines.push(`\n- **总体结论**：全部 **${all.length}** 项实测尺寸均稳定落于图纸公差带内，无超差项，满足交付要求。`);
+    }
+    if (worstRange.length) {
+      const top = worstRange.slice(0, 3).map(x => `#${x.item.globalIndex} ${x.item.name}（极差占比 ${Math.round(x.pct)}%）`).join("、");
+      lines.push(`- **波动前三项**：${top}。`);
+    }
+    lines.push(`\n> 💡 当前为免 Key 本地规则分析；如需更深入开放问答，点右上角 **⚙ API设置** 填入 DeepSeek / 通义千问 / Gemini API Key 即可切换大模型流式对话。`);
+    return lines.join("\n");
+  }
+
   async function sendAiMessage(textOverride = null) {
     if (aiState.streaming) return;
     await loadAiConfig();
     const cfg = aiSyncConfigFromInputs();
     if (!aiIsConfigured(cfg)) {
       setAiCfgOpen(true);
-      setAiCfgStatus("err", "请先填写 API 地址、API Key（本地 Ollama 可留空）与模型名称");
-      toast("请先完成 AI API 配置");
+      setAiCfgStatus("err", "请先填写 API Key（或点上方「🔒 本地离线快诊」免 Key 直接使用）");
+      toast("请先配置 API Key 或切换「本地离线快诊」");
       return;
     }
 
@@ -15765,7 +15831,7 @@ ${slides.join("\n")}
     if (inp && textOverride == null) { inp.value = ""; inp.style.height = "auto"; }
 
     const withCtx = cfg.attachContext !== false;
-    const imgDataUrl = cfg.attachImage ? await captureActiveShotForAi() : "";
+    const imgDataUrl = (cfg.provider !== "offline" && cfg.attachImage) ? await captureActiveShotForAi() : "";
     const withImg = !!imgDataUrl;
     const nowHm = new Date().toTimeString().slice(0, 5);
 
@@ -15784,7 +15850,7 @@ ${slides.join("\n")}
       role: "assistant",
       content: "",
       reasoning: "",
-      model: cfg.model,
+      model: cfg.provider === "offline" ? "本地离线快诊" : cfg.model,
       streaming: true,
       stopped: false,
       error: false,
@@ -15793,6 +15859,15 @@ ${slides.join("\n")}
     aiState.streaming = true;
     aiState.activeChatId = chatId;
     renderAiMessages(true);
+
+    if (cfg.provider === "offline") {
+      const replyText = buildOfflineMetrologyReply(userText);
+      setTimeout(() => {
+        handleAiStreamDelta(chatId, replyText, "");
+        handleAiStreamDone(chatId, false);
+      }, 120);
+      return;
+    }
 
     // 组装 OpenAI messages 数组（系统提示词 + 实时检测上下文 + 最近 12 轮对话）
     const sysParts = [cfg.systemPrompt || DEFAULT_AI_SYSTEM_PROMPT];
@@ -15825,6 +15900,11 @@ ${slides.join("\n")}
 
   async function testAiConnection() {
     const cfg = aiSyncConfigFromInputs();
+    if (cfg.provider === "offline") {
+      setAiCfgStatus("ok", "✓ 本地离线计量快诊引擎已就绪（免 Key · 0 延迟）");
+      await persistAiConfig(true);
+      return;
+    }
     if (!cfg.baseUrl || !cfg.model) {
       setAiCfgStatus("err", "请先填写 API 地址与模型名称");
       return;
@@ -15846,10 +15926,14 @@ ${slides.join("\n")}
         const t0 = performance.now();
         const headers = { "Content-Type": "application/json" };
         if (cfg.apiKey) headers["Authorization"] = "Bearer " + cfg.apiKey;
+        const isReasoning = /^(o1|o3|o4)|reasoner|deepseek-r1|qwq/i.test(cfg.model || "");
+        const bodyObj = isReasoning
+          ? { model: cfg.model, messages: [{ role: "user", content: "Reply with OK" }], stream: false }
+          : { model: cfg.model, messages: [{ role: "user", content: "Reply with OK" }], max_tokens: 64, temperature: 0, stream: false };
         const resp = await fetch(ep, {
           method: "POST",
           headers,
-          body: JSON.stringify({ model: cfg.model, messages: [{ role: "user", content: "Reply with OK" }], max_tokens: 12, temperature: 0, stream: false })
+          body: JSON.stringify(bodyObj)
         });
         const ms = Math.round(performance.now() - t0);
         if (resp.ok) {
@@ -15926,8 +16010,11 @@ ${slides.join("\n")}
       }
       aiState.fetchedModels = [];
       aiApplyConfigToInputs();
-      setAiCfgStatus("", `已切换预设：${p.label}${key === "ollama" ? "（本地运行无需 Key）" : ""}`);
-      if (key !== "ollama" && !aiState.config.apiKey) $("aiApiKey")?.focus();
+      setAiCfgStatus(key === "offline" ? "ok" : "", key === "offline"
+        ? "✓ 已切换为本地离线快诊（免 Key，点保存或直接提问即可）"
+        : `已切换预设：${p.label}${key === "ollama" ? "（本地运行无需 Key）" : ""}`);
+      if (key === "offline") persistAiConfig(true);
+      else if (key !== "ollama" && !aiState.config.apiKey) $("aiApiKey")?.focus();
     });
 
     ["aiBaseUrl", "aiApiKey", "aiModel", "aiSysPrompt"].forEach(id => {
@@ -15966,6 +16053,18 @@ ${slides.join("\n")}
     });
 
     $("aiMsgList")?.addEventListener("click", e => {
+      const offBtn = e.target.closest("[data-ai-enable-offline]");
+      if (offBtn) {
+        aiState.config.provider = "offline";
+        aiState.config.baseUrl = AI_PRESETS.offline.baseUrl;
+        aiState.config.model = AI_PRESETS.offline.model;
+        aiApplyConfigToInputs();
+        setAiCfgOpen(false);
+        persistAiConfig(true);
+        renderAiMessages();
+        toast("已启用本地离线快诊（免 API Key，可直接点下方快捷提问）");
+        return;
+      }
       const qBtn = e.target.closest("[data-qidx]");
       if (qBtn) {
         const q = AI_QUICK_PROMPTS[Number(qBtn.dataset.qidx)];
@@ -15980,12 +16079,21 @@ ${slides.join("\n")}
       if (act === "copy" && msg) {
         navigator.clipboard?.writeText(msg.content || "").then(() => toast("已复制 AI 回复")).catch(() => toast("复制失败"));
       } else if (act === "fixture" && msg) {
-        const firstLine = (msg.content || "")
-          .split(/\r?\n/)
-          .map(s => s.replace(/^[#>*\-\d.\s`"]+/, "").replace(/[`*"]/g, "").trim())
-          .find(s => s.length >= 4) || "";
-        if (!firstLine) { toast("未找到可填入的工装结论文本"); return; }
-        cs.meta.fixture = firstLine.slice(0, 64);
+        const rawLines = (msg.content || "").split(/\r?\n/);
+        let picked = "";
+        for (const rl of rawLines) {
+          const clean = rl.replace(/[`*"]/g, "").trim();
+          const m = clean.match(/工装(?:建议|与装夹结论|结论)?[：:]\s*(.+)$/);
+          if (m && m[1].trim().length >= 4) { picked = m[1].trim(); break; }
+        }
+        if (!picked) {
+          picked = rawLines
+            .filter(s => !/^\s*#+\s/.test(s))
+            .map(s => s.replace(/^[#>*\-\d.\s`"]+/, "").replace(/[`*"]/g, "").trim())
+            .find(s => s.length >= 4) || "";
+        }
+        if (!picked) { toast("未找到可填入的工装结论文本"); return; }
+        cs.meta.fixture = picked.slice(0, 64);
         if ($("mFixture")) $("mFixture").value = cs.meta.fixture;
         recordHistory("AI 写入工装结论");
         schedulePreviewRefresh();

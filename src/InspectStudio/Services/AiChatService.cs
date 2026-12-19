@@ -211,6 +211,9 @@ public sealed class AiChatService : IDisposable
     public async Task<AiTestResult> TestConnectionAsync(AiConfigDto? overrideCfg, CancellationToken outerCt = default)
     {
         var cfg = MergeWithSaved(overrideCfg);
+        if (string.Equals(cfg.Provider, "offline", StringComparison.OrdinalIgnoreCase))
+            return new AiTestResult(true, 1, "local://offline", "内置计量规则引擎", "本地离线计量快诊已就绪（免 API Key）");
+
         string endpoint;
         try { endpoint = BuildChatEndpoint(cfg.BaseUrl); }
         catch (Exception ex) { return new AiTestResult(false, 0, cfg.BaseUrl, cfg.Model, ex.Message); }
@@ -221,37 +224,46 @@ public sealed class AiChatService : IDisposable
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(outerCt);
         cts.CancelAfter(TimeSpan.FromSeconds(25));
 
-        var payload = new
-        {
-            model = cfg.Model,
-            messages = new object[] { new { role = "user", content = "Reply with OK" } },
-            max_tokens = 12,
-            temperature = 0,
-            stream = false
-        };
+        bool isReasoning = IsReasoningModel(cfg.Model);
+        object payload = isReasoning
+            ? new { model = cfg.Model, messages = new object[] { new { role = "user", content = "Reply with OK" } }, stream = false }
+            : new { model = cfg.Model, messages = new object[] { new { role = "user", content = "Reply with OK" } }, max_tokens = 64, temperature = 0, stream = false };
 
         var sw = Stopwatch.StartNew();
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
-            ApplyAuthHeaders(req, cfg.ApiKey);
-            req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-
-            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token);
-            string body = await resp.Content.ReadAsStringAsync(cts.Token);
-            sw.Stop();
-
-            if (!resp.IsSuccessStatusCode)
+            async Task<(HttpResponseMessage Resp, string Body)> SendOnceAsync(object p)
             {
-                string err = ExtractErrorMessage(body, (int)resp.StatusCode);
-                return new AiTestResult(false, sw.ElapsedMilliseconds, endpoint, cfg.Model, err);
+                using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                ApplyAuthHeaders(req, cfg.ApiKey);
+                req.Content = new StringContent(JsonSerializer.Serialize(p), Encoding.UTF8, "application/json");
+                var r = await _http.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token);
+                string b = await r.Content.ReadAsStringAsync(cts.Token);
+                return (r, b);
             }
 
-            string replyPreview = ExtractNonStreamText(body);
-            string msg = string.IsNullOrWhiteSpace(replyPreview)
-                ? $"连接成功（{sw.ElapsedMilliseconds} ms）"
-                : $"连接成功（{sw.ElapsedMilliseconds} ms · 返回：{Truncate(replyPreview.Trim(), 24)}）";
-            return new AiTestResult(true, sw.ElapsedMilliseconds, endpoint, cfg.Model, msg);
+            var (resp, body) = await SendOnceAsync(payload);
+            if (!resp.IsSuccessStatusCode && (int)resp.StatusCode == 400 && !isReasoning &&
+                (body.Contains("max_tokens", StringComparison.OrdinalIgnoreCase) || body.Contains("temperature", StringComparison.OrdinalIgnoreCase)))
+            {
+                resp.Dispose();
+                (resp, body) = await SendOnceAsync(new { model = cfg.Model, messages = new object[] { new { role = "user", content = "Reply with OK" } }, stream = false });
+            }
+            using (resp)
+            {
+                sw.Stop();
+                if (!resp.IsSuccessStatusCode)
+                {
+                    string err = ExtractErrorMessage(body, (int)resp.StatusCode);
+                    return new AiTestResult(false, sw.ElapsedMilliseconds, endpoint, cfg.Model, err);
+                }
+
+                string replyPreview = ExtractNonStreamText(body);
+                string msg = string.IsNullOrWhiteSpace(replyPreview)
+                    ? $"连接成功（{sw.ElapsedMilliseconds} ms）"
+                    : $"连接成功（{sw.ElapsedMilliseconds} ms · 返回：{Truncate(replyPreview.Trim(), 24)}）";
+                return new AiTestResult(true, sw.ElapsedMilliseconds, endpoint, cfg.Model, msg);
+            }
         }
         catch (TaskCanceledException)
         {
@@ -382,7 +394,8 @@ public sealed class AiChatService : IDisposable
                 {
                     w.WriteStartObject();
                     w.WriteString("model", cfg.Model);
-                    w.WriteNumber("temperature", Math.Clamp(cfg.Temperature, 0.0, 2.0));
+                    if (!IsReasoningModel(cfg.Model))
+                        w.WriteNumber("temperature", Math.Clamp(cfg.Temperature, 0.0, 2.0));
                     w.WriteBoolean("stream", true);
                     w.WritePropertyName("messages");
                     w.WriteRawValue(string.IsNullOrWhiteSpace(messagesRawJson) ? "[]" : messagesRawJson);
@@ -543,6 +556,14 @@ public sealed class AiChatService : IDisposable
             AttachImage: overrideCfg.AttachImage,
             HasApiKey: !string.IsNullOrWhiteSpace(overrideCfg.ApiKey ?? saved.ApiKey)
         );
+    }
+
+    private static bool IsReasoningModel(string? model)
+    {
+        if (string.IsNullOrWhiteSpace(model)) return false;
+        string m = model.Trim().ToLowerInvariant();
+        return m.StartsWith("o1") || m.StartsWith("o3") || m.StartsWith("o4")
+            || m.Contains("reasoner") || m.Contains("deepseek-r1") || m.Contains("qwq");
     }
 
     private static void ApplyAuthHeaders(HttpRequestMessage req, string? apiKey)
