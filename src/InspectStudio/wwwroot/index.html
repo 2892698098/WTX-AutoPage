@@ -1,286 +1,545 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-mode="light">
+<html lang="zh-CN" data-mode="light" data-scale="std">
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>检测对照与交互报告 · InspectStudio</title>
+<title>检测对照与交互报告 · InspectStudio v2.0</title>
 <link rel="stylesheet" href="studio.css"/>
 </head>
 <body>
 <div class="app" id="app">
-  <!-- 顶栏：下拉式标题/历史项目切换 + 多测量面 + 单一画布/预览切换 + 4枚收集胶囊 + 清单/悬浮条/导出 -->
+  <!-- ======================================================================
+       54px 瑞士光学白 1px 建筑分栏顶栏：品牌+项目 ｜ 居中 01/02/03 ｜ 右侧工具
+       ====================================================================== -->
   <header class="topbar">
     <div class="bar-l">
+      <img class="brand-logo" src="assets/jonvis/logo-blue.png" alt="JONVIS 匠选"/>
+      <span class="tb-sep" aria-hidden="true"></span>
+      <span class="optical-dot" aria-hidden="true"></span>
       <div class="proj-switcher" id="projSwitcher">
         <input class="doc-title-inp" id="docTitleInput" value="未命名检测报告" maxlength="80" title="点击编辑当前检测报告名称"/>
-        <button type="button" class="proj-drop-btn" id="btnProjDrop" title="下拉选择历史检测项目 / 新建空白 / 载入样例" aria-haspopup="true" aria-expanded="false">
+        <button type="button" class="proj-drop-btn" id="btnProjDrop" title="切换历史检测项目 / 新建空白 / 载入样例" aria-haspopup="true" aria-expanded="false">
           <span class="hist-cnt" id="histCountBadge" style="display:none;">0</span>
           <span class="proj-caret">▾</span>
         </button>
       </div>
-      <span class="vsep"></span>
-      <!-- 多测量面切换（正面 / 侧面 / 反面 / +新增面） -->
-      <div class="face-tabs" id="faceTabs" role="tablist" aria-label="测量面切换"></div>
-      <span class="vsep"></span>
-      <!-- 编辑画布 / H5 实时预览 唯一主切换 -->
-      <div class="seg top-mode-seg" id="subTabs">
-        <button type="button" class="on" data-tab="stage">📐 画布</button>
-        <button type="button" class="btn-tab" data-tab="preview">📱 预览</button>
-      </div>
-      <span class="vsep"></span>
-      <!-- 编辑操作历史记录与撤销 / 重做（Ctrl+Z / Ctrl+Y） -->
-      <div class="undo-group" id="undoGroup">
-        <button type="button" class="undo-btn" id="btnUndo" title="暂无可撤销操作 (Ctrl+Z)" disabled>↶</button>
-        <button type="button" class="undo-btn" id="btnRedo" title="暂无可重做操作 (Ctrl+Y / Ctrl+Shift+Z)" disabled>↷</button>
-        <button type="button" class="undo-hist-btn" id="btnEditHist" title="查看编辑操作记录，点击任意节点一键回退">
-          <span>🕒</span><span class="uh-cnt" id="editHistCnt">0</span>
-        </button>
-      </div>
     </div>
 
-    <div class="bar-r">
-      <!-- 4 枚实时素材交互胶囊（点击管理当前面素材，与桌面悬浮条实时同步） -->
-      <div class="collect-strip" id="collectStrip">
-        <button type="button" class="cpill" id="cpShot" title="管理当前测量面的软件截图或原图 BMP（截屏 / 选图 / 多图切换）"><i class="cdot"></i><span>① 截图 0</span></button>
-        <button type="button" class="cpill optional" id="cpBp" title="管理共享客户图纸（选填可为空 · 选图 / 离线OCR / 清空）"><i class="cdot"></i><span>② 图纸</span></button>
-        <button type="button" class="cpill" id="cpTable" title="为当前测量面导入或粘贴 CSV / XLSX 数据表格"><i class="cdot"></i><span>③ 数据表</span></button>
-        <button type="button" class="cpill optional" id="cpJx" title="可选：为当前测量面导入闪测仪保存的 .jx 程序文件（自动解析矢量测量层，免手动标点）"><i class="cdot"></i><span>④ .jx</span></button>
-      </div>
+    <!-- 居中唯一主流程：01 放素材 / 02 标点校对 / 03 导出交付 -->
+    <nav class="ed-steps" id="edStepTabs" aria-label="工作流程步骤">
+      <button type="button" class="ed-step on" data-step="1" id="stepBtn1">
+        <span class="ed-step-no">01</span><span>放素材</span>
+      </button>
+      <button type="button" class="ed-step" data-step="2" id="stepBtn2">
+        <span class="ed-step-no">02</span><span>标点校对</span>
+      </button>
+      <button type="button" class="ed-step" data-step="3" id="stepBtn3">
+        <span class="ed-step-no">03</span><span>导出交付</span>
+      </button>
+    </nav>
 
-      <span class="ocr-pill" id="ocrPill">检测离线 OCR…</span>
-      <button type="button" class="save-pill" id="savePill" title="自动保存状态（点击立即手动保存当前项目）"><i class="save-dot" id="saveDot"></i><span id="saveState">就绪</span></button>
-      <button type="button" class="btn btn-outline btn-sm" id="btnDrawer" title="展开/收起尺寸总清单与表格粘贴抽屉">📋 清单 <b id="bindProgressTxt">0/0</b></button>
-      <button type="button" class="btn btn-outline btn-sm ai-top-btn" id="btnAiChat" title="打开 AI 对话助手（填入自定义 API Key，支持 DeepSeek / 通义千问 / 智谱 / Kimi / OpenAI / Ollama 等）"><span class="ai-spark">✦</span><span>AI 对话</span><i class="ai-dot" id="aiCfgDot"></i></button>
-      <button type="button" class="btn btn-outline btn-sm" id="btnFloating" title="后台自动悬浮收集条：本软件在前台时自动隐藏，切出到其它软件或最小化时自动显示（点击开关）">📌 后台悬浮</button>
-      <button type="button" class="ib upd-ib" id="btnUpdate" title="检查软件自动更新（GitHub Releases）"><span id="btnUpdateIco">↻</span><i class="upd-dot" id="btnUpdateDot"></i></button>
-      <button type="button" class="ib" id="btnTheme" title="切换深色 / 浅色模式">◐</button>
-      <span class="vsep"></span>
-      <button type="button" class="btn btn-outline btn-sm" id="btnExportLab" title="输出 JONVIS 匠选实验室检测方案（可编辑 PPTX / 16:9 方案 PDF）">📊 方案 PPT</button>
-      <button type="button" class="btn btn-outline btn-sm" id="btnExportPdf" title="确认报告抬头并导出 A4 横向印刷级检验成绩书 PDF（含 Cp/Cpk、SPC 与测点放大）">📄 成绩书 PDF</button>
-      <button type="button" class="btn btn-primary btn-sm" id="btnExportH5" title="确认报告抬头参数并导出离线交互式 H5 报告">⬇ 导出 H5</button>
+    <!-- 右侧 1px 分栏工具 + 墨黑 AI 触发键 -->
+    <div class="bar-r">
+      <div class="undo-group" id="undoGroup">
+        <button type="button" class="top-tool-btn" id="btnUndo" title="撤销上一步操作 (Ctrl+Z)" disabled>↶ 撤销</button>
+      </div>
+      <button type="button" class="top-tool-btn" id="btnFloating" title="后台自动悬浮收集条：本软件在前台时自动隐藏，切出到其它软件或最小化时自动浮出">后台悬浮</button>
+      <div class="more-wrap" id="moreWrap">
+        <button type="button" class="top-tool-btn" id="btnMoreMenu" title="字号缩放、操作历史、OCR 状态、自动保存与检查更新">
+          <span>更多 ⋯</span><i class="upd-dot" id="btnUpdateDot"></i>
+        </button>
+      </div>
+      <button type="button" class="top-tool-btn ai-top-btn" id="btnAiChat" title="打开 AI 计量分析助手（支持自定义 API Key）">
+        <span class="ai-spark">✦</span><span>AI 助手</span><i class="ai-dot" id="aiCfgDot"></i>
+      </button>
     </div>
   </header>
 
-  <!-- 100% 全屏主舞台（移除多余横栏，顶部单栏直通双屏画布！） -->
+  <!-- ======================================================================
+       常驻大字引导条（18-20px）：始终清晰告知用户「当前缺什么 / 下一步做什么」
+       ====================================================================== -->
+  <div class="v2-guide-wrap">
+    <div class="guide-banner is-warn" id="v2GuideBanner" role="status" aria-live="polite">
+      <div class="gb-left">
+        <span class="gb-tag" id="v2GbTag">第 1 步</span>
+        <span class="gb-msg" id="v2GbMsg">请放入实测截图与数据表格开始制作方案</span>
+      </div>
+      <div class="gb-acts" id="v2GbActs"></div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       主舞台：3 步切换视图 + 侧边抽屉（步骤②常驻右侧可折叠清单 + AI 助手抽屉）
+       ====================================================================== -->
   <main class="main single-mode" id="mainStage">
-    <!-- A. 全屏自适应画布（无图纸 = 100% 单图标注；有图纸 = 50/50 左右双屏对比） -->
-    <div class="compare-stage no-blueprint" id="compareStage">
-      <!-- 双屏流 1 引导浮条（先点左图后出现：引导点右图或仅标左图） -->
-      <div class="pending-banner" id="pendingBanner">
-        <span id="pendingBannerTxt">已选左图锚点 · 请点击右侧测量截图对应位置以弹出绑定尺寸框</span>
-        <button type="button" class="mini-btn accent" id="btnBindLeftOnly" title="适合 2D 不可测特征：不标右图直接弹出绑定尺寸框">仅标左图并绑定</button>
-        <button type="button" class="mini-btn" id="btnCancelPending">取消 (Esc)</button>
-      </div>
 
-      <!-- 画布顶部实时缺件引导浮条（存在未补齐的必需文件或待标点时轻量提示，一键直达） -->
-      <div class="stage-guide-bar" id="stageGuideBar" role="status" aria-live="polite"></div>
-
-      <!-- 左屏：共享客户图纸（为空时自动隐藏，释放 100% 宽度给单图标注） -->
-      <div class="pane pane-left" id="paneLeft">
-        <div class="pane-head">
-          <div class="pane-title">
-            <span class="ptag">客户图纸（全项目共享）</span>
-            <span id="leftTitle">未载入图纸</span>
+    <!-- ==================== STEP 1: 主页（瑞士光学白 · 仅保留「选择素材文件夹」+「历史记录」） ==================== -->
+    <section class="step-view on" id="stepView1" aria-label="第1步 放素材">
+      <div class="s1-inner">
+        <div class="s1-eyebrow-bar">
+          <div class="s1-eyebrow-l">
+            <span class="eyebrow">INDEX / 01</span>
+            <span>检测报告档案工坊</span>
           </div>
-          <div class="pane-tools">
-            <button type="button" class="mini-btn ok" id="btnRunOcrTop" title="纯本地 RapidOCR + PyMuPDF 离线识图">🔍 OCR识图</button>
-            <span id="pdfPager" style="display:none;align-items:center;gap:3px;">
-              <button type="button" class="mini-btn" id="pdfPrev">◀</button>
-              <span class="zoom-pill" id="pdfPageTxt">1/1</span>
-              <button type="button" class="mini-btn" id="pdfNext">▶</button>
-            </span>
-            <button type="button" class="mini-btn" id="leftZoomOut">−</button>
-            <span class="zoom-pill" id="leftZoomVal" title="点击复位">100%</span>
-            <button type="button" class="mini-btn" id="leftZoomIn">+</button>
-            <button type="button" class="mini-btn" id="btnBpClearTop" title="移除客户图纸，退回单图标注模式">×</button>
+          <div class="s1-eyebrow-r eyebrow">
+            <span>PRECISION SWISS LAB</span>
+            <span>OPTICAL METROLOGY</span>
           </div>
         </div>
-        <div class="viewport" id="leftViewport">
-          <div class="empty-hint" id="leftEmpty">
-            <b>📐 拖入客户图纸（PDF / JPG / PNG）</b>
-            <span>支持纯本地离线 RapidOCR 自动识表与红圈气泡提取</span>
-          </div>
-          <div class="transform-layer" id="leftLayer" style="display:none;">
-            <img class="stage-img" id="leftImg" alt="客户图纸"/>
-            <img class="onion-layer" id="onionImg" alt="叠图透视"/>
-            <svg class="pins-svg" id="leftPins"></svg>
-          </div>
-        </div>
-      </div>
 
-      <!-- 中央可拖拽分屏分隔条（双屏模式显示，拖动调比例，双击回 50:50） -->
-      <div class="stage-splitter" id="stageSplitter" title="左右拖动调整图纸与实测区宽度 · 双击恢复 50:50" aria-label="调整双屏宽度">
-        <span class="stage-splitter-grip" aria-hidden="true"><i></i><i></i><i></i></span>
-      </div>
-
-      <!-- 右屏 / 全屏单图标注画布：当前测量面的软件截图 -->
-      <div class="pane pane-right" id="paneRight">
-        <div class="pane-head">
-          <div class="pane-title">
-            <span class="ptag right" id="rightFaceTag">正面 · 测量截图</span>
-            <span id="rightTitle">待收集测量软件截图</span>
-          </div>
-          <div class="pane-tools">
-            <button type="button" class="mini-btn" id="btnRightPick">选图</button>
-            <button type="button" class="mini-btn" id="btnPosturePop" title="调整当前面实测图的旋转角度、镜像与叠图透视">↻ 姿态</button>
-            <button type="button" class="mini-btn" id="rightZoomOut">−</button>
-            <span class="zoom-pill" id="rightZoomVal" title="点击复位">100%</span>
-            <button type="button" class="mini-btn" id="rightZoomIn">+</button>
-          </div>
-        </div>
-        <div class="viewport" id="rightViewport">
-          <div class="empty-hint" id="rightEmpty">
-            <div class="empty-card" id="emptyCard">
-              <div class="ec-head">
-                <div class="ec-title-wrap">
-                  <b id="emptyGuideTitle">收集「<span id="emptyFaceName">正面</span>」素材</b>
-                  <span class="ec-badge" id="emptyGuideBadge">还缺 2 个必需文件</span>
+        <!-- 主入口：一键选择检测素材文件夹（四角对位标 + 同心光学十字准星） -->
+        <div class="folder-hero" id="folderHero">
+          <span class="fh-corner-tr" aria-hidden="true"></span>
+          <span class="fh-corner-bl" aria-hidden="true"></span>
+          <div class="fh-left-col">
+            <div class="fh-main">
+              <div class="fh-ico" aria-hidden="true">📂</div>
+              <div class="fh-text">
+                <div class="fh-meta-line">
+                  <span class="eyebrow">FOLDER / AUTO-DETECT</span>
+                  <span class="pill pill-brand" id="fhStatsPill" style="display:none;"></span>
                 </div>
-                <button type="button" class="btn btn-ghost btn-sm" id="btnEmptyDemo">⚡ 载入样例</button>
-              </div>
-              <p class="ec-sub" id="emptyGuideSub">将实测截图（BMP/PNG）、数据表（CSV/XLSX）、图纸（PDF）或 .jx 直接拖进画布，自动按格式归类；也可按下方清单逐项导入。</p>
-              <div class="guide-slots" id="emptySlots">
-                <div class="gslot is-req is-miss" id="gsShot">
-                  <div class="gslot-top">
-                    <span class="gslot-ico">📷</span>
-                    <div class="gslot-meta">
-                      <strong>实测截图 / 原图 BMP</strong>
-                      <span id="gsShotSub">缺少 · 支持 BMP / PNG / JPG 或截屏</span>
-                    </div>
-                    <span class="gslot-tag is-miss" id="gsShotTag">必需 · 缺少</span>
-                  </div>
-                  <div class="gslot-acts">
-                    <button type="button" class="mini-btn accent" id="btnEmptyCap">📷 立即截屏</button>
-                    <button type="button" class="mini-btn" id="btnEmptyPickShot">📁 选本地图</button>
-                  </div>
+                <div class="fh-title-row">
+                  <h2 id="fhTitle">选择检测素材文件夹</h2>
                 </div>
-                <div class="gslot is-req is-miss" id="gsTable">
-                  <div class="gslot-top">
-                    <span class="gslot-ico">📊</span>
-                    <div class="gslot-meta">
-                      <strong>实测数据表（CSV / XLSX）</strong>
-                      <span id="gsTableSub">缺少 · 支持拖入表格或直接 Ctrl+V 粘贴</span>
-                    </div>
-                    <span class="gslot-tag is-miss" id="gsTableTag">必需 · 缺少</span>
-                  </div>
-                  <div class="gslot-acts">
-                    <button type="button" class="mini-btn accent" id="btnEmptyPickTbl">📁 选表格文件</button>
-                    <button type="button" class="mini-btn" id="btnEmptyPasteTbl">📋 粘贴表格</button>
-                  </div>
-                </div>
-                <div class="gslot is-opt" id="gsBp">
-                  <div class="gslot-top">
-                    <span class="gslot-ico">📐</span>
-                    <div class="gslot-meta">
-                      <strong>客户图纸（PDF / 图片）</strong>
-                      <span id="gsBpSub">选填 · 全测量面共享，留空自动单图标注</span>
-                    </div>
-                    <span class="gslot-tag is-opt" id="gsBpTag">可选</span>
-                  </div>
-                  <div class="gslot-acts">
-                    <button type="button" class="mini-btn" id="btnEmptyPickBp">📁 选图纸</button>
-                    <button type="button" class="mini-btn" id="btnEmptyCapBp">📷 截屏图纸</button>
-                  </div>
-                </div>
-                <div class="gslot is-opt" id="gsJx">
-                  <div class="gslot-top">
-                    <span class="gslot-ico">🧩</span>
-                    <div class="gslot-meta">
-                      <strong>闪测程序（.jx）</strong>
-                      <span id="gsJxSub">选填 · 自动叠加矢量测量层，免手动标点</span>
-                    </div>
-                    <span class="gslot-tag is-opt" id="gsJxTag">可选</span>
-                  </div>
-                  <div class="gslot-acts">
-                    <button type="button" class="mini-btn" id="btnEmptyPickJx">📁 导入 .jx</button>
-                  </div>
+                <p class="fh-sub" id="fhSub">点击下方按钮选择或直接拖入文件夹，自动识别截图、数据表、图纸、.jx 与实物照</p>
+                <div class="fh-path-row" id="fhPathRow" style="display:none;">
+                  <span class="fh-path-lbl">PATH</span>
+                  <code class="fh-path-val" id="fhPathVal"></code>
                 </div>
               </div>
-              <div class="ec-foot">💡 随时按 <b>Ctrl+V</b> 可直接粘贴截图或 Excel 数据，点击顶部「📌 后台悬浮」可在闪测软件旁随测随收</div>
             </div>
-            <!-- 借鉴 PPT 向导的「最近编辑」卡片面板：打开即见历史项目，一键继续编辑 / 打开报告 -->
-            <div class="recent-wrap" id="recentWrap" style="display:none;">
-              <div class="recent-head">
-                <span class="recent-t">最近编辑</span>
-                <div style="display:flex;gap:6px;align-items:center;">
-                  <button type="button" class="mini-btn" id="btnRecentRefresh">刷新</button>
-                  <button type="button" class="mini-btn accent" id="btnRecentAll">全部历史 →</button>
-                </div>
-              </div>
-              <div class="recent-list" id="recentList"></div>
+            <div class="fh-acts">
+              <button type="button" class="btn btn-primary fh-pick-btn" id="btnPickFolder">选择素材文件夹</button>
+              <button type="button" class="btn btn-ok fh-next-btn" id="btnS1GoNext" style="display:none;">进入标点校对 →</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnRescanFolder" style="display:none;" title="补齐文件后重新扫描该文件夹">↻ 重新扫描</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnOpenFolder" style="display:none;" title="在资源管理器中打开该文件夹">打开目录</button>
             </div>
           </div>
-          <div class="transform-layer" id="rightLayer" style="display:none;">
-            <img class="stage-img" id="rightImg" alt="测量软件截图"/>
-            <svg class="jx-svg" id="rightJxSvg"></svg>
-            <svg class="pins-svg" id="rightPins"></svg>
+          <div class="fh-reticle" aria-hidden="true">
+            <svg viewBox="0 0 240 180" fill="none">
+              <line x1="20" y1="90" x2="220" y2="90" stroke="#c9c9c1" stroke-width="1"/>
+              <line x1="120" y1="12" x2="120" y2="168" stroke="#c9c9c1" stroke-width="1"/>
+              <circle cx="120" cy="90" r="68" stroke="#c9c9c1" stroke-width="1"/>
+              <circle cx="120" cy="90" r="52" stroke="#8a8f96" stroke-width="1" stroke-dasharray="3 3"/>
+              <circle cx="120" cy="90" r="34" stroke="#0b5fff" stroke-width="1.2"/>
+              <circle cx="120" cy="90" r="14" stroke="#111315" stroke-width="1.2"/>
+              <line x1="108" y1="90" x2="132" y2="90" stroke="#111315" stroke-width="1"/>
+              <line x1="120" y1="78" x2="120" y2="102" stroke="#111315" stroke-width="1"/>
+              <circle cx="120" cy="90" r="2.8" fill="#e5392a"/>
+              <rect x="148" y="18" width="76" height="16" fill="#fff" stroke="#c9c9c1" stroke-width="1"/>
+              <text x="186" y="29" text-anchor="middle" fill="#0b5fff" font-family="Consolas,monospace" font-size="8.5" font-weight="700">Ø 1.00× TELE</text>
+              <rect x="16" y="140" width="44" height="15" fill="#fff" stroke="#c9c9c1" stroke-width="1"/>
+              <text x="38" y="150.5" text-anchor="middle" fill="#4a4f55" font-family="Consolas,monospace" font-size="8">520 nm</text>
+            </svg>
+            <span class="eyebrow fh-reticle-cap-l">AXIS X/Y</span>
+            <span class="eyebrow fh-reticle-cap-r">±1.5 μm</span>
+          </div>
+        </div>
+
+        <!-- 导入后若缺必需文件，仅在需要时展示单行紧凑提醒（未选文件夹时默认隐藏） -->
+        <div class="s1-miss-bar" id="s1MissBar" style="display:none;"></div>
+
+        <!-- 历史记录（主页常驻） -->
+        <div class="recent-wrap" id="recentWrap">
+          <div class="recent-head">
+            <span class="recent-t"><span class="eyebrow">ARCHIVE</span><span>历史记录</span></span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" class="mini-btn" id="btnRecentRefresh">↻ 刷新</button>
+              <button type="button" class="mini-btn" id="btnRecentAll">全部历史项目 →</button>
+            </div>
+          </div>
+          <div class="recent-list" id="recentList"></div>
+        </div>
+
+        <div class="s1-footer eyebrow">
+          <span>JONVIS INSPECTSTUDIO · PRECISION SWISS LAB</span>
+          <span>ISO-2768-mK</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 2: 标点校对（双屏/单图画布 + 右侧可折叠大字清单） ==================== -->
+    <section class="step-view" id="stepView2" aria-label="第2步 标点校对">
+      <div class="s2-shell">
+        <div class="s2-main-col">
+          <!-- 步骤②精简次级条：多面切换 + 快捷工具 -->
+          <div class="s2-subbar">
+            <div class="s2-face-tabs" id="s2FaceTabs"></div>
+            <div class="s2-sub-acts">
+              <button type="button" class="btn btn-ok btn-sm" id="btnS2JxBind" style="display:none;">⚡ 自动关联 .jx</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnS2OpenShot">🗂 切换截图</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnDrawer">📋 尺寸清单 <b class="mono" id="bindProgressTxt">0/0</b></button>
+            </div>
+          </div>
+
+          <!-- 原有高精双屏 / 单图同步缩放画布 -->
+          <div class="compare-stage no-blueprint" id="compareStage">
+            <!-- 双屏等待落点引导浮条 -->
+            <div class="pending-banner" id="pendingBanner">
+              <span id="pendingBannerTxt">已选左图锚点 · 请点击右侧测量截图对应位置以弹出绑定尺寸框</span>
+              <button type="button" class="btn btn-primary btn-sm" id="btnBindLeftOnly">仅标左图并绑定</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnCancelPending">取消 (Esc)</button>
+            </div>
+
+            <!-- 左屏：共享客户图纸 -->
+            <div class="pane pane-left" id="paneLeft">
+              <div class="pane-head">
+                <div class="pane-title">
+                  <span class="pill pill-brand">客户图纸</span>
+                  <span id="leftTitle" class="pane-fname">未载入图纸</span>
+                </div>
+                <div class="pane-tools">
+                  <button type="button" class="mini-btn" id="btnBpRotL" title="图纸逆时针旋转 90°">↺</button>
+                  <button type="button" class="mini-btn" id="btnBpRotR" title="图纸顺时针旋转 90°">↻</button>
+                  <button type="button" class="mini-btn" id="btnBpAutoDeskew" title="自动检测竖拍/歪斜图纸并横向摆正">📐 自动摆正</button>
+                  <button type="button" class="mini-btn ok" id="btnRunOcrTop" title="纯本地 RapidOCR + PyMuPDF 离线识图">OCR</button>
+                  <span id="pdfPager" style="display:none;align-items:center;gap:4px;">
+                    <button type="button" class="mini-btn" id="pdfPrev">◀</button>
+                    <span class="zoom-pill" id="pdfPageTxt">1/1</span>
+                    <button type="button" class="mini-btn" id="pdfNext">▶</button>
+                  </span>
+                  <button type="button" class="mini-btn" id="leftZoomOut">−</button>
+                  <span class="zoom-pill" id="leftZoomVal" title="点击复位">100%</span>
+                  <button type="button" class="mini-btn" id="leftZoomIn">+</button>
+                  <button type="button" class="mini-btn" id="btnBpClearTop" title="移除客户图纸，切回单图标注模式">×</button>
+                </div>
+              </div>
+              <div class="viewport" id="leftViewport">
+                <div class="empty-hint" id="leftEmpty">
+                  <b>📐 拖入客户图纸（PDF / JPG / PNG）</b>
+                  <span>支持纯本地离线 RapidOCR 自动识表与红圈气泡提取</span>
+                </div>
+                <div class="transform-layer" id="leftLayer" style="display:none;">
+                  <img class="stage-img" id="leftImg" alt="客户图纸"/>
+                  <img class="onion-layer" id="onionImg" alt="叠图透视"/>
+                  <svg class="pins-svg" id="leftPins"></svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- 中央可拖拽分屏分隔条 -->
+            <div class="stage-splitter" id="stageSplitter" title="左右拖动调整双屏比例 · 双击恢复 50:50" aria-label="调整双屏宽度">
+              <span class="stage-splitter-grip" aria-hidden="true"><i></i><i></i><i></i></span>
+            </div>
+
+            <!-- 右屏 / 全屏单图标注画布 -->
+            <div class="pane pane-right" id="paneRight">
+              <div class="pane-head">
+                <div class="pane-title">
+                  <span class="pill pill-ok" id="rightFaceTag">正面 · 测量截图</span>
+                  <span id="rightTitle" class="pane-fname">待收集测量软件截图</span>
+                </div>
+                <div class="pane-tools">
+                  <button type="button" class="mini-btn accent" id="btnAiAlignOri" title="结合几何特征或视觉 AI 自动对齐产品与图纸方向">AI 对齐方向</button>
+                  <button type="button" class="mini-btn" id="btnRightPick">选图</button>
+                  <button type="button" class="mini-btn" id="btnPosturePop" title="调整旋转角度、镜像与叠图透视">↻ 姿态</button>
+                  <button type="button" class="mini-btn" id="rightZoomOut">−</button>
+                  <span class="zoom-pill" id="rightZoomVal" title="点击复位">100%</span>
+                  <button type="button" class="mini-btn" id="rightZoomIn">+</button>
+                </div>
+              </div>
+              <div class="viewport" id="rightViewport">
+                <div class="empty-hint" id="rightEmpty">
+                  <div class="s2-empty-box">
+                    <b>📷 当前测量面「<span id="emptyFaceName">正面</span>」尚未导入实测截图</b>
+                    <span>请返回「① 放素材」导入，或直接把 BMP / PNG 拖入此处 / 按 Ctrl+V 粘贴</span>
+                    <div style="display:flex;gap:10px;margin-top:10px;">
+                      <button type="button" class="btn btn-primary btn-sm" id="btnS2BackStep1">← 回到 ① 放素材</button>
+                      <button type="button" class="btn btn-outline btn-sm" id="btnS2QuickPick">📁 立即选图</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="transform-layer" id="rightLayer" style="display:none;">
+                  <img class="stage-img" id="rightImg" alt="测量软件截图"/>
+                  <svg class="jx-svg" id="rightJxSvg"></svg>
+                  <svg class="pins-svg" id="rightPins"></svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- 画布底部单行极简提示胶囊 -->
+            <div class="s2-hint-pill">左键点击图像落点绑定 · 右键画布呼出工具菜单 · 拖动中线调比例 · 按住空格平移</div>
+          </div>
+        </div>
+
+        <!-- 右侧可折叠大字尺寸清单（步骤②默认常驻展开，也可一键折叠；步骤①点粘贴表时作为侧滑抽屉打开） -->
+        <aside class="drawer" id="drawer" aria-label="尺寸清单与数据表">
+          <div class="drawer-head">
+            <div>
+              <strong id="drawerTitle">尺寸清单</strong>
+              <div class="drawer-sub" id="drawerSub">待标点项置顶 · 点击聚焦或标点</div>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <div class="seg" id="drawerScopeSeg">
+                <button type="button" class="on" data-sc="cur">本面</button>
+                <button type="button" data-sc="all">全部</button>
+              </div>
+              <button type="button" class="ib" id="btnDrawerClose" title="折叠尺寸清单">⇄</button>
+            </div>
+          </div>
+
+          <div class="drawer-table-box" id="drawerTableDrop">
+            <div class="dtb-head">
+              <span id="drawerTblLabel">为【正面】导入/粘贴数据表</span>
+              <div style="display:flex;gap:5px;">
+                <button type="button" class="mini-btn" id="btnDrawerPickTbl">📁 选表</button>
+                <button type="button" class="mini-btn accent" id="btnDrawerParse">解析粘贴</button>
+              </div>
+            </div>
+            <textarea id="tablePaste" placeholder="从 Excel / 闪测软件复制后 Ctrl+V 粘贴到此处，或直接拖入 CSV / XLSX…"></textarea>
+            <div class="smart-alert" id="smartAlert">
+              <span id="smartAlertMsg"></span>
+              <button type="button" class="mini-btn" id="btnFixZero">一键补说明</button>
+            </div>
+          </div>
+
+          <div class="drawer-list-head">
+            <span id="drawerListCount" class="dl-cnt">0 项</span>
+            <div style="display:flex;gap:5px;align-items:center;">
+              <button type="button" class="mini-btn" id="btnToggleTableBox" title="展开/收起数据表粘贴框">📋 导表</button>
+              <button type="button" class="mini-btn on" id="btnDrawerSortUnbound" title="待标点项自动置顶，便于逐项标完">待标置顶</button>
+              <button type="button" class="mini-btn accent" id="btnDrawerAddItem" title="手动新增一项">＋ 加项</button>
+            </div>
+          </div>
+          <div class="drawer-body" id="drawerList"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 3: 导出交付（左大字表单+打字提醒 · 右实时同步预看） ==================== -->
+    <section class="step-view" id="stepView3" aria-label="第3步 导出交付">
+      <div class="s3-grid">
+        <!-- 左侧：简洁明了的交付选择与设备二级分类 -->
+        <div class="s3-left">
+          <div class="s3-left-scroll">
+          <!-- 1. 交付形式 -->
+          <div class="s3-block">
+            <div class="s3-sec-hd">
+              <div class="s3-sec-lbl"><b>01</b><span>交付形式</span></div>
+              <span class="eyebrow">OUTPUT FORMAT</span>
+            </div>
+            <div class="out-cards" id="exportModeTabs" role="tablist" aria-label="报告输出形式">
+              <button type="button" class="out-card on" data-em="lab">
+                <em>PPTX · 16:9</em>
+                <b>实验室方案</b>
+                <span>可编辑汇报稿</span>
+              </button>
+              <button type="button" class="out-card" data-em="h5">
+                <em>HTML · WEB</em>
+                <b>交互式 H5</b>
+                <span>滚轮翻页 · 3D</span>
+              </button>
+              <button type="button" class="out-card" data-em="pdf">
+                <em>PDF · A4</em>
+                <b>A4 成绩书</b>
+                <span>品质验收归档</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="meta-readiness" id="metaReadiness"></div>
+
+          <!-- 2. 基本信息（仅保留核心两项，不堆砌） -->
+          <div class="s3-block">
+            <div class="s3-sec-hd">
+              <div class="s3-sec-lbl"><b>02</b><span>报告抬头</span></div>
+              <span class="eyebrow">LIVE SYNC</span>
+            </div>
+            <div class="s3-form">
+              <div class="field" id="fldCustomer">
+                <div class="field-hd">
+                  <label for="mCustomer">客户名称</label>
+                  <span class="field-req">REQUIRED</span>
+                </div>
+                <input id="mCustomer" placeholder="输入客户公司名"/>
+              </div>
+              <div class="field">
+                <div class="field-hd"><label for="mSample">样品名称</label></div>
+                <input id="mSample" placeholder="例如：精密连接件"/>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. 推荐检测机型：带真实机台微缩图的一级分类 + 二级子类 + 型号铭牌卡 -->
+          <div class="s3-block">
+            <div class="s3-sec-hd">
+              <div class="s3-sec-lbl"><b>03</b><span>推荐设备</span></div>
+              <span class="eyebrow">18 MODELS</span>
+            </div>
+            <div class="model-cat-tabs" id="modelCatTabs" role="tablist" aria-label="设备大类选择">
+              <button type="button" class="mcat-btn on" data-series="sc">
+                <span class="mcat-thumb"><img src="assets/sc-machine.webp" alt="闪测仪"/></span>
+                <span class="mcat-meta"><span>闪测仪</span><em>12</em></span>
+              </button>
+              <button type="button" class="mcat-btn" data-series="ec">
+                <span class="mcat-thumb"><img src="assets/ec-machine.webp" alt="二次元"/></span>
+                <span class="mcat-meta"><span>二次元</span><em>4</em></span>
+              </button>
+              <button type="button" class="mcat-btn" data-series="spt">
+                <span class="mcat-thumb"><img src="assets/spt-machine.webp" class="spt-crop" alt="3D平台"/></span>
+                <span class="mcat-meta"><span>3D平台</span><em>2</em></span>
+              </button>
+            </div>
+            <div class="model-sub-tabs" id="modelSubTabs">
+              <button type="button" class="msub-btn on" data-sub="all">全部</button>
+              <button type="button" class="msub-btn" data-sub="std">桌面标准</button>
+              <button type="button" class="msub-btn" data-sub="g">正光升降 G</button>
+              <button type="button" class="msub-btn" data-sub="lw_floor">立卧 · 落地</button>
+            </div>
+            <div class="field full" style="margin-top:8px;">
+              <select id="mModel" aria-label="具体设备型号"></select>
+            </div>
+            <div class="model-spec-brief" id="modelSpecBrief"></div>
+          </div>
+
+          <!-- 4. 更多选填项默认折叠，保持左侧清爽一屏看完 -->
+          <details class="s3-more-details" id="s3MoreDetails">
+            <summary>04 更多设置（节拍、工程师、工装结论与格式选项）</summary>
+            <div class="s3-more-body">
+              <div class="s3-form">
+                <div class="field">
+                  <div class="field-hd"><label for="mCycle">实测节拍</label></div>
+                  <input id="mCycle" placeholder="2.4 s / 件"/>
+                </div>
+                <div class="field">
+                  <div class="field-hd"><label for="mEngineer">应用工程师</label></div>
+                  <input id="mEngineer" placeholder="姓名"/>
+                </div>
+                <div class="field full" id="fldFixture">
+                  <div class="field-hd">
+                    <label for="mFixture">工装与装夹结论</label>
+                    <span class="field-tip">💡 输「免工装 / 靠山」联想</span>
+                  </div>
+                  <input id="mFixture" placeholder="免定制工装，直接平放载物玻璃" autocomplete="off"/>
+                  <div class="ac-menu" id="acFixture"></div>
+                  <div class="phrase-chips">
+                    <button type="button" class="pchip" data-fill="mFixture" data-val="免定制工装，直接平放载物玻璃即可一键测量。">＋ 全免工装</button>
+                    <button type="button" class="pchip" data-fill="mFixture" data-val="正面免工装，侧面配简易 L 型靠山块保证基准贴平。">＋ 正免侧靠山</button>
+                    <button type="button" class="pchip" data-fill="mFixture" data-val="建议配定制多工位定位治具，一次批量全检。">＋ 多工位治具</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 实验室方案专属设置 -->
+              <div class="meta-mode-box" id="metaLabOpts">
+                <div class="mmb-head">📊 实验室方案选项</div>
+                <div class="s3-form" style="margin-top:8px;">
+                  <div class="field full">
+                    <div class="field-hd"><label for="mLabTitle">封面方案标题（留空自动组合）</label></div>
+                    <input id="mLabTitle" placeholder="留空自动生成"/>
+                  </div>
+                  <div class="field">
+                    <div class="field-hd"><label for="mLabReq">检测需求要点</label></div>
+                    <input id="mLabReq" placeholder="依据图纸测量关键尺寸"/>
+                  </div>
+                  <div class="field">
+                    <div class="field-hd"><label for="mLabSensor">选配传感器 / 附件</label></div>
+                    <input id="mLabSensor" placeholder="如：光谱共焦传感器"/>
+                  </div>
+                  <div class="field full" id="fldLabNote">
+                    <div class="field-hd"><label for="mLabNote">光源与一致性补充说明</label></div>
+                    <input id="mLabNote" placeholder="可选补充说明…" autocomplete="off"/>
+                    <div class="ac-menu" id="acLabNote"></div>
+                  </div>
+                  <div class="field full">
+                    <div class="field-hd"><label>各测量面样品实物照片</label></div>
+                    <div class="lab-sample-strip" id="labSampleStrip"></div>
+                  </div>
+                  <div class="field full">
+                    <label class="upd-auto-chk">
+                      <input type="checkbox" id="mLabAppendix" checked/>
+                      <span>末尾附带 JONVIS 匠选企业彩页（官方 9 页）</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 交互式 H5 专属设置 -->
+              <div class="meta-mode-box" id="metaH5Opts" style="display:none;">
+                <div class="mmb-head">🌐 H5 报告选项</div>
+                <div class="s3-form" style="margin-top:8px;">
+                  <div class="field full">
+                    <div class="field-hd"><label for="mUiStyle">H5 视觉风格</label></div>
+                    <select id="mUiStyle">
+                      <option value="minimal">极简亮白精密仪器风（推荐）</option>
+                      <option value="industrial">工业冷静（哑光灰蓝）</option>
+                      <option value="glass">经典冰蓝</option>
+                    </select>
+                  </div>
+                  <div class="field full">
+                    <label class="upd-auto-chk">
+                      <input type="checkbox" id="mEmbed3d" checked/>
+                      <span>嵌入所选机型离线 3D 展厅</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          </div><!-- /.s3-left-scroll -->
+          <div class="s3-foot">
+            <button type="button" class="btn btn-outline" id="metaExportLabPdf" title="输出 16:9 JONVIS 实验室方案 PDF">📑 导出 16:9 PDF</button>
+            <button type="button" class="btn btn-primary" id="metaExportPptx" title="生成原生可编辑 PowerPoint 方案（.pptx）">📊 导出可编辑 PPTX</button>
+            <button type="button" class="btn btn-outline" id="metaExportOpen" style="display:none;" title="导出离线 H5 并自动用浏览器打开">🌐 导出并打开 H5</button>
+            <button type="button" class="btn btn-primary" id="metaExportConfirm" style="display:none;" title="保存单文件离线交互式 H5 报告">⬇ 导出离线 H5</button>
+            <button type="button" class="btn btn-primary" id="metaExportPdf" style="display:none;" title="导出 A4 横向印刷级检验成绩书 PDF">📄 导出 A4 检验成绩书</button>
+          </div>
+        </div>
+
+        <!-- 右侧实时同步预览区 -->
+        <div class="s3-right">
+          <div class="s3-rhd">
+            <div class="s3-rhd-l">
+              <strong id="metaModalTitle">📊 实验室方案 PPTX 实时预看</strong>
+              <span class="s3-rsub" id="metaExportSummary">确认左侧抬头参数后一键导出</span>
+            </div>
+            <div class="s3-rhd-r">
+              <div class="seg" id="previewDevices" style="display:none;">
+                <button type="button" class="on" data-dev="desktop">🖥 桌面宽屏</button>
+                <button type="button" data-dev="portrait">📱 手机 390px</button>
+                <button type="button" data-dev="landscape">📲 横屏 844px</button>
+              </div>
+              <div class="seg" id="labPrevTabs">
+                <button type="button" class="on" data-lslide="0">01 封面</button>
+                <button type="button" data-lslide="1">02 一页结论</button>
+                <button type="button" data-lslide="2">03 核心5列表</button>
+                <button type="button" data-lslide="3">04 推荐机型</button>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="btnS3RefreshPrev">↻ 刷新</button>
+            </div>
+          </div>
+
+          <div class="s3-rbody">
+            <!-- 实验室方案 16:9 实时同步幻灯片预看 -->
+            <div class="s3-lab-prev on" id="s3LabPreview">
+              <div class="s3-slide-stage" id="s3SlideHost"></div>
+            </div>
+
+            <!-- 交互式 H5 真机 iframe 实时预览 -->
+            <div class="preview-stage" id="previewStage">
+              <div class="preview-shell mode-desktop" id="previewShell">
+                <iframe class="preview-frame" id="previewFrame" title="交互式检测报告实时预览"></iframe>
+              </div>
+            </div>
+
+            <!-- A4 检验成绩书实时摘要预看 -->
+            <div class="s3-pdf-prev" id="s3PdfPreview"></div>
           </div>
         </div>
       </div>
-    </div>
+    </section>
 
-    <!-- B. 交互式 H5 报告实时预览 -->
-    <div class="preview-stage" id="previewStage">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-        <div class="seg" id="previewDevices">
-          <button type="button" class="on" data-dev="desktop">🖥 桌面宽屏</button>
-          <button type="button" data-dev="portrait">📱 手机竖屏 390px</button>
-          <button type="button" data-dev="landscape">📲 手机横屏 844px</button>
-        </div>
-        <button type="button" class="btn btn-primary btn-sm" id="btnPreviewExport">⬇ 导出合并版离线 H5</button>
-        <button type="button" class="btn btn-outline btn-sm" id="btnPreviewExportLab" title="输出 JONVIS 匠选实验室检测方案（可编辑 PPTX / 16:9 方案 PDF）">📊 导出方案 PPT</button>
-        <button type="button" class="btn btn-outline btn-sm" id="btnPreviewExportPdf" title="导出专为打印与归档排版的 A4 横向矢量检验成绩书 PDF">📄 导出成绩书 PDF</button>
-      </div>
-      <div class="preview-shell" id="previewShell">
-        <iframe class="preview-frame" id="previewFrame" title="交互式检测报告实时预览"></iframe>
-      </div>
-    </div>
-
-    <!-- 右侧按需滑出抽屉：尺寸总清单 + 表格粘贴/导入（默认隐藏，0 常驻占地） -->
-    <aside class="drawer" id="drawer">
-      <div class="drawer-head">
-        <div>
-          <strong id="drawerTitle">尺寸清单与数据表</strong>
-          <div style="font-size:11px;color:var(--ink-3);" id="drawerSub">支持分面导入多张表，点任意行聚焦定位</div>
-        </div>
-        <div style="display:flex;gap:5px;align-items:center;">
-          <div class="seg" id="drawerScopeSeg">
-            <button type="button" class="on" data-sc="cur">本面</button>
-            <button type="button" data-sc="all">全部面</button>
-          </div>
-          <button type="button" class="ib" id="btnDrawerClose">✕</button>
-        </div>
-      </div>
-
-      <div class="drawer-table-box" id="drawerTableDrop">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
-          <span style="font-size:11.5px;font-weight:700;" id="drawerTblLabel">为【正面】导入数据表（CSV / XLSX / 粘贴）</span>
-          <div style="display:flex;gap:4px;">
-            <button type="button" class="mini-btn" id="btnDrawerPickTbl">📁 选文件</button>
-            <button type="button" class="mini-btn accent" id="btnDrawerParse">解析表格</button>
-          </div>
-        </div>
-        <textarea id="tablePaste" placeholder="把 .xlsx / .csv 拖进来，或从 Excel / 闪测软件复制后 Ctrl+V 粘贴到此处（测完正面切到「侧面」再导第二张表，互不覆盖）…"></textarea>
-        <div class="smart-alert" id="smartAlert">
-          <span id="smartAlertMsg"></span>
-          <button type="button" class="mini-btn" id="btnFixZero">一键补说明</button>
-        </div>
-      </div>
-
-      <div class="drawer-list-head">
-        <span id="drawerListCount" style="font-size:11.5px;font-weight:700;">0 项</span>
-        <button type="button" class="mini-btn accent" id="btnDrawerAddItem">＋ 手动加一项</button>
-      </div>
-      <div class="drawer-body" id="drawerList"></div>
-    </aside>
-
-    <!-- 右侧按需滑出抽屉：AI API 对话助手（自带 API 配置 + 流式多轮对话 + 当前检测数据上下文） -->
-    <aside class="drawer ai-drawer" id="aiDrawer" aria-label="AI 对话助手">
+    <!-- ======================================================================
+         右侧按需滑出抽屉：AI 计量分析对话助手
+         ====================================================================== -->
+    <aside class="ai-drawer" id="aiDrawer" aria-label="AI 对话助手">
       <div class="drawer-head ai-head">
         <div class="ai-head-l">
           <div class="ai-title-row">
             <span class="ai-brand-ico" aria-hidden="true">✦</span>
-            <strong>AI 检测助手</strong>
+            <strong>AI 计量助手</strong>
           </div>
           <button type="button" class="ai-model-pill" id="aiModelPill" title="点击展开或收起 API 配置">
             <i class="ai-mp-dot" id="aiMpDot"></i>
@@ -298,13 +557,15 @@
       <!-- 可折叠 API 配置面板 -->
       <div class="ai-cfg-panel" id="aiCfgPanel">
         <div class="ai-cfg-inner">
-          <div class="ai-presets-label">快捷服务商预设（均兼容 OpenAI Chat Completions 协议）</div>
+          <div class="ai-presets-label">选择 AI 引擎（支持免 Key 本地离线快诊 + 任意 OpenAI 兼容 API）</div>
           <div class="ai-presets" id="aiPresets">
+            <button type="button" class="ai-preset" data-p="offline">🔒 本地离线快诊</button>
             <button type="button" class="ai-preset" data-p="deepseek">DeepSeek</button>
             <button type="button" class="ai-preset" data-p="qwen">通义千问</button>
             <button type="button" class="ai-preset" data-p="zhipu">智谱 GLM</button>
             <button type="button" class="ai-preset" data-p="kimi">Kimi</button>
             <button type="button" class="ai-preset" data-p="siliconflow">硅基流动</button>
+            <button type="button" class="ai-preset" data-p="gemini">Gemini</button>
             <button type="button" class="ai-preset" data-p="openai">OpenAI</button>
             <button type="button" class="ai-preset" data-p="ollama">本地 Ollama</button>
             <button type="button" class="ai-preset" data-p="custom">自定义</button>
@@ -333,7 +594,7 @@
             <div class="ai-fld">
               <div class="ai-fld-head">
                 <label for="aiModel">模型名称（Model）</label>
-                <button type="button" class="ai-inline-act" id="aiFetchModelsBtn" title="从当前 API 的 /models 接口拉取可用模型">↻ 拉取模型列表</button>
+                <button type="button" class="ai-inline-act" id="aiFetchModelsBtn" title="从 /models 接口拉取可用模型">↻ 拉取模型列表</button>
               </div>
               <input type="text" id="aiModel" list="aiModelDatalist" placeholder="deepseek-chat / qwen-plus / gpt-4o-mini" autocomplete="off" spellcheck="false"/>
               <datalist id="aiModelDatalist"></datalist>
@@ -362,24 +623,22 @@
         </div>
       </div>
 
-      <!-- 对话消息流 -->
       <div class="ai-messages" id="aiMsgList"></div>
 
-      <!-- 底部输入区与检测上下文开关 -->
       <div class="ai-composer" id="aiComposer">
         <div class="ai-opts-bar">
-          <label class="ai-opt-pill" title="勾选后，AI 会自动读取当前项目的全部测量面、名义值、公差、极差与 NG/风险项">
+          <label class="ai-opt-pill" title="勾选后自动附带当前项目的全部实测数据与 NG/风险项">
             <input type="checkbox" id="aiCtxChk" checked/>
             <span>📎 携带检测数据</span>
             <em class="ai-ctx-badge" id="aiCtxBadge">0面·0项</em>
           </label>
-          <label class="ai-opt-pill" title="勾选后将附带当前测量面实测截图发送（需使用支持图片识别的多模态模型，如 GPT-4o / Qwen-VL / GLM-4V）">
+          <label class="ai-opt-pill" title="勾选后附带当前测量面实测截图（需多模态模型）">
             <input type="checkbox" id="aiImgChk"/>
             <span>📷 附带实测图</span>
           </label>
         </div>
         <div class="ai-input-shell">
-          <textarea id="aiInput" rows="1" placeholder="向 AI 提问（Enter 发送 · Shift+Enter 换行）…"></textarea>
+          <textarea id="aiInput" rows="1" placeholder="向 AI 提问或写结论（Enter 发送）…"></textarea>
           <button type="button" class="ai-send-btn" id="aiSendBtn" title="发送消息 (Enter)">发送 ↑</button>
           <button type="button" class="ai-stop-btn" id="aiStopBtn" style="display:none;" title="停止生成">⏹ 停止</button>
         </div>
@@ -388,23 +647,44 @@
   </main>
 </div>
 
-<!-- 原地弹出：「绑定表格尺寸」浮窗（每标一个点自动弹出在落点旁） -->
+<!-- ======================================================================
+     顶栏「更多 ⋯」弹出菜单（字号缩放 + 重做 + 历史 + OCR + 自动保存 + 更新）
+     ====================================================================== -->
+<div class="popover more-pop" id="moreMenuPop" role="menu" aria-label="更多设置与状态">
+  <div class="more-scale-row">
+    <span class="more-lbl">全局字号</span>
+    <div class="seg" id="uiScaleSeg">
+      <button type="button" class="on" data-sc="std">标准 15px</button>
+      <button type="button" data-sc="lg">舒适大字 16.5px</button>
+    </div>
+  </div>
+  <div class="more-sep"></div>
+  <button type="button" class="more-row" id="btnRedo" disabled><span>↷ 重做操作</span><span class="more-meta">Ctrl+Y</span></button>
+  <button type="button" class="more-row" id="btnEditHist"><span>🕒 编辑操作历史记录</span><span class="more-meta"><span id="editHistCnt">0</span> 步</span></button>
+  <button type="button" class="more-row" id="savePill"><span>💾 自动保存状态</span><span class="more-meta"><i class="save-dot" id="saveDot"></i><span id="saveState">就绪</span></span></button>
+  <div class="more-row is-static"><span>🔍 离线 OCR 引擎</span><span class="ocr-pill" id="ocrPill">检测离线 OCR…</span></div>
+  <div class="more-sep"></div>
+  <button type="button" class="more-row" id="btnMoreDemo"><span>⚡ 载入双面演示样例</span><span class="more-meta">示例</span></button>
+  <button type="button" class="more-row" id="btnUpdate"><span><span id="btnUpdateIco">↻</span> 检查软件更新</span><span class="more-meta" id="moreUpdMeta">v2.0</span></button>
+</div>
+
+<!-- 原地弹出：「绑定表格尺寸」浮窗 -->
 <div class="popover bind-pop" id="bindPopover">
   <div class="pop-head">
-    <div style="display:flex;align-items:center;gap:6px;">
+    <div style="display:flex;align-items:center;gap:8px;">
       <strong id="bpPopTitle">绑定表格尺寸</strong>
       <div class="seg seg-xs" id="bpScopeSeg">
         <button type="button" class="on" data-s="cur">仅本面</button>
         <button type="button" data-s="all">全部面</button>
       </div>
     </div>
-    <button type="button" class="ib" id="bpPopClose" style="width:22px;height:22px;font-size:12px;">✕</button>
+    <button type="button" class="ib" id="bpPopClose">✕</button>
   </div>
   <div class="pop-search-wrap">
     <input type="text" id="bpSearch" placeholder="搜编号/名称 · ↑↓选择 · Enter 绑下一未标项" autocomplete="off"/>
-    <button type="button" class="mini-btn" id="bpOnlyUnbound" title="切换仅显示未绑定项（默认按 #1 #2 #3 顺序显示不跳位）">仅未标</button>
+    <button type="button" class="mini-btn" id="bpOnlyUnbound">仅未标</button>
   </div>
-  <div class="pop-status-bar" id="bpStatusBar" title="可选：在绑定时顺手标记现场边界状态">
+  <div class="pop-status-bar" id="bpStatusBar">
     <button type="button" class="st-chip on" data-st="AUTO">自动判定</button>
     <button type="button" class="st-chip" data-st="OK">OK</button>
     <button type="button" class="st-chip" data-st="NG">NG</button>
@@ -414,7 +694,7 @@
   <div class="pop-list" id="bpPopList"></div>
   <div class="pop-custom" id="bpCustomRow" style="display:none;">
     <input id="bpCustomName" placeholder="特征名称，如 槽宽 / 台阶R"/>
-    <input id="bpCustomNom" placeholder="标准值" style="width:72px;"/>
+    <input id="bpCustomNom" placeholder="标准值" style="width:82px;"/>
     <button type="button" class="mini-btn accent" id="bpCustomOk">创建并绑</button>
   </div>
   <div class="pop-foot">
@@ -427,7 +707,7 @@
 <div class="popover edit-pop" id="pinEditPopover">
   <div class="pop-head">
     <strong id="epTitle">#1 名称</strong>
-    <button type="button" class="ib" id="epClose" style="width:22px;height:22px;font-size:12px;">✕</button>
+    <button type="button" class="ib" id="epClose">✕</button>
   </div>
   <div class="ep-metrics" id="epMetrics"></div>
   <div class="pop-status-bar" id="epStatusBar">
@@ -439,15 +719,15 @@
   <input type="text" class="ep-note-inp" id="epNoteInp" placeholder="补充现场说明（如：正光弱边缘、需治具…）"/>
   <div class="pop-foot">
     <button type="button" class="mini-btn accent" id="epRebind">🔄 换绑尺寸</button>
-    <button type="button" class="mini-btn" id="epDelete" style="color:#dc2626;">🗑 删除此点</button>
+    <button type="button" class="mini-btn" id="epDelete" style="color:var(--ng);">🗑 删除此点</button>
   </div>
 </div>
 
-<!-- 顶栏胶囊点击浮窗：截图库管理 / 图纸管理 -->
+<!-- 截图库管理浮窗 -->
 <div class="popover menu-pop" id="shotMenuPop">
   <div class="pop-head">
     <strong id="smTitle">当前面软件截图素材库</strong>
-    <button type="button" class="ib" id="smClose" style="width:22px;height:22px;font-size:12px;">✕</button>
+    <button type="button" class="ib" id="smClose">✕</button>
   </div>
   <div class="sm-grid" id="smGrid"></div>
   <div class="pop-foot">
@@ -457,50 +737,48 @@
   </div>
 </div>
 
+<!-- 图纸管理浮窗 -->
 <div class="popover menu-pop" id="bpMenuPop">
   <div class="pop-head">
     <strong>共享客户图纸（可为空）</strong>
-    <button type="button" class="ib" id="bmClose" style="width:22px;height:22px;font-size:12px;">✕</button>
+    <button type="button" class="ib" id="bmClose">✕</button>
   </div>
-  <div id="bmInfo" style="padding:8px 10px;font-size:11.5px;color:var(--ink-2);">未选择客户图纸（留空自动进入单图标注模式）</div>
+  <div id="bmInfo" class="jm-info">未选择客户图纸（留空自动进入单图标注模式）</div>
   <div class="pop-foot" style="flex-wrap:wrap;">
     <button type="button" class="mini-btn accent" id="bmPick">📁 从文件夹选图纸</button>
     <button type="button" class="mini-btn" id="bmCap">📷 截屏图纸</button>
     <button type="button" class="mini-btn ok" id="bmOcr">🔍 离线OCR识图</button>
-    <button type="button" class="mini-btn" id="bmClear" style="display:none;">清空图纸</button>
+    <button type="button" class="mini-btn" id="bmClear" style="display:none;color:var(--ng);">清空图纸</button>
   </div>
 </div>
 
-<!-- 顶栏「④ .jx」弹出管理浮窗：闪测仪 .jx 矢量测量层（按当前面独立保存） -->
+<!-- 闪测 .jx 矢量层管理浮窗 -->
 <div class="popover menu-pop jx-pop" id="jxMenuPop">
   <div class="pop-head">
     <strong id="jmTitle">闪测程序 .jx 矢量层（可选）</strong>
-    <button type="button" class="ib" id="jmClose" style="width:22px;height:22px;font-size:12px;">✕</button>
+    <button type="button" class="ib" id="jmClose">✕</button>
   </div>
-  <div id="jmInfo" class="jm-info">未导入 .jx 程序 · 拖入闪测仪保存的 .jx 与原始 BMP 底图，自动叠加可点选的矢量测量层并关联表格</div>
+  <div id="jmInfo" class="jm-info">未导入 .jx 程序 · 拖入 .jx 与原始 BMP 底图，自动叠加矢量测量层</div>
   <div class="jm-opts" id="jmOpts" style="display:none;">
     <label class="jm-chk"><input type="checkbox" id="jmShowLayer" checked/><span>显示矢量层</span></label>
-    <label class="jm-chk"><input type="checkbox" id="jmShowLabels" checked/><span>显示矢量标签</span></label>
-    <label class="jm-scale" title="像素换算毫米系数（可自动从 .jx 读取，也可手动微调）">
-      <span>mm/px</span>
-      <input type="number" id="jmScaleInp" step="0.00001" min="0" placeholder="自动"/>
-    </label>
+    <label class="jm-chk"><input type="checkbox" id="jmShowLabels" checked/><span>显示标签</span></label>
+    <label class="jm-scale"><span>mm/px</span><input type="number" id="jmScaleInp" step="0.00001" min="0" placeholder="自动"/></label>
   </div>
   <div class="jm-list" id="jmList" style="display:none;"></div>
   <div class="pop-foot" style="flex-wrap:wrap;">
     <button type="button" class="mini-btn accent" id="jmPick">📁 选择 .jx</button>
-    <button type="button" class="mini-btn ok" id="jmAutoBind" style="display:none;" title="按名称自动把 .jx 矢量坐标绑定到当前面数据表格">⚡ 自动关联表格</button>
-    <button type="button" class="mini-btn" id="jmGenItems" style="display:none;" title="直接从 .jx 提取的元素与实测值生成检测项列表">＋ 按 .jx 生成项</button>
-    <button type="button" class="mini-btn" id="jmExportJson" style="display:none;" title="导出 .jx 矢量结构化 JSON">导出 JSON</button>
-    <button type="button" class="mini-btn" id="jmClear" style="display:none;color:#dc2626;">清空</button>
+    <button type="button" class="mini-btn ok" id="jmAutoBind" style="display:none;">⚡ 自动关联表格</button>
+    <button type="button" class="mini-btn" id="jmGenItems" style="display:none;">＋ 按 .jx 生成项</button>
+    <button type="button" class="mini-btn" id="jmExportJson" style="display:none;">导出 JSON</button>
+    <button type="button" class="mini-btn" id="jmClear" style="display:none;color:var(--ng);">清空</button>
   </div>
 </div>
 
-<!-- 右图标题栏「↻ 姿态」弹出浮层：旋转、镜像与叠图透视按需展开 -->
+<!-- 右图「↻ 姿态」弹出浮层 -->
 <div class="popover posture-pop" id="posturePop">
   <div class="pop-head">
     <strong>实测图姿态与叠图</strong>
-    <button type="button" class="ib" id="postureClose" style="width:22px;height:22px;font-size:12px;">✕</button>
+    <button type="button" class="ib" id="postureClose">✕</button>
   </div>
   <div class="posture-body">
     <div class="posture-quick">
@@ -510,148 +788,16 @@
       <button type="button" class="mini-btn" id="btnFlipX">⇄ 镜像</button>
       <button type="button" class="mini-btn" id="btnRotReset">归零</button>
     </div>
-    <label class="posture-row" title="微调当前面实测图旋转角">
+    <label class="posture-row">
       <span class="posture-row-lbl">微调角度</span>
       <input type="range" id="rotSlider" min="-180" max="180" step="0.5" value="0"/>
       <span class="mono-val" id="rotVal">0°</span>
     </label>
-    <label class="posture-row" id="onionRow" title="将对齐后的实测图半透明叠加到客户图纸上验证">
+    <label class="posture-row" id="onionRow">
       <span class="posture-row-lbl">◐ 叠图核验</span>
       <input type="range" id="onionSlider" min="0" max="85" step="1" value="0"/>
       <span class="mono-val" id="onionVal">0%</span>
     </label>
-  </div>
-</div>
-
-<!-- 导出前确认输出形式与报告参数弹窗（实验室检测方案 PPTX/16:9 PDF · 检验成绩书 A4 PDF · 交互式离线 H5） -->
-<div class="modal" id="metaModal">
-  <div class="dialog meta-dialog">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
-      <h3 style="margin:0;font-size:15px;" id="metaModalTitle">选择输出形式与方案抬头参数</h3>
-      <button type="button" class="btn btn-ghost btn-sm" id="metaClose">✕</button>
-    </div>
-
-    <!-- 输出形式 3 模式清晰切换：实验室方案 vs 品质成绩书 vs 交互H5 -->
-    <div class="export-mode-tabs" id="exportModeTabs" role="tablist" aria-label="报告输出形式">
-      <button type="button" class="em-tab" data-em="lab">
-        <span class="em-ico">📊</span>
-        <span class="em-txt"><b>实验室检测方案</b><small>JONVIS 匠选 PPTX / 16:9 PDF</small></span>
-      </button>
-      <button type="button" class="em-tab" data-em="pdf">
-        <span class="em-ico">📄</span>
-        <span class="em-txt"><b>检验成绩书 PDF</b><small>A4 品质报告 · Cp/Cpk + SPC</small></span>
-      </button>
-      <button type="button" class="em-tab" data-em="h5">
-        <span class="em-ico">🌐</span>
-        <span class="em-txt"><b>交互式离线 H5</b><small>手机/电脑浏览 · 3D 实机仿真</small></span>
-      </button>
-    </div>
-
-    <div class="meta-export-sub" id="metaExportSummary">确认以下报告抬头信息后立即生成</div>
-    <div class="meta-readiness" id="metaReadiness"></div>
-    <div class="meta-grid">
-      <div class="fld"><label>客户名称</label><input id="mCustomer" placeholder="客户名称"/></div>
-      <div class="fld"><label>推荐机型</label>
-        <select id="mModel">
-          <optgroup label="WTX-SC 桌面标准闪测（4款 · 均含 3D 展厅）">
-            <option value="JX-SCC100X80-19X16">JX-SCC100X80-19X16 双视野旗舰（100×80 / 19×16 mm · 3D）</option>
-            <option value="JX-SC19X16">JX-SC19X16 超小视野闪测仪（19×16 mm · 3D）</option>
-            <option value="JX-SC34X29">JX-SC34X29 小视野闪测仪（34×29 mm · 3D）</option>
-            <option value="JX-SC100X80">JX-SC100X80 标准大视野闪测仪（100×80 mm · 3D）</option>
-          </optgroup>
-          <optgroup label="WTX-SC 正光自动升降 G 系列（4款 · 40mm 升降 · 均含 3D）">
-            <option value="JX-SCC100X80-19X16G">JX-SCC100X80-19X16G 双视野正光升降（100×80 / 19×16 mm · 3D）</option>
-            <option value="JX-SC19X16G">JX-SC19X16G 超小视野正光升降（19×16 mm · 3D）</option>
-            <option value="JX-SC34X29G">JX-SC34X29G 小视野正光升降（34×29 mm · 3D）</option>
-            <option value="JX-SC100X80G">JX-SC100X80G 一键式正光升降（100×80 mm · 3D）</option>
-          </optgroup>
-          <optgroup label="WTX-SC 立卧一体 &amp; 落地大视野（4款 · 均含 3D 展厅）">
-            <option value="JX-LW100X80">JX-LW100X80 立卧一体闪测仪（100×80 mm 90°翻转 · 3D）</option>
-            <option value="JX-SC190X127">JX-SC190X127 落地大视野闪测仪（190×127 mm · 3D）</option>
-            <option value="JX-SC186X186">JX-SC186X186 方形大视野闪测仪（186×186 mm 2500万 · 3D）</option>
-            <option value="JX-SC271X203">JX-SC271X203 超大视野落地旗舰（271×203 mm 6500万 · 3D）</option>
-          </optgroup>
-          <optgroup label="WTX-EC 高精度二次元影像测量仪（4款 · EC3020/4030/5040 含 3D）">
-            <option value="JX-EC3020">JX-EC3020 二次元影像测量仪（300×200×200 mm · 3D）</option>
-            <option value="JX-EC4030">JX-EC4030 大行程二次元影像仪（400×300×200 mm · 3D）</option>
-            <option value="JX-EC5040">JX-EC5040 超大行程二次元旗舰（500×400×200 mm · 3D）</option>
-            <option value="WTX-EC2010">WTX-EC2010 紧凑型二次元（200×100×150 mm）</option>
-          </optgroup>
-          <optgroup label="WTX-SPT 大理石精密 3D 测量平台（2款）">
-            <option value="WTX-SPT50-40">WTX-SPT50-40 精密 3D 测量平台</option>
-            <option value="WTX-SPT400">WTX-SPT400 大行程 3D 测量平台（400 mm）</option>
-          </optgroup>
-        </select>
-      </div>
-      <div class="fld"><label>样品名称</label><input id="mSample" placeholder="精密待测零件"/></div>
-      <div class="fld"><label>实测节拍</label><input id="mCycle" placeholder="2.4 s / 件"/></div>
-      <div class="fld"><label>工程师</label><input id="mEngineer" placeholder="姓名"/></div>
-      <div class="fld"><label>工装结论</label><input id="mFixture" placeholder="免定制工装，直接平放载物玻璃"/></div>
-    </div>
-
-    <!-- 实验室检测方案专属参数（仅在选择「实验室检测方案」时展示） -->
-    <div class="meta-mode-box" id="metaLabOpts" style="display:none;">
-      <div class="mmb-head">
-        <span>📊 JONVIS 匠选实验室方案设置（对齐公司官方 PPT 方案规范）</span>
-      </div>
-      <div class="meta-grid" style="margin-top:6px;">
-        <div class="fld" style="grid-column:1/-1;">
-          <label>封面方案标题（留空按「客户 + 样品 + 闪测仪/二次元」自动生成）</label>
-          <input id="mLabTitle" placeholder="例如：廊坊北空芯电技术 金属件闪测仪尺寸检测方案"/>
-        </div>
-        <div class="fld">
-          <label>检测需求要点（多条可用分号；分隔）</label>
-          <input id="mLabReq" placeholder="留空自动：依据图纸测量关键尺寸"/>
-        </div>
-        <div class="fld">
-          <label>选配传感器 / 附加配置（选填）</label>
-          <input id="mLabSensor" placeholder="如：选配光谱共焦位移传感器"/>
-        </div>
-        <div class="fld" style="grid-column:1/-1;">
-          <label>实验结论 / 光源一致性补充说明（选填，写入结论与选型页）</label>
-          <input id="mLabNote" placeholder="如：检测产品需使用正光，建议在识别中心 30mm 内检测，需确保零件一致性"/>
-        </div>
-        <div class="fld" style="grid-column:1/-1;">
-          <label>样品实物照片（选填 · 未上传时自动用实测图兜底）</label>
-          <div class="lab-sample-strip" id="labSampleStrip"></div>
-        </div>
-        <div class="fld" style="grid-column:1/-1;">
-          <label class="upd-auto-chk" style="margin-top:2px;">
-            <input type="checkbox" id="mLabAppendix" checked/>
-            <span>末尾附带 JONVIS 匠选企业简介、服务网络与全系产品彩页（官方 9 页）</span>
-          </label>
-        </div>
-      </div>
-    </div>
-
-    <!-- 交互式 H5 专属参数（仅在选择「交互式离线 H5」时展示） -->
-    <div class="meta-mode-box" id="metaH5Opts">
-      <div class="meta-grid">
-        <div class="fld" style="grid-column:1/-1;"><label>H5 报告默认视觉风格（报告内随时可一键互切）</label>
-          <select id="mUiStyle">
-            <option value="glass">液态玻璃（默认 · 冰蓝毛玻璃质感）</option>
-            <option value="industrial">工业冷静（精密计量仪器 · 哑光灰蓝无反光）</option>
-          </select>
-        </div>
-        <div class="fld" style="grid-column:1/-1;">
-          <label class="upd-auto-chk" style="margin-top:2px;">
-            <input type="checkbox" id="mEmbed3d" checked/>
-            <span>第 3 页嵌入所选机型的离线 3D 智能展厅（闪测仪 12 款 + 二次元 3 款均已内置真实 3D 模型）</span>
-          </label>
-        </div>
-      </div>
-    </div>
-
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);flex-wrap:wrap;">
-      <button type="button" class="btn btn-ghost btn-sm" id="metaCancelBtn">取消</button>
-      <div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;">
-        <button type="button" class="btn btn-outline btn-sm" id="metaExportLabPdf" style="display:none;" title="将 16:9 JONVIS 匠选实验室方案直接输出为发客户的 PDF 文件（防改版、微信直看）">📑 导出 16:9 方案 PDF</button>
-        <button type="button" class="btn btn-primary btn-sm" id="metaExportPptx" style="display:none;" title="生成原生可编辑 PowerPoint 方案（.pptx），可在 WPS / PowerPoint 内自由修改文字、表格与图片">📊 导出可编辑 PPTX</button>
-        <button type="button" class="btn btn-primary btn-sm" id="metaExportPdf" style="display:none;" title="生成专为品质验收与归档优化的 A4 横向精密检验成绩书 PDF">📄 导出 A4 检验成绩书</button>
-        <button type="button" class="btn btn-outline btn-sm" id="metaExportOpen" title="导出离线 H5 并自动用浏览器打开">🌐 导出 H5 并打开</button>
-        <button type="button" class="btn btn-primary btn-sm" id="metaExportConfirm">⬇ 导出离线 H5</button>
-      </div>
-    </div>
   </div>
 </div>
 
@@ -660,47 +806,47 @@
   <div class="dialog review-dialog">
     <div class="rd-head">
       <div>
-        <h3 id="rdTitle" style="margin:0;font-size:15px;">图纸离线识别复核</h3>
-        <div id="rdSub" style="font-size:11.5px;color:var(--ink-3);margin-top:2px;"></div>
+        <h3 id="rdTitle" style="margin:0;">图纸离线识别复核</h3>
+        <div id="rdSub" class="rd-sub"></div>
       </div>
       <button type="button" class="btn btn-ghost btn-sm" id="rdClose">✕</button>
     </div>
     <div class="rd-body">
       <table class="rd-table">
-        <thead><tr><th style="width:46px;">序号</th><th style="width:146px;">原图局部切片</th><th>名称/符号</th><th>视图</th><th>名义值</th><th>上公差</th><th>下公差</th><th>置信/说明</th></tr></thead>
+        <thead><tr><th style="width:52px;">序号</th><th style="width:150px;">原图局部切片</th><th>名称/符号</th><th>视图</th><th>名义值</th><th>上公差</th><th>下公差</th><th>置信/说明</th></tr></thead>
         <tbody id="rdTbody"></tbody>
       </table>
     </div>
     <div class="rd-foot">
-      <span style="font-size:11.5px;color:var(--ink-3);">纯本地 RapidOCR + PyMuPDF 离线解析 · 应用到当前测量面</span>
-      <div style="display:flex;gap:8px;">
-        <button type="button" class="btn btn-ghost" id="rdCancel">取消</button>
-        <button type="button" class="btn btn-primary" id="rdApply">确认应用</button>
+      <span class="rd-sub">纯本地 RapidOCR + PyMuPDF 离线解析 · 应用到当前测量面</span>
+      <div style="display:flex;gap:10px;">
+        <button type="button" class="btn btn-outline btn-sm" id="rdCancel">取消</button>
+        <button type="button" class="btn btn-primary btn-sm" id="rdApply">确认应用</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- 软件自动更新弹窗（GitHub Releases + 国内加速镜像容灾 + SHA-256 校验） -->
+<!-- 软件自动更新弹窗 -->
 <div class="modal" id="updateModal">
   <div class="dialog upd-dialog">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
-      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-        <strong style="font-size:15px;">🔄 软件自动更新</strong>
-        <span class="upd-repo-tag" id="updRepoTag">2892698098/WTX-AutoPage</span>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:8px;">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+        <strong style="font-size:var(--fs-lg);">🔄 软件自动更新</strong>
+        <span class="pill pill-brand" id="updRepoTag">2892698098/WTX-AutoPage</span>
       </div>
-      <button type="button" class="ib" id="updClose" style="width:24px;height:24px;font-size:12px;">✕</button>
+      <button type="button" class="ib" id="updClose">✕</button>
     </div>
 
     <div class="upd-ver-row">
       <div class="upd-ver-card">
         <span class="upd-ver-lbl">当前已安装版本</span>
-        <strong class="upd-ver-num" id="updCurVer">v1.7.0</strong>
+        <strong class="upd-ver-num mono" id="updCurVer">v2.0.0</strong>
       </div>
       <div class="upd-ver-arrow">→</div>
       <div class="upd-ver-card latest" id="updLatestCard">
         <span class="upd-ver-lbl">GitHub 最新版本</span>
-        <strong class="upd-ver-num" id="updLatestVer">待检查</strong>
+        <strong class="upd-ver-num mono" id="updLatestVer">待检查</strong>
       </div>
     </div>
 
@@ -708,7 +854,7 @@
       <div class="upd-status-line">
         <span class="upd-phase-dot" id="updPhaseDot"></span>
         <span id="updStatusMsg">点击「检查更新」获取最新版本</span>
-        <span class="upd-pct" id="updPctTxt"></span>
+        <span class="upd-pct mono" id="updPctTxt"></span>
       </div>
       <div class="upd-prog-track" id="updProgWrap" style="display:none;">
         <div class="upd-prog-bar" id="updProgBar"></div>
@@ -721,8 +867,8 @@
     </div>
 
     <div class="upd-cfg-box">
-      <div class="fld" style="flex:1;">
-        <label>国内下载加速镜像（自动多镜像容灾 + GitHub 直连兜底）</label>
+      <div class="field" style="flex:1;">
+        <label for="updMirrorSelect">国内下载加速镜像（自动多镜像容灾 + GitHub 直连兜底）</label>
         <select id="updMirrorSelect">
           <option value="https://gh-proxy.com/">gh-proxy.com（默认推荐）</option>
           <option value="https://v6.gh-proxy.com/">v6.gh-proxy.com（备用节点）</option>
@@ -736,7 +882,7 @@
       </label>
     </div>
 
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
       <button type="button" class="btn btn-ghost btn-sm" id="updOpenGh">🌐 GitHub Releases</button>
       <div style="display:flex;gap:8px;align-items:center;">
         <button type="button" class="btn btn-outline btn-sm" id="updCancelBtn" style="display:none;">取消下载</button>
@@ -747,38 +893,38 @@
   </div>
 </div>
 
-<!-- 画布右键液态玻璃快捷工具菜单（替代原底部常驻悬浮控制栏） -->
+<!-- 画布右键快捷工具菜单 -->
 <div class="popover ctx-menu" id="canvasCtxMenu" role="menu" aria-label="画布右键快捷菜单"></div>
 
-<!-- 编辑操作历史记录时间线浮层（支持点击任意历史步骤一键回退/前进） -->
+<!-- 编辑操作历史记录时间线浮层 -->
 <div class="popover edit-hist-pop" id="editHistPop" role="dialog" aria-label="编辑操作记录">
   <div class="eh-head">
-    <div style="display:flex;align-items:center;gap:6px;">
+    <div style="display:flex;align-items:center;gap:8px;">
       <strong>操作记录</strong>
-      <span class="hist-total-pill" id="ehCountPill">0 步</span>
+      <span class="pill pill-brand" id="ehCountPill">0 步</span>
     </div>
-    <div style="display:flex;align-items:center;gap:4px;">
-      <button type="button" class="mini-btn" id="ehUndoBtn" title="撤销 (Ctrl+Z)" disabled>↶ 撤销</button>
-      <button type="button" class="mini-btn" id="ehRedoBtn" title="重做 (Ctrl+Y)" disabled>↷ 重做</button>
-      <button type="button" class="ib" id="ehClose" style="width:22px;height:22px;font-size:11px;">✕</button>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button type="button" class="mini-btn" id="ehUndoBtn" disabled>↶ 撤销</button>
+      <button type="button" class="mini-btn" id="ehRedoBtn" disabled>↷ 重做</button>
+      <button type="button" class="ib" id="ehClose">✕</button>
     </div>
   </div>
   <div class="eh-list" id="editHistList"></div>
   <div class="eh-foot">快捷键：<b>Ctrl+Z</b> 撤销 · <b>Ctrl+Y</b> / <b>Ctrl+Shift+Z</b> 重做</div>
 </div>
 
-<!-- 标题栏融合下拉：历史检测项目切换 / 搜索 / 新建空白 / 载入样例 -->
+<!-- 标题栏下拉：历史检测项目切换 -->
 <div class="popover proj-pop" id="projMenuPop" role="dialog" aria-label="切换历史检测项目">
   <div class="proj-pop-head">
-    <div style="display:flex;align-items:center;gap:7px;">
+    <div style="display:flex;align-items:center;gap:8px;">
       <strong>历史检测项目</strong>
-      <span class="hist-total-pill" id="histTotalPill">0 个项目</span>
+      <span class="pill pill-brand" id="histTotalPill">0 个项目</span>
     </div>
-    <div style="display:flex;align-items:center;gap:5px;">
+    <div style="display:flex;align-items:center;gap:6px;">
       <button type="button" class="mini-btn accent" id="histNewBlank">＋ 新建空白</button>
       <button type="button" class="mini-btn" id="projLoadDemo">⚡ 双面样例</button>
       <button type="button" class="mini-btn" id="histRefresh" title="刷新列表">↻</button>
-      <button type="button" class="ib" id="histClose" style="width:22px;height:22px;font-size:12px;">✕</button>
+      <button type="button" class="ib" id="histClose">✕</button>
     </div>
   </div>
   <div class="proj-pop-toolbar">
@@ -793,11 +939,14 @@
   <div id="histList" class="hist-list"></div>
 </div>
 
+<!-- 隐藏文件选择器 -->
+<input type="file" id="inFolder" webkitdirectory directory multiple hidden/>
 <input type="file" id="inShot" accept="image/*,.bmp,.tif,.tiff" multiple hidden/>
 <input type="file" id="inBp" accept=".pdf,image/*" hidden/>
 <input type="file" id="inTable" accept=".xlsx,.csv,.tsv,.txt" hidden/>
 <input type="file" id="inJx" accept=".jx,.xml" hidden/>
 <input type="file" id="inSamplePhoto" accept="image/*,.bmp,.tif,.tiff" hidden/>
+
 <div class="toast" id="toast"></div>
 <script src="studio.js"></script>
 </body>

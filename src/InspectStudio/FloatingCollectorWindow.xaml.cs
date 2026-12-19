@@ -174,48 +174,48 @@ public partial class FloatingCollectorWindow : Window
         BtnNextFace.BorderBrush = BrushOf(_dark ? "#334155" : "#CBDDF5");
         BtnNextFace.Foreground = BrushOf(_dark ? "#E2E8F0" : "#1E293B");
 
-        // 5. 至少有一面核心素材齐全就亮出「⚡ 出报告」
+        // 5. 至少有一面核心素材齐全就亮出「📊 去导出」
         BtnExportH5.Visibility = canExport ? Visibility.Visible : Visibility.Collapsed;
-        BtnExportH5.Background = BrushOf(_dark ? "#10B981" : "#059669");
+        BtnExportH5.Background = BrushOf(_dark ? "#1B56B5" : "#1B56B5");
         Shell.BorderBrush = BrushOf(canExport
-            ? (_dark ? "#065F46" : "#6EE7B7")
-            : (_dark ? "#334155" : "#CBDDF5"));
+            ? (_dark ? "#0D7A43" : "#A7E3C2")
+            : (_dark ? "#334155" : "#CBD5E1"));
     }
 
     private void StyleChip(Button chip, System.Windows.Shapes.Ellipse dot, bool ready, bool optional)
     {
         if (ready)
         {
-            chip.Background = BrushOf(_dark ? "#064E3B" : "#ECFDF5");
-            chip.BorderBrush = BrushOf(_dark ? "#10B981" : "#6EE7B7");
-            chip.Foreground = BrushOf(_dark ? "#6EE7B7" : "#059669");
-            dot.Fill = BrushOf(_dark ? "#34D399" : "#059669");
+            chip.Background = BrushOf(_dark ? "#064E3B" : "#E9F7EF");
+            chip.BorderBrush = BrushOf(_dark ? "#10B981" : "#A7E3C2");
+            chip.Foreground = BrushOf(_dark ? "#6EE7B7" : "#0D7A43");
+            dot.Fill = BrushOf(_dark ? "#34D399" : "#0D7A43");
         }
         else if (optional)
         {
             chip.Background = BrushOf(_dark ? "#1E293B" : "#FFFFFF");
-            chip.BorderBrush = BrushOf(_dark ? "#334155" : "#D4E1F4");
+            chip.BorderBrush = BrushOf(_dark ? "#334155" : "#E2E8F0");
             chip.Foreground = BrushOf(_dark ? "#94A3B8" : "#64748B");
             dot.Fill = BrushOf(_dark ? "#64748B" : "#94A3B8");
         }
         else
         {
-            chip.Background = BrushOf(_dark ? "#451A03" : "#FFFBEB");
-            chip.BorderBrush = BrushOf(_dark ? "#F59E0B" : "#FCD34D");
+            chip.Background = BrushOf(_dark ? "#451A03" : "#FEF5E6");
+            chip.BorderBrush = BrushOf(_dark ? "#F59E0B" : "#F5C97A");
             chip.Foreground = BrushOf(_dark ? "#FCD34D" : "#B45309");
-            dot.Fill = BrushOf(_dark ? "#FBBF24" : "#F59E0B");
+            dot.Fill = BrushOf(_dark ? "#FBBF24" : "#B45309");
         }
     }
 
     public void ApplyTheme(bool dark)
     {
         _dark = dark;
-        Shell.Background = BrushOf(dark ? "#0F172A" : "#F2F7FE");
-        DividerBar.Background = BrushOf(dark ? "#334155" : "#CBDDF5");
+        Shell.Background = BrushOf(dark ? "#0F172A" : "#FFFFFF");
+        DividerBar.Background = BrushOf(dark ? "#334155" : "#E2E8F0");
         MainBtn.Foreground = BrushOf(dark ? "#CBD5E1" : "#334155");
         CloseBtn.Foreground = BrushOf(dark ? "#94A3B8" : "#64748B");
-        ToastPill.Background = BrushOf(dark ? "#1E3A8A" : "#EFF6FF");
-        ToastText.Foreground = BrushOf(dark ? "#93C5FD" : "#1D4ED8");
+        ToastPill.Background = BrushOf(dark ? "#1E3A8A" : "#EBF2FC");
+        ToastText.Foreground = BrushOf(dark ? "#93C5FD" : "#1B56B5");
         if (ViewMenuPopup != null) ViewMenuPopup.IsOpen = false;
         ApplySnapshot();
     }

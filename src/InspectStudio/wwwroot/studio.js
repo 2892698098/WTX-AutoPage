@@ -663,7 +663,8 @@
       items: [],            // 本面检测项清单
       smartZeroIds: [],
       jx: null,             // 本面闪测仪 .jx 矢量程序 { name, refW, refH, mmPerPx, showLayer, showLabels, elements: [...] }
-      samplePhoto: ""       // 本面样品实物照片（实验室检测方案选填）
+      samplePhoto: "",      // 本面样品实物照片（实验室检测方案选填）
+      samplePhotoName: ""   // 本面样品实物照文件名
     };
   }
 
@@ -671,12 +672,16 @@
     seq: 0,
     projectId: "",
     title: "未命名检测报告",
-    subTab: "stage",          // "stage" | "preview"
+    edStep: 1,                // 1: 放素材 | 2: 标点校对 | 3: 导出交付
+    subTab: "stage",          // "stage" | "preview" (向后兼容)
     interactMode: "pin",      // "pin" | "pan"
     pinTool: "point",         // "point" | "line"
     previewDevice: "desktop",
-    drawerOpen: false,
+    labPrevSlide: 0,          // Step 3 实验室方案实时预看页索引 (0..3)
+    drawerOpen: true,         // Step 2 右侧大字清单默认展开，支持一键折叠
     drawerScope: "cur",       // "cur" | "all"
+    drawerSortUnbound: true,  // 待标点项自动置顶
+    drawerTableOpen: false,   // Step 2 已有数据时默认收起粘贴框，释放清单可视高度
     aiDrawerOpen: false,
     ocrStatus: { available: false, bundled: false, engineLabel: "检测中…", message: "" },
     ocrBusy: false,
@@ -684,7 +689,7 @@
       customer: "", sample: "", model: "JX-SCC100X80-19X16", engineer: "",
       cycle: "2.4 s / 件", fixture: "免定制工装，直接平放载物玻璃",
       batchCode: "", date: new Date().toISOString().slice(0, 10),
-      uiStyle: "glass", embed3d: true,
+      uiStyle: "minimal", embed3d: true,
       labTitle: "", labReq: "", labSensor: "", labNote: "", labIncludeAppendix: true
     },
     // 全项目共享客户图纸（可为空）
@@ -706,7 +711,8 @@
     bindKbdIdx: 0,
     bindRenderedIds: [],
     editPinItemId: null,
-    lastOcrResult: null
+    lastOcrResult: null,
+    folderScan: { path: "", name: "", matchedCount: 0, ignoredFiles: [], multiFace: false }
   };
 
   // 初始化默认第一个测量面「正面」
@@ -820,10 +826,70 @@
     };
   }
 
+  const ENG_PHRASES = {
+    fixture: [
+      { kw: "免工装", txt: "免定制工装，工件直接平放超白光学载物玻璃即可一键测量。", tag: "免工装" },
+      { kw: "靠山", txt: "正面免工装，侧面配简易 L 型靠山块保证基准贴平，提升角度重复性。", tag: "靠山限位" },
+      { kw: "治具", txt: "建议配定制多工位快速定位治具，一次平放多件批量全检。", tag: "多工位治具" },
+      { kw: "平放", txt: "直接平放载物台，无需对正角度，系统自动模板匹配定位。", tag: "任意平放" },
+      { kw: "压平", txt: "薄片类易翘曲件建议搭配透光光学压板保证平面度一致。", tag: "防翘曲" }
+    ],
+    labNote: [
+      { kw: "正光", txt: "检测需启用表面正光，建议在识别视野中心 30mm 内测量。", tag: "打光策略" },
+      { kw: "免工装", txt: "免定制工装，直接平放载物玻璃，单面一键全检自动出数。", tag: "工装结论" },
+      { kw: "靠山", txt: "侧面建议配简易 L 型靠山块保证基准贴平，消除人工贴合微偏。", tag: "装夹建议" },
+      { kw: "光谱", txt: "盲孔深度与段差特征建议选配光谱共焦位移传感器覆盖。", tag: "传感器选配" },
+      { kw: "一致", txt: "同一检测程序重复使用时，需确保来料倒角与表面反光一致性。", tag: "边界提醒" },
+      { kw: "同轴", txt: "反光金属微孔与倒角建议启用高倍同轴落射光提升边缘锐度。", tag: "高倍同轴" },
+      { kw: "二次元", txt: "超视野大尺寸或多台阶 Z 轴高度特征，建议采用 EC 系列高精度二次元。", tag: "机型边界" }
+    ]
+  };
+
+  function setUiScale(sc, silent = false) {
+    const val = sc === "lg" ? "lg" : "std";
+    document.documentElement.dataset.scale = val;
+    try { localStorage.setItem("is_ui_scale", val); } catch {}
+    $("uiScaleSeg")?.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.sc === val));
+    if (!silent) toast(val === "lg" ? "已切换为「舒适大字 16.5px」模式" : "已切换为「标准 15px」模式");
+  }
+
+  function setEdStep(step, exportModeOpt = null) {
+    clearTimeout(toastTimer);
+    $("toast")?.classList.remove("on");
+    const n = step === 2 ? 2 : (step === 3 ? 3 : 1);
+    cs.edStep = n;
+    cs.subTab = (n === 3 && metaExportMode === "h5") ? "preview" : "stage";
+    closeAllPopovers(false);
+    if (n === 2) {
+      $("drawer")?.classList.remove("is-overlay");
+    } else if (n === 3) {
+      $("drawer")?.classList.remove("is-overlay");
+      if (exportModeOpt) applyExportModalMode(exportModeOpt);
+      else applyExportModalMode(metaExportMode || "lab");
+    }
+    renderControls();
+    if (n === 2) {
+      requestAnimationFrame(() => {
+        if (cs.left.w) fitPane("left");
+        if (activeView().right.w) fitPane("right");
+        updateTransforms();
+      });
+    } else if (n === 3) {
+      renderMeta();
+      renderStep3Readiness();
+      renderStep3Preview();
+      if (metaExportMode === "h5") schedulePreviewRefresh();
+    }
+  }
+
   function triggerMissingFix(viewId, kind) {
     if (viewId && viewId !== cs.activeViewId) switchActiveView(viewId);
     closeAllPopovers(false);
-    if (kind === "shot") {
+    if (kind === "folder") {
+      pickMaterialFolder();
+    } else if (kind === "rescan") {
+      rescanMaterialFolder();
+    } else if (kind === "shot") {
       $("inShot")?.click();
     } else if (kind === "shotCap") {
       if (bridge) bridgeRequest({ type: "startShot", slot: "shot" });
@@ -833,8 +899,11 @@
     } else if (kind === "tablePaste") {
       cs.aiDrawerOpen = false;
       cs.drawerOpen = true;
+      cs.drawerTableOpen = true;
+      if (cs.edStep !== 2) $("drawer")?.classList.add("is-overlay");
       renderControls();
-      setTimeout(() => $("tablePaste")?.focus({ preventScroll: true }), 260);
+      renderDrawer();
+      setTimeout(() => $("tablePaste")?.focus({ preventScroll: true }), 120);
     } else if (kind === "bp") {
       $("inBp")?.click();
     } else if (kind === "jx") {
@@ -848,8 +917,8 @@
       scheduleAutoSave();
     } else if (kind === "pin") {
       cs.interactMode = "pin";
-      renderControls();
-      toast("已切换到标点模式：直接点击图片即可标点并绑定表格尺寸");
+      setEdStep(2);
+      toast("已切换到 ② 标点校对：直接点击实测图即可落点绑定尺寸");
     }
   }
 
@@ -858,102 +927,103 @@
     const vr = getViewReadiness(v);
     const pr = getProjectReadiness();
     const bpOk = pr.bpOk;
+    const hasSamplePh = !!(v.samplePhoto && v.samplePhoto.length > 20);
+    const fs = cs.folderScan || {};
+    const hasFolder = !!(fs.name || fs.path);
 
-    // 1. 空屏 4 格实时素材缺件清单（始终反映当前测量面真实文件状态）
-    const missCnt = vr.missing.length;
-    const badge = $("emptyGuideBadge");
-    if (badge) {
-      badge.classList.toggle("is-ok", missCnt === 0);
-      badge.textContent = missCnt === 0
-        ? "必需文件已齐 ✓"
-        : `还缺 ${missCnt} 个必需文件：${vr.missing.map(m => m.short).join("、")}`;
+    // 1. Step 1 极简主页「选择素材文件夹」Hero Card 实时状态
+    const anyReady = cs.views.some(x => getViewReadiness(x).ready);
+    const hero = $("folderHero");
+    if (hero) {
+      hero.classList.toggle("is-ready", anyReady);
+      hero.classList.toggle("is-warn", hasFolder && !anyReady);
     }
-    const sub = $("emptyGuideSub");
-    if (sub) {
-      sub.textContent = missCnt === 0
-        ? `【${v.name}】必需素材已就绪，可直接开始标点或导出离线 H5 报告。`
-        : (missCnt === 1
-          ? `【${v.name}】已完成 1/2 必需文件，补齐下方标橙的「${vr.missing[0].short}」即可进入标注与导出；也可直接拖拽文件进画布。`
-          : `将实测图（BMP/PNG）、数据表（CSV/XLSX）、图纸（PDF）或 .jx 一次性拖进画布自动归类，或按下方清单补齐必需文件。`);
+    if ($("fhTitle")) {
+      $("fhTitle").textContent = hasFolder ? `已导入素材文件夹：${fs.name}` : "选择检测素材文件夹";
     }
-
-    const setSlot = (cardId, tagId, subId, state, tagTxt, subTxt) => {
-      const card = $(cardId), tag = $(tagId), subEl = $(subId);
-      if (card) {
-        card.classList.toggle("is-done", state === "done");
-        card.classList.toggle("is-miss", state === "miss");
-      }
-      if (tag) {
-        tag.className = "gslot-tag " + (state === "done" ? "is-done" : (state === "miss" ? "is-miss" : "is-opt"));
-        tag.textContent = tagTxt;
-      }
-      if (subEl) subEl.textContent = subTxt;
-    };
-
-    setSlot("gsShot", "gsShotTag", "gsShotSub",
-      vr.shotOk ? "done" : "miss",
-      vr.shotOk ? "已就绪 ✓" : "必需 · 缺少",
-      vr.shotOk ? `已载入：${v.right.name || "实测截图"}（${v.right.w}×${v.right.h}）` : "拖入 BMP / PNG / JPG 或点下方截屏");
-    setSlot("gsTable", "gsTableTag", "gsTableSub",
-      vr.tblOk ? "done" : "miss",
-      vr.tblOk ? "已就绪 ✓" : "必需 · 缺少",
-      vr.tblOk ? `已载入：${v.tableName || "实测表"}（${v.items.length}项${v.maxTrials >= 2 ? `×${v.maxTrials}次` : ""}）` : "拖入 CSV / XLSX 或直接粘贴表格");
-    setSlot("gsBp", "gsBpTag", "gsBpSub",
-      bpOk ? "done" : "opt",
-      bpOk ? "已就绪 ✓" : "可选",
-      bpOk ? `已载入：${cs.left.name || "客户图纸"}${cs.left.pdfPages > 1 ? ` · ${cs.left.pdfPages}页` : ""}` : "PDF / 图片 · 各面共享，留空自动单图");
-    setSlot("gsJx", "gsJxTag", "gsJxSub",
-      vr.jxOk ? "done" : "opt",
-      vr.jxOk ? "已就绪 ✓" : "可选",
-      vr.jxOk ? `已载入：${v.jx.name || "program.jx"}（${vr.jxCnt} 个矢量元素）` : "导入闪测仪 .jx，自动叠加矢量层");
-
-    // 2. 画布顶部轻量缺件引导条（仅在当前面已有底图、空屏清单已隐藏，且未与双屏等待标点条冲突时显示）
-    const bar = $("stageGuideBar");
-    if (!bar) return;
-    const waitRight = !!(bpOk && cs.pendingPin && cs.pendingPin.leftPin && !cs.pendingPin.rightPin);
-    if (!vr.shotOk || waitRight) {
-      bar.classList.remove("on", "is-ready");
-      return;
-    }
-
-    let gKey = "", isReadyStyle = false, txtHtml = "", actsHtml = "";
-    if (!vr.tblOk) {
-      gKey = `miss-tbl:${v.id}:${vr.jxOk ? 1 : 0}`;
-      if (vr.jxOk) {
-        txtHtml = `【${esc(v.name)}】还缺 <strong>实测数据表（CSV/XLSX）</strong>，或直接按已载入的 .jx 生成`;
-        actsHtml = `<button type="button" class="mini-btn accent" data-gact="table">📁 选表格</button><button type="button" class="mini-btn ok" data-gact="jxGen">⚡ 按 .jx 生成项</button>`;
+    const statsPill = $("fhStatsPill");
+    if (statsPill) {
+      if (hasFolder || anyReady) {
+        statsPill.style.display = "";
+        statsPill.className = "pill " + (anyReady ? "pill-ok" : "pill-warn");
+        statsPill.textContent = hasFolder
+          ? `已识别 ${fs.matchedCount || 0} 个文件${fs.multiFace ? ` · ${cs.views.length} 面` : ""}`
+          : `${cs.views.length} 面 · ${pr.allCount} 项已就绪`;
       } else {
-        txtHtml = `【${esc(v.name)}】缺少必需文件：<strong>实测数据表（CSV / XLSX）</strong>`;
-        actsHtml = `<button type="button" class="mini-btn accent" data-gact="table">📁 选表格文件</button><button type="button" class="mini-btn" data-gact="tablePaste">📋 粘贴表格</button>`;
+        statsPill.style.display = "none";
       }
-    } else {
-      const otherIncomplete = pr.viewReports.find(r => r.view.id !== v.id && !r.ready);
-      if (otherIncomplete) {
-        const missNames = otherIncomplete.missing.map(m => m.short).join("、");
-        gKey = `other-miss:${otherIncomplete.view.id}:${missNames}`;
-        txtHtml = `另一测量面【${esc(otherIncomplete.view.name)}】还缺：<strong>${esc(missNames)}</strong>`;
-        actsHtml = `<button type="button" class="mini-btn accent" data-gview="${esc(otherIncomplete.view.id)}">切到「${esc(otherIncomplete.view.name)}」补齐 →</button>`;
-      } else if (pr.allCount > 0 && pr.boundCnt === 0) {
-        gKey = `ready-pin:${v.id}:${vr.jxOk ? 1 : 0}`;
-        isReadyStyle = true;
-        if (vr.jxOk) {
-          txtHtml = `<strong>素材已齐</strong> · 检测到 .jx 矢量层，可一键关联表格尺寸或直接导出`;
-          actsHtml = `<button type="button" class="mini-btn ok" data-gact="jxBind">⚡ 自动关联 .jx</button><button type="button" class="mini-btn" data-gact="export">⬇ 导出 H5</button>`;
-        } else {
-          txtHtml = `<strong>素材已齐</strong> · 点击图片即可标点绑定尺寸（0/${pr.allCount} 已绑，右键画布切工具）`;
-          actsHtml = `<button type="button" class="mini-btn" data-gact="export">⬇ 直接导出 H5</button>`;
-        }
+    }
+    if ($("fhSub")) {
+      if (anyReady) {
+        $("fhSub").textContent = `已识别 ${cs.views.length} 个测量面共 ${pr.allCount} 项实测数据，可直接进入「② 标点校对」或「③ 导出交付」`;
+      } else if (hasFolder && !vr.ready) {
+        $("fhSub").textContent = `扫描完成，【${v.name}】缺少必需文件：${vr.missing.map(m => m.short).join("、")}，补入后点「重新扫描」即可`;
+      } else {
+        $("fhSub").textContent = "点击下方按钮选择或直接拖入文件夹，自动识别截图、数据表、图纸、.jx 与实物照";
+      }
+    }
+    if ($("fhPathRow")) $("fhPathRow").style.display = fs.path ? "" : "none";
+    if ($("fhPathVal") && fs.path) $("fhPathVal").textContent = fs.path;
+    if ($("btnPickFolder")) $("btnPickFolder").textContent = (hasFolder || anyReady) ? "更换文件夹" : "选择素材文件夹";
+    if ($("btnS1GoNext")) $("btnS1GoNext").style.display = anyReady ? "" : "none";
+    if ($("btnRescanFolder")) $("btnRescanFolder").style.display = (bridge && fs.path) ? "" : "none";
+    if ($("btnOpenFolder")) $("btnOpenFolder").style.display = (bridge && fs.path) ? "" : "none";
+
+    // 主页紧凑缺件提示条（仅在导入文件夹后发现缺必需文件时显示）
+    const missBar = $("s1MissBar");
+    if (missBar) {
+      if (hasFolder && !vr.ready && vr.missing.length) {
+        missBar.style.display = "flex";
+        missBar.innerHTML = `<span>⚠ 当前【${esc(v.name)}】缺少：${esc(vr.missing.map(m => m.short).join("、"))}</span><div class="s1-miss-acts">${
+          vr.missing.map(m => `<button type="button" class="btn btn-outline btn-xs" data-s1miss="${esc(m.kind)}">补选${esc(m.short)}</button>`).join("")
+        }</div>`;
+        missBar.querySelectorAll("[data-s1miss]").forEach(b => b.addEventListener("click", () => triggerMissingFix(v.id, b.dataset.s1miss)));
+      } else {
+        missBar.style.display = "none";
       }
     }
 
-    if (!gKey || dismissedGuideKey === gKey) {
-      bar.classList.remove("on", "is-ready");
-      return;
+    // 4. 顶部 3 步状态圆点
+    const step1Done = anyReady;
+    const step2Done = pr.allCount > 0 && pr.boundCnt >= pr.allCount;
+    $("stepBtn1")?.classList.toggle("done", step1Done);
+    $("stepBtn2")?.classList.toggle("done", step2Done);
+    $("stepBtn3")?.classList.toggle("done", step1Done && !!(cs.meta.customer || "").trim());
+
+    // 5. 顶部大字引导条：仅在「② 标点校对」画布工作时显示，主页与导出页保持纯净零干扰！
+    const gb = $("v2GuideBanner"), tag = $("v2GbTag"), msg = $("v2GbMsg"), acts = $("v2GbActs");
+    const gbWrap = gb?.parentElement;
+    if (gbWrap) gbWrap.style.display = cs.edStep === 2 ? "" : "none";
+    if (!gb || !tag || !msg || !acts || cs.edStep !== 2) return;
+
+    const waitRight = !!(bpOk && cs.pendingPin && cs.pendingPin.leftPin && !cs.pendingPin.rightPin);
+    const unboundHere = v.items.filter(it => !it.rightPin && !it.leftPin);
+    if (!vr.shotOk) {
+      gb.className = "guide-banner is-warn";
+      tag.textContent = "第 2 步 · 缺图";
+      msg.innerHTML = `【${esc(v.name)}】还没有实测截图，请先放图后再标点`;
+      acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-step="1">← 回到 ① 放素材</button>`;
+    } else if (waitRight) {
+      gb.className = "guide-banner";
+      tag.textContent = "双屏联动";
+      msg.innerHTML = `👉 已选图纸锚点，请点击右侧【${esc(v.name)}】实测图对应位置完成绑定`;
+      acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-act="bindLeftOnly">仅标左图</button><button type="button" class="btn btn-outline btn-sm" data-gb-act="cancelPending">取消</button>`;
+    } else if (unboundHere.length > 0) {
+      const activeIt = v.items.find(x => x.id === cs.activeItemId);
+      const activeIsBound = !!(activeIt && (activeIt.rightPin || activeIt.leftPin));
+      const target = unboundHere.find(x => x.id === cs.activeItemId) || unboundHere[0];
+      gb.className = "guide-banner";
+      tag.textContent = `还差 ${unboundHere.length} 项未标`;
+      msg.innerHTML = activeIsBound
+        ? `当前查看「#${activeIt.globalIndex} ${esc(activeIt.name)}」（已绑定）<span class="gb-sub">仍有 ${unboundHere.length} 项待标，下一项：#${target.globalIndex} ${esc(target.name)}</span>`
+        : `请点击实测图，为「#${target.globalIndex} ${esc(target.name)}」落点绑定<span class="gb-sub">或右键画布切换工具</span>`;
+      acts.innerHTML = `${vr.jxOk ? `<button type="button" class="btn btn-ok btn-sm" data-gb-fix="jxBind">自动关联 .jx</button>` : ""}<button type="button" class="btn btn-primary btn-sm" data-gb-step="3">跳过并去导出 →</button>`;
+    } else {
+      gb.className = "guide-banner is-ok";
+      tag.textContent = "第 2 步 · 已标完";
+      msg.innerHTML = `✅ 【${esc(v.name)}】全部 ${v.items.length} 项已完成标点校对，可以前往「③ 导出交付」`;
+      acts.innerHTML = `<button type="button" class="btn btn-primary btn-sm" data-gb-step="3">进入 ③ 导出交付 →</button>`;
     }
-    bar.dataset.gkey = gKey;
-    bar.classList.toggle("is-ready", isReadyStyle);
-    bar.innerHTML = `<span class="sg-dot"></span><span class="sg-txt">${txtHtml}</span><div class="sg-acts">${actsHtml}</div><button type="button" class="sg-close" data-gclose="1" title="暂时隐藏提示">✕</button>`;
-    bar.classList.add("on");
   }
 
   function pushCollectorSync() {
@@ -966,46 +1036,11 @@
     const jxCnt = vr.jxCnt;
     const sc = vr.shotCount;
 
-    // 顶部 4 胶囊实时状态（清晰区分：必需缺失标橙 / 已就绪标绿 / 可选保持柔和）
-    const cpShot = $("cpShot"), cpBp = $("cpBp"), cpTable = $("cpTable"), cpJx = $("cpJx");
-    cpShot.classList.toggle("done", shotOk);
-    cpShot.classList.toggle("missing", !shotOk);
-    cpShot.querySelector("span").textContent = shotOk ? `① 截图 ×${sc} ✓` : "① 缺截图";
-    cpShot.title = shotOk
-      ? `【${v.name}】已有 ${sc} 张实测图（${v.right.name}）· 点击管理或继续添加`
-      : `【${v.name}】缺少必需文件：测量截图 / 原图 BMP · 点击截屏或从文件夹选图`;
-
-    cpBp.classList.toggle("done", bpOk);
-    cpBp.querySelector("span").textContent = bpOk ? "② 图纸 ✓" : "② 图纸";
-    cpBp.title = bpOk
-      ? `共享客户图纸已就绪：${cs.left.name} · 点击更换或 OCR 识图`
-      : "可选（可留空 · 各面共享）：点击导入客户图纸 PDF / 图片，留空自动单图标注";
-
-    cpTable.classList.toggle("done", tblOk);
-    cpTable.classList.toggle("missing", !tblOk);
-    cpTable.querySelector("span").textContent = tblOk
-      ? (v.maxTrials >= 2 ? `③ ${v.items.length}项×${v.maxTrials}次 ✓` : `③ ${v.items.length}项 ✓`)
-      : "③ 缺数据表";
-    cpTable.title = tblOk
-      ? `【${v.name}】已导入数据表（${v.items.length}项${v.maxTrials >= 2 ? `×${v.maxTrials}次` : ""}）· 点击展开管理`
-      : `【${v.name}】缺少必需文件：实测数据表（CSV / XLSX）· 点击导入或粘贴`;
-
-    if (cpJx) {
-      cpJx.classList.toggle("done", jxOk);
-      cpJx.querySelector("span").textContent = jxOk ? `④ .jx ${jxCnt} ✓` : "④ .jx";
-      cpJx.title = jxOk
-        ? `【${v.name}】已载入 .jx 程序（${jxCnt} 个矢量元素）· 点击管理或自动关联表格`
-        : `可选：为【${v.name}】导入闪测仪 .jx 程序文件，自动叠加矢量测量层`;
-    }
-
-    // 全局统计与绑定进度
     const all = allItemsWithView();
     const boundCnt = all.filter(({ item }) => item.rightPin || item.leftPin).length;
-    $("bindProgressTxt").textContent = `${boundCnt}/${all.length}`;
+    if ($("bindProgressTxt")) $("bindProgressTxt").textContent = `${boundCnt}/${all.length}`;
 
     const anyViewReady = cs.views.some(x => (x.right.src && x.right.w) && (x.items.length > 0 || (x.jx && x.jx.elements?.length > 0)));
-    $("btnExportH5").classList.toggle("ready", anyViewReady);
-
     renderGuidanceUi();
 
     // 同步桌面超薄悬浮进度条
@@ -1475,11 +1510,14 @@
       } else if (m.event === "openUpdateModal") {
         openUpdateModal(m.state || null);
       } else if (m.event === "aiDelta") {
-        handleAiStreamDelta(m.chatId, m.content || "", m.reasoning || "");
+        if (window.__oriAlignHook && m.chatId === window.__oriAlignHook.cid) window.__oriAlignHook.onDelta(m.content || "");
+        else handleAiStreamDelta(m.chatId, m.content || "", m.reasoning || "");
       } else if (m.event === "aiDone") {
-        handleAiStreamDone(m.chatId, !!m.stopped);
+        if (window.__oriAlignHook && m.chatId === window.__oriAlignHook.cid) window.__oriAlignHook.onDone();
+        else handleAiStreamDone(m.chatId, !!m.stopped);
       } else if (m.event === "aiError") {
-        handleAiStreamError(m.chatId, m.message || "AI 请求失败");
+        if (window.__oriAlignHook && m.chatId === window.__oriAlignHook.cid) window.__oriAlignHook.onErr(m.message || "AI 请求失败");
+        else handleAiStreamError(m.chatId, m.message || "AI 请求失败");
       }
     });
   }
@@ -1539,37 +1577,40 @@
   }
 
   function renderFaceTabs() {
-    const host = $("faceTabs");
-    host.innerHTML = "";
-    cs.views.forEach(v => {
-      const isOn = v.id === cs.activeViewId;
-      const vr = getViewReadiness(v);
-      const ready = vr.ready;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "ftab" + (isOn ? " on" : "") + (ready ? " ready" : " incomplete");
-      btn.title = ready
-        ? `【${v.name}】必需素材已齐 · 点击切换，双击重命名`
-        : `【${v.name}】还缺：${vr.missing.map(m => m.short).join("、")} · 点击切换，双击重命名`;
-      btn.innerHTML = `<i class="fdot"></i><span class="fname">${esc(v.name)}</span><span class="fcnt">${v.items.length}项</span>${cs.views.length > 1 ? `<span class="fdel" title="删除此测量面">×</span>` : ""}`;
-      btn.addEventListener("click", e => {
-        if (e.target.closest(".fdel")) { e.stopPropagation(); deleteView(v.id); return; }
-        switchActiveView(v.id);
+    ["faceTabs", "s2FaceTabs"].forEach(hid => {
+      const host = $(hid);
+      if (!host) return;
+      host.innerHTML = "";
+      cs.views.forEach(v => {
+        const isOn = v.id === cs.activeViewId;
+        const vr = getViewReadiness(v);
+        const ready = vr.ready;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ftab" + (isOn ? " on" : "") + (ready ? " ready" : " incomplete");
+        btn.title = ready
+          ? `【${v.name}】必需素材已齐 · 点击切换，双击重命名`
+          : `【${v.name}】还缺：${vr.missing.map(m => m.short).join("、")} · 点击切换，双击重命名`;
+        btn.innerHTML = `<i class="fdot"></i><span class="fname">${esc(v.name)}</span><span class="fcnt">${v.items.length}项</span>${cs.views.length > 1 ? `<span class="fdel" title="删除此测量面">×</span>` : ""}`;
+        btn.addEventListener("click", e => {
+          if (e.target.closest(".fdel")) { e.stopPropagation(); deleteView(v.id); return; }
+          switchActiveView(v.id);
+        });
+        btn.addEventListener("dblclick", e => {
+          e.stopPropagation();
+          const nn = prompt("重命名测量面（如 正面 / 侧面 / 局部放大）：", v.name);
+          if (nn && nn.trim() && nn.trim() !== v.name) { v.name = nn.trim(); renderAll(); recordHistory(`重命名测量面【${v.name}】`); scheduleAutoSave(); }
+        });
+        host.appendChild(btn);
       });
-      btn.addEventListener("dblclick", e => {
-        e.stopPropagation();
-        const nn = prompt("重命名测量面（如 正面 / 侧面 / 局部放大）：", v.name);
-        if (nn && nn.trim() && nn.trim() !== v.name) { v.name = nn.trim(); renderAll(); recordHistory(`重命名测量面【${v.name}】`); scheduleAutoSave(); }
-      });
-      host.appendChild(btn);
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "ftab-add";
+      addBtn.textContent = "＋ 添加测量面";
+      addBtn.title = "新增测量面（如测完正面后新建「侧面」继续导入第二张截图和表格）";
+      addBtn.addEventListener("click", () => addAndSwitchNextView());
+      host.appendChild(addBtn);
     });
-    const addBtn = document.createElement("button");
-    addBtn.type = "button";
-    addBtn.className = "ftab-add";
-    addBtn.textContent = "＋ 下一面";
-    addBtn.title = "新增测量面（如测完正面后新建「侧面」继续导入第二张截图和表格）";
-    addBtn.addEventListener("click", () => addAndSwitchNextView());
-    host.appendChild(addBtn);
   }
 
   /* ========================================================================
@@ -1607,19 +1648,376 @@
     const rad = Math.abs((p.rot || 0) * Math.PI / 180);
     const bw = Math.abs(p.w * Math.cos(rad)) + Math.abs(p.h * Math.sin(rad));
     const bh = Math.abs(p.w * Math.sin(rad)) + Math.abs(p.h * Math.cos(rad));
-    p.scale = clamp(Math.min(vw / bw, vh / bh), 0.08, 6);
+    const baseScale = clamp(Math.min(vw / bw, vh / bh), 0.08, 6);
+    p.scale = baseScale;
     p.tx = 0; p.ty = 0;
+
+    // 若右图是闪测仪大视野原图且被测工件占比不足 50%，自动放大居中聚焦工件，避免小零件被缩成一团
+    if (side === "right") {
+      const v = activeView();
+      const jx = v?.jx;
+      const isRealFovShot = !!(jx && !jx.isStageCoords && Array.isArray(jx.elements) && jx.elements.length);
+      if (isRealFovShot && Math.abs(p.rot || 0) < 1) {
+        const rw = Math.max(1, jx.refW || p.w), rh = Math.max(1, jx.refH || p.h);
+        let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+        const addUV = (u, vv) => {
+          if (!Number.isFinite(u) || !Number.isFinite(vv)) return;
+          if (u < u0) u0 = u; if (u > u1) u1 = u;
+          if (vv < v0) v0 = vv; if (vv > v1) v1 = vv;
+        };
+        for (const el of jx.elements) {
+          if (/Distance|Coordinates/i.test(el.type)) continue;
+          for (const pt of (el.points || [])) addUV(pt.x / rw, pt.y / rh);
+        }
+        for (const it of (v.items || [])) {
+          const pin = it.rightPin;
+          if (!pin) continue;
+          if (pin.type === "line" && pin.u1 != null) {
+            addUV(pin.u1, pin.v1); addUV(pin.u2, pin.v2);
+            if (pin.a1u != null) { addUV(pin.a1u, pin.a1v); addUV(pin.a2u, pin.a2v); }
+          } else if (pin.u != null) addUV(pin.u, pin.v);
+        }
+        if (Number.isFinite(u0) && u1 > u0 && (u1 - u0) < 0.48 && (v1 - v0) < 0.48) {
+          const spanW = Math.max(0.08, (u1 - u0) * 1.55) * p.w;
+          const spanH = Math.max(0.08, (v1 - v0) * 2.15) * p.h;
+          const targetS = clamp(Math.min(vw / spanW, vh / spanH), baseScale, baseScale * 4.2);
+          if (targetS > baseScale * 1.25) {
+            p.scale = targetS;
+            const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+            const dx = (cu - 0.5) * p.w * (p.flipX ? -1 : 1);
+            const dy = (cv - 0.5) * p.h;
+            p.tx = -dx * p.scale;
+            p.ty = -dy * p.scale;
+          }
+        }
+      }
+    }
   }
 
-  function focusPin(side, pin) {
+  function focusPin(side, pin, minScale = null) {
     const p = getPaneObj(side);
     if (!pin || !p.w) return;
+    if (minScale != null && Number.isFinite(minScale)) {
+      p.scale = clamp(Math.max(p.scale || 1, minScale), 0.08, 12);
+    }
     const u = pin.type === "line" ? (pin.u1 + pin.u2) / 2 : pin.u;
     const v = pin.type === "line" ? (pin.v1 + pin.v2) / 2 : pin.v;
     const dx = u * p.w - p.w / 2, dy = v * p.h - p.h / 2, x1 = p.flipX ? -dx : dx;
     const rad = (p.rot || 0) * Math.PI / 180;
     p.tx = -(x1 * Math.cos(rad) - dy * Math.sin(rad)) * p.scale;
     p.ty = -(x1 * Math.sin(rad) + dy * Math.cos(rad)) * p.scale;
+  }
+
+  function focusLeftBlueprintForItem(item) {
+    if (!item || !hasBlueprint() || !cs.left.w || !item.leftPin) return false;
+    const vp = $("leftViewport");
+    if (!vp || vp.clientWidth < 40) return false;
+    const rad = Math.abs((cs.left.rot || 0) * Math.PI / 180);
+    const bw = Math.abs(cs.left.w * Math.cos(rad)) + Math.abs(cs.left.h * Math.sin(rad));
+    const bh = Math.abs(cs.left.w * Math.sin(rad)) + Math.abs(cs.left.h * Math.cos(rad));
+    const fitScale = clamp(Math.min((vp.clientWidth - 28) / Math.max(1, bw), (vp.clientHeight - 28) / Math.max(1, bh)), 0.08, 6);
+    const pin = item.leftPin;
+    let zoomMul = 2.6;
+    if (pin.type === "line" && pin.u1 != null && pin.u2 != null) {
+      const span = Math.max(Math.abs(pin.u2 - pin.u1), Math.abs(pin.v2 - pin.v1), 0.06);
+      zoomMul = clamp(0.42 / span, 2.0, 3.8);
+    }
+    const targetScale = fitScale * zoomMul;
+    focusPin("left", pin, targetScale);
+    return true;
+  }
+
+  function setLeftRot(deg, opts = {}) {
+    let d = Number(deg) || 0;
+    while (d > 180) d -= 360;
+    while (d < -180) d += 360;
+    cs.left.rot = Number(d.toFixed(1));
+    cs.views.forEach(v => { v.align = null; v.leftCam = null; });
+    cs.ghostPin = null;
+    if (cs.left.w) fitPane("left");
+    renderControls();
+    updateTransforms();
+    if (opts.recordUndo !== false) recordHistory(`旋转客户图纸（${cs.left.rot}°）`, "bp-rot");
+    schedulePreviewRefresh();
+    scheduleAutoSave();
+    return cs.left.rot;
+  }
+
+  // 自动检测竖拍或微歪工程图纸并横向摆正（优先按标题栏位于右下角的 GB/T & ISO 规范判断 -90°/+90°/180°）
+  async function autoDeskewBlueprintAsync(imgSrc, opts = {}) {
+    if (!imgSrc) return { rotated: false, deg: 0, reason: "无图纸" };
+    try {
+      const img = await loadHtmlImageAsync(imgSrc);
+      const nw = img.naturalWidth || img.width || 0;
+      const nh = img.naturalHeight || img.height || 0;
+      if (nw < 120 || nh < 120) return { rotated: false, deg: 0, reason: "尺寸过小" };
+
+      const maxDim = 420;
+      const sc = Math.min(1, maxDim / Math.max(nw, nh));
+      const dw = Math.max(40, Math.round(nw * sc));
+      const dh = Math.max(40, Math.round(nh * sc));
+      const cv = document.createElement("canvas");
+      cv.width = dw; cv.height = dh;
+      const ctx = cv.getContext("2d");
+      ctx.drawImage(img, 0, 0, dw, dh);
+      const rgba = ctx.getImageData(0, 0, dw, dh).data;
+      const gray = new Uint8Array(dw * dh);
+      for (let i = 0; i < dw * dh; i++) {
+        gray[i] = Math.round(0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]);
+      }
+
+      // Sobel 边缘强度 + 水平/竖直线密度
+      const edge = new Float32Array(dw * dh);
+      for (let y = 1; y < dh - 1; y++) {
+        for (let x = 1; x < dw - 1; x++) {
+          const i = y * dw + x;
+          const gx = Math.abs(gray[i + 1] - gray[i - 1]);
+          const gy = Math.abs(gray[i + dw] - gray[i - dw]);
+          const m = gx + gy;
+          if (m > 55) edge[i] = m;
+        }
+      }
+
+      const cornerDensity = (x0, y0, x1, y1) => {
+        let sum = 0, cnt = 0;
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            sum += edge[y * dw + x];
+            cnt++;
+          }
+        }
+        return sum / Math.max(1, cnt);
+      };
+      const cw = Math.round(dw * 0.34), ch = Math.round(dh * 0.34);
+      const cTL = cornerDensity(4, 4, cw, ch);
+      const cTR = cornerDensity(dw - cw, 4, dw - 4, ch);
+      const cBL = cornerDensity(4, dh - ch, cw, dh - 4);
+      const cBR = cornerDensity(dw - cw, dh - ch, dw - 4, dh - 4);
+
+      let baseDeg = 0;
+      let reason = "已处于横向正置";
+      if (nh > nw * 1.10) {
+        // 竖拍 A4/A3 图纸：必须先转 ±90° 横过来；按右下标题栏位置选方向
+        const bottomEdgeBias = (cBL + cBR) - (cTL + cTR);
+        if (cBL >= cTR * 1.05 && cBL >= cBR * 0.90) {
+          baseDeg = -90;
+          reason = "检测到竖拍图纸标题栏位于左下角，自动逆时针旋转 -90° 横向摆正";
+        } else if (cTR >= cBL * 1.05 && cTR >= cTL * 0.90) {
+          baseDeg = 90;
+          reason = "检测到竖拍图纸标题栏位于右上角，自动顺时针旋转 +90° 横向摆正";
+        } else if (cTL > cBR * 1.25 && cTL > cBL * 1.15) {
+          baseDeg = 90;
+          reason = "检测到竖拍图纸图框密度偏左上，旋转 +90° 横向摆正";
+        } else if (bottomEdgeBias >= 0) {
+          baseDeg = -90;
+          reason = "检测到竖拍图纸（" + nw + "×" + nh + "），默认逆时针旋转 -90° 横向摆正";
+        } else {
+          baseDeg = 90;
+          reason = "检测到竖拍图纸（" + nw + "×" + nh + "），默认顺时针旋转 +90° 横向摆正";
+        }
+      } else if (cTL > cBR * 1.45 && cTL > cTR * 1.25 && cTL > cBL * 1.25) {
+        baseDeg = 180;
+        reason = "检测到横向倒置图纸，自动旋转 180°";
+      }
+
+      // 在基角基础上做 -10°..+10°（0.5° 步进 + 峰值加权质心）微歪斜角精校正
+      const bins = new Float32Array(41); // -10..+10 deg at 0.5 deg step
+      for (let y = 2; y < dh - 2; y += 2) {
+        for (let x = 2; x < dw - 2; x += 2) {
+          const i = y * dw + x;
+          const gx = gray[i + 1] - gray[i - 1];
+          const gy = gray[i + dw] - gray[i - dw];
+          const mag = Math.hypot(gx, gy);
+          if (mag < 45) continue;
+          let ang = Math.atan2(gy, gx) * 180 / Math.PI;
+          // 归一化到 [-45, 45]，同时统计近水平与近垂直的主框线/表格线
+          ang = ((ang % 90) + 90) % 90;
+          if (ang > 45) ang -= 90;
+          if (Math.abs(ang) <= 10) {
+            const bi = Math.max(0, Math.min(40, Math.round((ang + 10) * 2)));
+            bins[bi] += mag;
+          }
+        }
+      }
+      let peakIdx = 20, peakVal = 0, avgVal = 0;
+      for (let k = 0; k < bins.length; k++) {
+        avgVal += bins[k];
+        if (bins[k] > peakVal) { peakVal = bins[k]; peakIdx = k; }
+      }
+      avgVal /= bins.length;
+      let wSum = 0, wAng = 0;
+      for (let k = Math.max(0, peakIdx - 2); k <= Math.min(40, peakIdx + 2); k++) {
+        wSum += bins[k];
+        wAng += bins[k] * (k * 0.5 - 10);
+      }
+      const skewDeg = wSum > 0 ? Number((wAng / wSum).toFixed(1)) : 0;
+      let fineAdj = 0;
+      if (Math.abs(skewDeg) >= 0.8 && peakVal > avgVal * 1.45) {
+        fineAdj = Number((-skewDeg).toFixed(1));
+        reason += `（微斜 ${skewDeg > 0 ? "+" : ""}${skewDeg}° 已补偿）`;
+      }
+
+      let finalDeg = baseDeg + fineAdj;
+      while (finalDeg > 180) finalDeg -= 360;
+      while (finalDeg < -180) finalDeg += 360;
+      const changed = Math.abs(finalDeg - (cs.left.rot || 0)) >= 1.5;
+      if (changed || opts.forceApply) {
+        setLeftRot(finalDeg, { recordUndo: !opts.silentUndo });
+        if (!opts.quiet) toast(`📐 ${reason}`);
+      } else if (!opts.quiet) {
+        toast("📐 当前图纸方向已正置，无需旋转");
+      }
+      return { rotated: changed, deg: finalDeg, baseDeg, fineAdj, reason };
+    } catch (e) {
+      return { rotated: false, deg: cs.left.rot || 0, reason: "分析失败：" + e.message };
+    }
+  }
+
+  // 离线几何特征对齐 + 可选多模态 Vision AI 方向对齐（专门应对斜放双方形/倒角歧义）
+  async function alignShotToBlueprintAsync() {
+    const v = activeView();
+    if (!v?.right?.src) { toast("请先在右侧载入实测截图"); return; }
+    if (!hasBlueprint()) { toast("请先载入左侧客户图纸后再执行方向对齐"); return; }
+    const btn = $("btnAiAlignOri");
+    if (btn) { btn.disabled = true; btn.textContent = "对齐分析中…"; }
+    try {
+      // 1. 先确保左侧图纸横向摆正
+      await autoDeskewBlueprintAsync(cs.left.src, { quiet: true, silentUndo: true });
+
+      // 2. 层 1：离线几何主轴 PCA + 内部亮孔非对称偏置分析
+      const shotImg = await loadHtmlImageAsync(v.right.src);
+      const sw = shotImg.naturalWidth || 1, sh = shotImg.naturalHeight || 1;
+      const dw = 400, dh = Math.max(80, Math.round(sh * (dw / sw)));
+      const cv = document.createElement("canvas");
+      cv.width = dw; cv.height = dh;
+      const ctx = cv.getContext("2d");
+      ctx.drawImage(shotImg, 0, 0, dw, dh);
+      const rgba = ctx.getImageData(0, 0, dw, dh).data;
+      const gray = new Uint8Array(dw * dh);
+      for (let i = 0; i < dw * dh; i++) {
+        gray[i] = Math.round(0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]);
+      }
+
+      // 漫水剔除远心暗角外框，提取背光零件剪影主轴角
+      const outer = new Uint8Array(dw * dh);
+      const q = new Int32Array(dw * dh);
+      let qh = 0, qt = 0;
+      const push = idx => { if (!outer[idx] && gray[idx] < 110) { outer[idx] = 1; q[qt++] = idx; } };
+      for (let x = 0; x < dw; x++) { push(x); push((dh - 1) * dw + x); }
+      for (let y = 0; y < dh; y++) { push(y * dw); push(y * dw + dw - 1); }
+      while (qh < qt) {
+        const cur = q[qh++], x = cur % dw, y = (cur - x) / dw;
+        if (x > 0) push(cur - 1);
+        if (x + 1 < dw) push(cur + 1);
+        if (y > 0) push(cur - dw);
+        if (y + 1 < dh) push(cur + dw);
+      }
+
+      let cnt = 0, sx = 0, sy = 0;
+      const pts = [];
+      for (let y = 2; y < dh - 2; y++) {
+        for (let x = 2; x < dw - 2; x++) {
+          const i = y * dw + x;
+          if (!outer[i] && gray[i] < 105) {
+            cnt++; sx += x; sy += y;
+            if ((cnt & 1) === 0) pts.push(x, y);
+          }
+        }
+      }
+      let offDeg = 0;
+      if (cnt >= 35) {
+        const mx = sx / cnt, my = sy / cnt;
+        let xx = 0, yy = 0, xy = 0;
+        for (let i = 0; i < pts.length; i += 2) {
+          const ux = pts[i] - mx, uy = pts[i + 1] - my;
+          xx += ux * ux; yy += uy * uy; xy += ux * uy;
+        }
+        const pcaRad = 0.5 * Math.atan2(2 * xy, xx - yy);
+        const pcaDeg = pcaRad * 180 / Math.PI;
+        if (Math.abs(pcaDeg) >= 2 && Math.abs(pcaDeg) <= 88) {
+          offDeg = Number((-pcaDeg).toFixed(1));
+        }
+      }
+
+      // 3. 若用户配置了非离线多模态 AI（且有 Key），构造并排方向参考图请求 Vision AI 判别 180°/双孔方向
+      await loadAiConfig();
+      const cfg = aiState.config;
+      const isVisionReady = cfg && cfg.provider !== "offline" && aiIsConfigured(cfg) && /gpt-4o|gemini|vl|claude|vision/i.test(cfg.model || "");
+      if (isVisionReady && !bridge) {
+        // 浏览器兜底直接走离线结果
+      }
+      if (isVisionReady) {
+        const bpImg = await loadHtmlImageAsync(cs.left.src);
+        const sideCv = document.createElement("canvas");
+        sideCv.width = 1120; sideCv.height = 520;
+        const sctx = sideCv.getContext("2d");
+        sctx.fillStyle = "#ffffff";
+        sctx.fillRect(0, 0, 1120, 520);
+        const drawFit = (im, x, y, w, h, rotDeg, bg) => {
+          sctx.save();
+          sctx.fillStyle = bg;
+          sctx.fillRect(x, y, w, h);
+          sctx.translate(x + w / 2, y + h / 2);
+          sctx.rotate((rotDeg || 0) * Math.PI / 180);
+          const r = (Math.abs(rotDeg || 0) * Math.PI) / 180;
+          const bw = im.naturalWidth * Math.abs(Math.cos(r)) + im.naturalHeight * Math.abs(Math.sin(r));
+          const bh = im.naturalWidth * Math.abs(Math.sin(r)) + im.naturalHeight * Math.abs(Math.cos(r));
+          const f = Math.min((w - 24) / Math.max(1, bw), (h - 24) / Math.max(1, bh));
+          sctx.drawImage(im, (-im.naturalWidth * f) / 2, (-im.naturalHeight * f) / 2, im.naturalWidth * f, im.naturalHeight * f);
+          sctx.restore();
+        };
+        drawFit(bpImg, 16, 44, 530, 456, cs.left.rot || 0, "#f8fafc");
+        drawFit(shotImg, 574, 44, 530, 456, v.right.rot || 0, "#0d1116");
+        sctx.fillStyle = "#111315"; sctx.font = "bold 16px sans-serif";
+        sctx.fillText(`LEFT: 图纸 (当前 ${cs.left.rot || 0}° · 目标正向横置)`, 20, 28);
+        sctx.fillText(`RIGHT: 实拍工件 (当前 ${v.right.rot || 0}° · 需对齐到 LEFT)`, 578, 28);
+        const pairUrl = sideCv.toDataURL("image/jpeg", 0.80);
+        const prompt = "你是精密光学计量视觉对齐助手。左图是工程图纸，右图是实拍背光工件。请重点辨认非对称孔位/大小方孔/倒角/斜放双矩形朝向，只返回一个合法 JSON 对象，字段为 {\"blueprintRotDelta\":0,\"shotRotDelta\":0,\"flipX\":false,\"confidence\":0.85,\"reason\":\"简短中文原因\"}，其中角度取值范围 -180~180（顺时针为正）。";
+        const aiRes = await new Promise(resolve => {
+          const cid = "ori_" + Date.now();
+          let buf = "";
+          const prevCb = window.__oriAlignHook;
+          const finish = (ok, txt) => {
+            window.__oriAlignHook = prevCb;
+            resolve({ ok, txt });
+          };
+          window.__oriAlignHook = { cid, onDelta: d => { buf += d; }, onDone: () => finish(true, buf), onErr: m => finish(false, m) };
+          const msgs = [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: pairUrl } }] }];
+          if (bridge) {
+            bridgeRequest({ type: "aiChatStart", chatId: cid, config: cfg, messages: msgs }, 25000).then(r => { if (!r || !r.ok) finish(false, r?.message || "请求失败"); });
+          } else {
+            fetch(aiNormalizeChatEndpoint(cfg.baseUrl), {
+              method: "POST",
+              headers: { "Content-Type": "application/json", ...(cfg.apiKey ? { Authorization: "Bearer " + cfg.apiKey } : {}) },
+              body: JSON.stringify({ model: cfg.model, messages: msgs, stream: false })
+            }).then(r => r.json()).then(j => finish(true, j?.choices?.[0]?.message?.content || "")).catch(e => finish(false, e.message));
+          }
+          setTimeout(() => finish(false, "timeout"), 28000);
+        });
+        if (aiRes.ok && aiRes.txt) {
+          const m = aiRes.txt.match(/\{[\s\S]*\}/);
+          if (m) {
+            try {
+              const j = JSON.parse(m[0]);
+              if (Math.abs(Number(j.blueprintRotDelta) || 0) >= 1) setLeftRot((cs.left.rot || 0) + Number(j.blueprintRotDelta), { recordUndo: false });
+              if (Math.abs(Number(j.shotRotDelta) || 0) >= 0.5) setRightRot((v.right.rot || 0) + Number(j.shotRotDelta));
+              if (j.flipX === true && !v.right.flipX) { v.right.flipX = true; updateTransforms(); }
+              toast(`✨ Vision AI 已完成方向对齐（置信度 ${Math.round((j.confidence || 0.8) * 100)}%）：${j.reason || ""}`);
+              return;
+            } catch {}
+          }
+        }
+      }
+
+      if (Math.abs(offDeg) >= 1.5) {
+        setRightRot(offDeg);
+        toast(`📐 已用离线主轴几何旋平实拍工件（${offDeg}°）；若遇双斜方形 180° 镜像，请在右上「AI 助手」接入多模态模型精校`);
+      } else {
+        toast("📐 图纸与工件主轴均已水平正置；若需判别 180° 对称孔位朝向，请在「AI 助手」配置视觉模型或点右侧「↻ 姿态」微调");
+      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "AI 对齐方向"; }
+    }
   }
 
   function computeTwoPointAlignment(applyToView = true) {
@@ -1797,7 +2195,12 @@
     let maxTrials = 0;
 
     if (stdRowIdx >= 0 && rows[stdRowIdx].length >= 4) {
-      const nameRow = rows[Math.max(0, stdRowIdx - 1)];
+      // 优先选择含「元素名称」的行（兼容二次元表格：第1行 元素名称 Y距离1/直径1，第2行 尺寸名称 Y距离/直径，第3行 标准值）
+      let nameRowIdx = Math.max(0, stdRowIdx - 1);
+      for (let r = stdRowIdx - 1; r >= 0; r--) {
+        if (/元素名称/i.test(rows[r].join("|"))) { nameRowIdx = r; break; }
+      }
+      const nameRow = rows[nameRowIdx];
       const stdRow = rows[stdRowIdx];
       const upRow = upRowIdx >= 0 ? rows[upRowIdx] : [];
       const lowRow = lowRowIdx >= 0 ? rows[lowRowIdx] : [];
@@ -1815,7 +2218,7 @@
       if (nameRow && nameRow !== stdRow) {
         let lblCol = -1;
         for (let c = 0; c < nameRow.length; c++) {
-          if (/^(内容|项目|名称|特征|尺寸|Item|Name|Feature)$/i.test(nameRow[c])) lblCol = c;
+          if (/^(元素名称|尺寸名称|内容|项目|名称|特征|尺寸|类别|类型|Item|Name|Feature|Type|Category)$/i.test(nameRow[c])) lblCol = c;
           else if (lblCol < 0 && /^(序号|No\.?|Index)$/i.test(nameRow[c])) lblCol = c;
         }
         if (lblCol >= 0) nameStartCol = lblCol + 1;
@@ -1957,8 +2360,9 @@
      5.5 闪测仪 .jx 程序文件纯本地 XML 解析、自动关联表格与一键生成检测项
      ======================================================================== */
   const JX_COLORS = {
-    Line: "#33d17a", Distance: "#ffa500", Angle: "#00e5ff", Point: "#ff5252",
-    Circle: "#33d17a", Arc: "#33d17a", Ellipse: "#33d17a", Rectangle: "#33d17a", Ring: "#33d17a"
+    Line: "#33d17a", Distance: "#ffa500", XDistance: "#ffa500", YDistance: "#ffa500",
+    Angle: "#00e5ff", Point: "#ff5252",
+    Circle: "#33d17a", Arc: "#33d17a", CircleArc: "#33d17a", Ellipse: "#33d17a", Rectangle: "#33d17a", Ring: "#33d17a"
   };
 
   function jxDirectChild(el, tag) {
@@ -2021,12 +2425,18 @@
 
     const elements = [];
     const scaleSamples = [];
-    let maxX = 0, maxY = 0;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const ctrlBrand = (doc.querySelector("SavedControllerBrand")?.textContent || "").trim();
+    const is2dCmm = /uwc/i.test(ctrlBrand);
 
     drawNodes.forEach((el, idx) => {
       const id = parseInt(jxTextOf(el, "id", String(idx + 1)), 10) || (idx + 1);
       const type = jxTextOf(el, "graphicType", "Unknown");
-      const name = jxTextOf(el, "name", `元素${id}`);
+      const rawName = jxTextOf(el, "name", `元素${id}`);
+      // 去除二次元/闪测仪名称尾部自带的实测数字（如 "Y距离1  17.5364" → baseName="Y距离1"）
+      const nameValMatch = rawName.match(/^(.+?)\s{2,}([+-]?\d+(?:\.\d+)?)\s*(?:mm|°)?$/i);
+      const name = nameValMatch ? nameValMatch[1].trim() : rawName;
+      const nameEmbeddedVal = nameValMatch ? Number(nameValMatch[2]) : null;
       const points = [];
       const lp = jxDirectChild(el, "listPoint");
       if (lp) {
@@ -2034,6 +2444,8 @@
           const x = Number(jxTextOf(pt, "X", "0")) || 0;
           const y = Number(jxTextOf(pt, "Y", "0")) || 0;
           points.push({ x: +x.toFixed(3), y: +y.toFixed(3) });
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
           if (x > maxX) maxX = x;
           if (y > maxY) maxY = y;
         });
@@ -2062,14 +2474,16 @@
       const endRadian = jxScalarOf(el, "endRadian");
       const angleDeg = Number(jxTextOf(el, "AxisAngleDegrees", "0")) || 0;
 
-      if (type === "Circle" && points.length >= 1 && radius) {
+      if ((type === "Circle" || type === "CircleArc") && points.length >= 1 && radius) {
+        minX = Math.min(minX, points[0].x - radius);
+        minY = Math.min(minY, points[0].y - radius);
         maxX = Math.max(maxX, points[0].x + radius);
         maxY = Math.max(maxY, points[0].y + radius);
       }
 
       // 几何锚点与像素测值
       let cx = 0, cy = 0, pxVal = null;
-      if (type === "Circle" && points.length >= 1) {
+      if ((type === "Circle" || type === "CircleArc") && points.length >= 1) {
         cx = points[0].x; cy = points[0].y;
         if (radius != null && radius > 0) pxVal = +(radius * 2).toFixed(3);
       } else if (points.length >= 2) {
@@ -2077,7 +2491,7 @@
         cy = points.reduce((s, p) => s + p.y, 0) / points.length;
         if (type === "Line" && points.length === 2) {
           pxVal = +Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y).toFixed(3);
-        } else if (type === "Distance" && points.length >= 4) {
+        } else if ((type === "Distance" || type === "XDistance" || type === "YDistance") && points.length >= 4) {
           const l1 = Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
           const l2 = Math.hypot(points[3].x - points[2].x, points[3].y - points[2].y);
           pxVal = +((l1 + l2) / 2).toFixed(3);
@@ -2087,7 +2501,7 @@
       }
 
       // 关联 ProcessListModelInfo 真实毫米值 & 标定反推
-      const proc = procByName.get(name) || procById.get(id) || null;
+      const proc = procByName.get(rawName) || procByName.get(name) || procById.get(id) || null;
       let primary = null;
       if (proc && proc.metrics.length) {
         primary = proc.metrics.find(m => m.selected && !["X", "Y", "Z", "Points"].includes(m.key));
@@ -2104,8 +2518,8 @@
         }
       }
       // distanceName 文本中提取数值（如 "距离1  79.1165"）
-      let labelVal = null;
-      if (labels[0]) {
+      let labelVal = nameEmbeddedVal;
+      if (labelVal == null && labels[0]) {
         const lm = labels[0].match(/([+-]?\d+(?:\.\d+)?)\s*(?:mm|°)?\s*$/i);
         if (lm) labelVal = Number(lm[1]);
       }
@@ -2139,15 +2553,519 @@
       scaleSamples.sort((a, b) => a - b);
       mmPerPx = +scaleSamples[Math.floor(scaleSamples.length / 2)].toFixed(7);
     }
-    // 推断原始坐标系尺寸
+    // 解析 ProjectDataInfo > Tasks 模板示教锚点（RingCircle / LineInRect），用于当 drawListInfo 保存的是最后一次任意角度测量位姿时，
+    // 精准反求「末次测量位姿 → 模板示教位姿」的 2D 刚体变换 (R, t)
+    const taskAnchors = new Map();
+    doc.querySelectorAll("ProjectDataInfo > Tasks > MeasureTaskDto").forEach(t => {
+      const tid = parseInt(jxTextOf(t, "Id", "0"), 10);
+      const ttype = jxTextOf(t, "Type", "");
+      if (tid <= 0) return;
+      if (ttype === "RingCircle") {
+        const x = Number(jxTextOf(t, "RingCenterColOriginal", "0")), y = Number(jxTextOf(t, "RingCenterRowOriginal", "0"));
+        if (x > 0 && y > 0) taskAnchors.set(tid, { x, y, w: 4 });
+      } else if (ttype === "LineInRect") {
+        const x = Number(jxTextOf(t, "LineInRectCol", "0")), y = Number(jxTextOf(t, "LineInRectRow", "0"));
+        if (x > 0 && y > 0) taskAnchors.set(tid, { x, y, w: 1 });
+      }
+    });
+    const rigidPairs = [];
+    for (const el of elements) {
+      const ta = taskAnchors.get(el.id);
+      if (!ta) continue;
+      if (el.type === "Circle" && el.points.length >= 1) rigidPairs.push({ src: el.points[0], dst: ta, w: 4 });
+      else if (el.type === "Line" && el.points.length >= 2) {
+        rigidPairs.push({ src: { x: (el.points[0].x + el.points[1].x) / 2, y: (el.points[0].y + el.points[1].y) / 2 }, dst: ta, w: 1 });
+      }
+    }
+    const tplXform = fitJxRigid2D(rigidPairs);
+
+    // 推断原始坐标系尺寸（区分闪测仪 1:1 全景像素 vs 二次元 UWC4000 大行程机台拼接坐标）
+    const hasBounds = Number.isFinite(minX) && Number.isFinite(maxX) && maxX > minX;
+    const isStageCoords = hasBounds && (is2dCmm || minX < -300 || minY < -300 || maxX > Math.max(refWHint, 5472) * 1.15 || maxY > Math.max(refHHint, 3648) * 1.15);
     let refW = 5472, refH = 3648;
-    if (refWHint > 0 && refHHint > 0 && maxX <= refWHint * 1.05 && maxY <= refHHint * 1.05) {
+    let worldSpanText = "";
+
+    // 二次元（Uwc4000 等大行程机台）：drawListInfo 仅存各特征拍照时的局部相机像素（不含 XY 机台行程），
+    // 真实全局工件坐标保存在 ProcessListModelInfo（毫米 X/Y/R/Length/Dir + Coordinates 基准变换）中，按其精准重建 1:1 CAD 全景！
+    let rebuiltWorldMm = false;
+    if (isStageCoords && procById.size > 0) {
+      const mVal = (proc, key) => {
+        const hit = proc?.metrics?.find(m => m.key === key);
+        return hit && Number.isFinite(hit.value) ? hit.value : null;
+      };
+      // 查找工件坐标系建立节点（坐标1 / Coordinates）
+      let coordId = -1, origX = 0, origY = 0, coordAngRad = 0;
+      for (const el of elements) {
+        if (el.type === "Coordinates") {
+          const pr = procById.get(el.id);
+          const ox = mVal(pr, "X"), oy = mVal(pr, "Y"), oa = mVal(pr, "Angle");
+          if (ox != null && oy != null) {
+            coordId = el.id; origX = ox; origY = oy;
+            coordAngRad = ((oa || 0) * Math.PI) / 180;
+            break;
+          }
+        }
+      }
+      const toWorkpieceMm = (id, x, y) => {
+        if (coordId > 0 && id < coordId) {
+          const dx = x - origX, dy = y - origY;
+          const ca = Math.cos(-coordAngRad), sa = Math.sin(-coordAngRad);
+          return { x: dx * ca - dy * sa, y: dx * sa + dy * ca };
+        }
+        return { x, y };
+      };
+      const toWorkpieceDirRad = (id, dirDeg) => {
+        let d = (dirDeg || 0) * Math.PI / 180;
+        if (coordId > 0 && id < coordId) d -= coordAngRad;
+        return d;
+      };
+
+      const worldGeomById = new Map();
+      let wMinX = Infinity, wMinY = Infinity, wMaxX = -Infinity, wMaxY = -Infinity;
+      const pushWB = (x, y) => {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+        if (x < wMinX) wMinX = x; if (x > wMaxX) wMaxX = x;
+        if (y < wMinY) wMinY = y; if (y > wMaxY) wMaxY = y;
+      };
+
+      // 第一遍：按 ProcessListModelInfo 真实毫米坐标重建所有基础几何元素（圆 / 圆弧 / 直线 / 点 / 坐标）
+      for (const el of elements) {
+        const pr = procById.get(el.id);
+        if (!pr) continue;
+        // 坐标系节点本身即工件基准原点 (0, 0)，不能留作机台绝对坐标以免拉爆工件包围盒！
+        if (el.type === "Coordinates") {
+          worldGeomById.set(el.id, { kind: "Coordinates", cx: 0, cy: 0, pts: [{ x: 0, y: 0 }] });
+          continue;
+        }
+        const px = mVal(pr, "X"), py = mVal(pr, "Y");
+        if (px == null || py == null) continue;
+        const wp = toWorkpieceMm(el.id, px, py);
+        // CAD 世界坐标系 Y 轴朝上，画布 Y 轴朝下，取 wy = -wp.y
+        const wx = wp.x, wy = -wp.y;
+        if (el.type === "Circle" || el.type === "CircleArc") {
+          const rMm = mVal(pr, "R") ?? (mVal(pr, "D") != null ? mVal(pr, "D") / 2 : null);
+          if (rMm != null && rMm > 0) {
+            worldGeomById.set(el.id, { kind: el.type, cx: wx, cy: wy, r: rMm, pts: [{ x: wx, y: wy }] });
+            pushWB(wx - rMm, wy - rMm); pushWB(wx + rMm, wy + rMm);
+          }
+        } else if (el.type === "Line") {
+          const lenMm = mVal(pr, "Length") ?? 10;
+          const dirRad = toWorkpieceDirRad(el.id, mVal(pr, "Dir") ?? 0);
+          const hx = (lenMm / 2) * Math.cos(dirRad), hy = -(lenMm / 2) * Math.sin(dirRad);
+          const p0 = { x: wx - hx, y: wy - hy }, p1 = { x: wx + hx, y: wy + hy };
+          worldGeomById.set(el.id, { kind: "Line", cx: wx, cy: wy, pts: [p0, p1], dirRad });
+          pushWB(p0.x, p0.y); pushWB(p1.x, p1.y);
+        } else if (el.type === "Point") {
+          worldGeomById.set(el.id, { kind: el.type, cx: wx, cy: wy, pts: [{ x: wx, y: wy }] });
+          pushWB(wx, wy);
+        }
+      }
+
+      if (worldGeomById.size >= 3 && Number.isFinite(wMinX) && wMaxX > wMinX) {
+        rebuiltWorldMm = true;
+        const bwMm = Math.max(1, wMaxX - wMinX), bhMm = Math.max(1, wMaxY - wMinY);
+        worldSpanText = `${bwMm.toFixed(1)} × ${bhMm.toFixed(1)} mm`;
+        refW = 1600; refH = 1100;
+        const padX = 160, padY = 140;
+        const sc = Math.min((refW - padX * 2) / bwMm, (refH - padY * 2) / bhMm);
+        const ox = (refW - bwMm * sc) / 2 - wMinX * sc;
+        const oy = (refH - bhMm * sc) / 2 - wMinY * sc;
+        const mapW = p => ({ x: +(p.x * sc + ox).toFixed(2), y: +(p.y * sc + oy).toFixed(2) });
+
+        // 更新所有基础几何元素坐标到 1600×1100 统一工件坐标系
+        for (const el of elements) {
+          const wg = worldGeomById.get(el.id);
+          if (!wg) continue;
+          el.points = wg.pts.map(mapW);
+          const mc = mapW({ x: wg.cx, y: wg.cy });
+          el.cx = mc.x; el.cy = mc.y;
+          if (wg.r != null) el.radius = +(wg.r * sc).toFixed(2);
+          // ProcessListModelInfo 未保存圆弧起止角，重置为整圆参考避免弧角错误
+          if (el.type === "CircleArc") { el.startRadian = null; el.endRadian = null; }
+        }
+
+        // 第二遍：按 ParentsIDs 在统一毫米坐标系中精准重建所有距离 / 直径 / 半径 / 角度标注
+        for (const el of elements) {
+          if (worldGeomById.has(el.id)) continue;
+          const pIds = el.parents || [];
+          const gA = pIds.length >= 1 ? worldGeomById.get(pIds[0]) : null;
+          const gB = pIds.length >= 2 ? worldGeomById.get(pIds[1]) : null;
+          if (gA && gB) {
+            const a = mapW({ x: gA.cx, y: gA.cy }), b = mapW({ x: gB.cx, y: gB.cy });
+            if (el.type === "YDistance") {
+              const mx = +((a.x + b.x) / 2).toFixed(2);
+              // 若父特征是基准水平线（如构造线1），取另一父特征的 X 坐标做垂线
+              const useX = (gA.kind === "Line" && gB.kind !== "Line") ? b.x : ((gB.kind === "Line" && gA.kind !== "Line") ? a.x : mx);
+              el.points = [{ x: useX, y: a.y }, { x: useX, y: b.y }];
+              el.cx = useX; el.cy = +((a.y + b.y) / 2).toFixed(2);
+            } else if (el.type === "XDistance") {
+              const my = +((a.y + b.y) / 2).toFixed(2);
+              const useY = (gA.kind === "Line" && gB.kind !== "Line") ? b.y : ((gB.kind === "Line" && gA.kind !== "Line") ? a.y : my);
+              el.points = [{ x: a.x, y: useY }, { x: b.x, y: useY }];
+              el.cx = +((a.x + b.x) / 2).toFixed(2); el.cy = useY;
+            } else {
+              el.points = [a, b];
+              el.cx = +((a.x + b.x) / 2).toFixed(2); el.cy = +((a.y + b.y) / 2).toFixed(2);
+            }
+          } else if (gA) {
+            const a = mapW({ x: gA.cx, y: gA.cy });
+            el.points = [a];
+            el.cx = a.x; el.cy = a.y;
+          }
+        }
+      }
+    }
+
+    if (isStageCoords && !rebuiltWorldMm) {
+      // 兜底：若 .jx 不含 ProcessListModelInfo 毫米坐标，则按原包围盒归一化到 1600×1100
+      refW = 1600; refH = 1100;
+      const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+      const pad = 110;
+      const sc = Math.min((refW - pad * 2) / bw, (refH - pad * 2) / bh);
+      const ox = (refW - bw * sc) / 2 - minX * sc;
+      const oy = (refH - bh * sc) / 2 - minY * sc;
+      for (const el of elements) {
+        el.points = (el.points || []).map(p => ({ x: +(p.x * sc + ox).toFixed(2), y: +(p.y * sc + oy).toFixed(2) }));
+        el.cx = +(el.cx * sc + ox).toFixed(2);
+        el.cy = +(el.cy * sc + oy).toFixed(2);
+        if (el.radius != null) el.radius = +(el.radius * sc).toFixed(2);
+        if (el.radius1 != null) el.radius1 = +(el.radius1 * sc).toFixed(2);
+        if (el.radius2 != null) el.radius2 = +(el.radius2 * sc).toFixed(2);
+      }
+    } else if (!isStageCoords && refWHint > 0 && refHHint > 0 && maxX <= refWHint * 1.05 && maxY <= refHHint * 1.05) {
       refW = refWHint; refH = refHHint;
-    } else if (maxX > 5472 || maxY > 3648) {
+    } else if (!isStageCoords && hasBounds && (maxX > 5472 || maxY > 3648)) {
       refW = Math.ceil(maxX * 1.05); refH = Math.ceil(maxY * 1.05);
     }
 
-    return { name: fileName || "program.jx", refW, refH, mmPerPx, showLayer: true, showLabels: true, elements };
+    return { name: fileName || "program.jx", refW, refH, mmPerPx, is2dCmm, isStageCoords, worldSpanText, tplXform, showLayer: true, showLabels: true, elements };
+  }
+
+  function fitJxRigid2D(pairs) {
+    if (!pairs || pairs.length < 2) return null;
+    let sw = 0, sx = 0, sy = 0, tx = 0, ty = 0;
+    for (const p of pairs) {
+      const w = p.w || 1;
+      sw += w; sx += w * p.src.x; sy += w * p.src.y; tx += w * p.dst.x; ty += w * p.dst.y;
+    }
+    sx /= sw; sy /= sw; tx /= sw; ty /= sw;
+    let cSum = 0, sSum = 0;
+    for (const p of pairs) {
+      const w = p.w || 1;
+      const ax = p.src.x - sx, ay = p.src.y - sy;
+      const bx = p.dst.x - tx, by = p.dst.y - ty;
+      cSum += w * (ax * bx + ay * by);
+      sSum += w * (ax * by - ay * bx);
+    }
+    const ang = Math.atan2(sSum, cSum);
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    return { ang, ca, sa, tx: tx - (ca * sx - sa * sy), ty: ty - (sa * sx + ca * sy) };
+  }
+
+  // 闪测仪 .jx 矢量自动刚体配准到实测底图（解决 drawListInfo 保存末次运行随机角度/平移导致与 相机1.bmp 错位的问题）
+  async function autoAlignJxToShotAsync(jx, imgSrc, view) {
+    if (!jx || jx.isStageCoords || !jx.elements?.length || !imgSrc) return false;
+    if (jx._alignedToSrc === imgSrc) return false;
+    try {
+      const img = await loadHtmlImageAsync(imgSrc);
+      const W = img.naturalWidth || img.width || 0;
+      const H = img.naturalHeight || img.height || 0;
+      if (W < 200 || H < 200) return false;
+
+      // 采样 .jx 中所有真实几何元素（圆周与直线段，不含尺寸标注偏移线）
+      const samples = [];
+      for (const e of jx.elements) {
+        if ((e.type === "Circle" || e.type === "CircleArc") && e.points?.length >= 1 && e.radius > 2) {
+          const cx = e.points[0].x, cy = e.points[0].y, r = e.radius;
+          for (let k = 0; k < 24; k++) {
+            const a = (k / 24) * Math.PI * 2;
+            samples.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), w: 1.5 });
+          }
+        } else if (e.type === "Line" && e.points?.length >= 2) {
+          const p0 = e.points[0], p1 = e.points[1];
+          for (let k = 0; k <= 10; k++) {
+            const t = k / 10;
+            samples.push({ x: p0.x + (p1.x - p0.x) * t, y: p0.y + (p1.y - p0.y) * t, w: 1.0 });
+          }
+        }
+      }
+      if (samples.length < 8) return false;
+
+      const dw = 684, dh = Math.max(120, Math.round(H * (dw / W)));
+      const sx = dw / W, sy = dh / H;
+      const cv = document.createElement("canvas");
+      cv.width = dw; cv.height = dh;
+      const ctx = cv.getContext("2d");
+      ctx.drawImage(img, 0, 0, dw, dh);
+      const rgba = ctx.getImageData(0, 0, dw, dh).data;
+
+      const gray = new Uint8Array(dw * dh);
+      for (let i = 0; i < dw * dh; i++) {
+        gray[i] = Math.round(0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]);
+      }
+
+      // 从四边漫水填充排除远心镜头圆形黑色暗角边框，只保留背光视野内的工件剪影
+      const outer = new Uint8Array(dw * dh);
+      const q = new Int32Array(dw * dh);
+      let qh = 0, qt = 0;
+      const pushOuter = idx => { if (!outer[idx] && gray[idx] < 115) { outer[idx] = 1; q[qt++] = idx; } };
+      for (let x = 0; x < dw; x++) { pushOuter(x); pushOuter((dh - 1) * dw + x); }
+      for (let y = 0; y < dh; y++) { pushOuter(y * dw); pushOuter(y * dw + dw - 1); }
+      while (qh < qt) {
+        const cur = q[qh++];
+        const x = cur % dw, y = (cur - x) / dw;
+        if (x > 0) pushOuter(cur - 1);
+        if (x + 1 < dw) pushOuter(cur + 1);
+        if (y > 0) pushOuter(cur - dw);
+        if (y + 1 < dh) pushOuter(cur + dw);
+      }
+
+      // 计算视野内暗色工件质心与主轴角（兼容无 Tasks 模板锚点的旧 .jx）
+      let fgCnt = 0, fgSumX = 0, fgSumY = 0;
+      const fgPts = [];
+      for (let y = 2; y < dh - 2; y++) {
+        for (let x = 2; x < dw - 2; x++) {
+          const i = y * dw + x;
+          if (!outer[i] && gray[i] < 110) {
+            fgCnt++; fgSumX += x; fgSumY += y;
+            if ((fgCnt & 3) === 0) fgPts.push(x, y);
+          }
+        }
+      }
+      if (fgCnt < 40) return false; // 非暗轮廓背光图，跳过自动吸附以免误伤
+      const bmpCx = (fgSumX / fgCnt) / sx, bmpCy = (fgSumY / fgCnt) / sy;
+
+      let bxx = 0, byy = 0, bxy = 0;
+      const bmx = fgSumX / fgCnt, bmy = fgSumY / fgCnt;
+      for (let i = 0; i < fgPts.length; i += 2) {
+        const ux = fgPts[i] - bmx, uy = fgPts[i + 1] - bmy;
+        bxx += ux * ux; byy += uy * uy; bxy += ux * uy;
+      }
+      const bmpPcaAng = 0.5 * Math.atan2(2 * bxy, bxx - byy);
+
+      let gCx = 0, gCy = 0, gW = 0;
+      for (const p of samples) { gCx += p.x * p.w; gCy += p.y * p.w; gW += p.w; }
+      gCx /= gW; gCy /= gW;
+      let gxx = 0, gyy = 0, gxy = 0;
+      for (const p of samples) {
+        const ux = p.x - gCx, uy = p.y - gCy;
+        gxx += ux * ux * p.w; gyy += uy * uy * p.w; gxy += ux * uy * p.w;
+      }
+      const jxPcaAng = 0.5 * Math.atan2(2 * gxy, gxx - gyy);
+
+      // 构造多尺度平滑边缘能量图（严格屏蔽外部黑角边缘）
+      const edge0 = new Float32Array(dw * dh);
+      for (let y = 2; y < dh - 2; y++) {
+        for (let x = 2; x < dw - 2; x++) {
+          const i = y * dw + x;
+          if (outer[i] || outer[i - 1] || outer[i + 1] || outer[i - dw] || outer[i + dw]) continue;
+          const mag = Math.hypot(gray[i + 1] - gray[i - 1], gray[i + dw] - gray[i - dw]);
+          if (mag > 45) edge0[i] = Math.min(255, mag);
+        }
+      }
+      const blurMap = (src, rad) => {
+        const tmp = new Float32Array(dw * dh), out = new Float32Array(dw * dh), k = 2 * rad + 1;
+        for (let y = 0; y < dh; y++) {
+          let acc = 0, row = y * dw;
+          for (let x = 0; x < dw; x++) {
+            if (x === 0) { for (let dx = -rad; dx <= rad; dx++) acc += src[row + Math.max(0, Math.min(dw - 1, dx))]; }
+            else { acc += src[row + Math.min(dw - 1, x + rad)] - src[row + Math.max(0, x - rad - 1)]; }
+            tmp[row + x] = acc / k;
+          }
+        }
+        for (let x = 0; x < dw; x++) {
+          let acc = 0;
+          for (let y = 0; y < dh; y++) {
+            if (y === 0) { for (let dy = -rad; dy <= rad; dy++) acc += tmp[Math.max(0, Math.min(dh - 1, dy)) * dw + x]; }
+            else { acc += tmp[Math.min(dh - 1, y + rad) * dw + x] - tmp[Math.max(0, y - rad - 1) * dw + x]; }
+            out[y * dw + x] = acc / k;
+          }
+        }
+        return out;
+      };
+      const edgeCoarse = blurMap(blurMap(edge0, 9), 9);
+      const edgeMid = blurMap(edge0, 3);
+      const edgeFine = blurMap(edge0, 1);
+
+      const evalScore = (map, ang, tx, ty) => {
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        let sum = 0, wsum = 0;
+        for (const p of samples) {
+          const ix = Math.round((ca * p.x - sa * p.y + tx) * sx);
+          const iy = Math.round((sa * p.x + ca * p.y + ty) * sy);
+          if (ix >= 1 && ix < dw - 1 && iy >= 1 && iy < dh - 1) sum += map[iy * dw + ix] * p.w;
+          wsum += p.w;
+        }
+        return sum / Math.max(1, wsum);
+      };
+
+      const idFineScore = evalScore(edgeFine, 0, 0, 0);
+      const cands = [{ ang: 0, tx: 0, ty: 0 }];
+      const pushPoseAtBmpCenter = a => {
+        const ca = Math.cos(a), sa = Math.sin(a);
+        cands.push({ ang: a, tx: bmpCx - (ca * gCx - sa * gCy), ty: bmpCy - (sa * gCx + ca * gCy) });
+      };
+      if (jx.tplXform) {
+        cands.push({ ang: jx.tplXform.ang, tx: jx.tplXform.tx, ty: jx.tplXform.ty });
+        pushPoseAtBmpCenter(jx.tplXform.ang);
+        pushPoseAtBmpCenter(jx.tplXform.ang + Math.PI);
+      }
+      pushPoseAtBmpCenter(bmpPcaAng - jxPcaAng);
+      pushPoseAtBmpCenter(bmpPcaAng - jxPcaAng + Math.PI);
+
+      let best = { ang: 0, tx: 0, ty: 0, score: evalScore(edgeCoarse, 0, 0, 0) };
+      for (const c of cands) {
+        const ca0 = Math.cos(c.ang), sa0 = Math.sin(c.ang);
+        const curCx = ca0 * gCx - sa0 * gCy + c.tx, curCy = sa0 * gCx + ca0 * gCy + c.ty;
+        for (let daDeg = -6; daDeg <= 6; daDeg += 2) {
+          const a = c.ang + daDeg * Math.PI / 180;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const bTx = curCx - (ca * gCx - sa * gCy), bTy = curCy - (sa * gCx + ca * gCy);
+          for (let dx = -160; dx <= 160; dx += 32) {
+            for (let dy = -160; dy <= 160; dy += 32) {
+              const sc = evalScore(edgeCoarse, a, bTx + dx, bTy + dy);
+              if (sc > best.score) best = { ang: a, tx: bTx + dx, ty: bTy + dy, score: sc };
+            }
+          }
+        }
+      }
+
+      const refine = (cur, map, rPos, stepPos, rAngDeg, stepAngDeg) => {
+        let b = { ...cur, score: evalScore(map, cur.ang, cur.tx, cur.ty) };
+        const ca0 = Math.cos(cur.ang), sa0 = Math.sin(cur.ang);
+        const curCx = ca0 * gCx - sa0 * gCy + cur.tx, curCy = sa0 * gCx + ca0 * gCy + cur.ty;
+        for (let da = -rAngDeg; da <= rAngDeg + 1e-6; da += stepAngDeg) {
+          const a = cur.ang + da * Math.PI / 180;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const bTx = curCx - (ca * gCx - sa * gCy), bTy = curCy - (sa * gCx + ca * gCy);
+          for (let dx = -rPos; dx <= rPos; dx += stepPos) {
+            for (let dy = -rPos; dy <= rPos; dy += stepPos) {
+              const sc = evalScore(map, a, bTx + dx, bTy + dy);
+              if (sc > b.score) b = { ang: a, tx: bTx + dx, ty: bTy + dy, score: sc };
+            }
+          }
+        }
+        return b;
+      };
+      best = refine(best, edgeMid, 40, 8, 2.0, 0.5);
+      best = refine(best, edgeFine, 12, 2, 0.8, 0.2);
+
+      jx._alignedToSrc = imgSrc;
+      jx.refW = W;
+      jx.refH = H;
+
+      // 若原始坐标已经贴合工件边缘（误差极小），保持原坐标不动；仅在明显错位且新配准显著更优时应用刚体变换
+      const shouldApply = !(idFineScore >= 40 && idFineScore >= best.score * 0.85) && best.score >= 30 && best.score >= idFineScore + 15;
+      if (shouldApply) {
+        const ca = Math.cos(best.ang), sa = Math.sin(best.ang);
+        const xformPt = p => ({ x: +(ca * p.x - sa * p.y + best.tx).toFixed(2), y: +(sa * p.x + ca * p.y + best.ty).toFixed(2) });
+        for (const el of jx.elements) {
+          el.points = (el.points || []).map(xformPt);
+          const nc = xformPt({ x: el.cx || 0, y: el.cy || 0 });
+          el.cx = nc.x; el.cy = nc.y;
+          if (el.startRadian != null) el.startRadian = +(el.startRadian + best.ang).toFixed(6);
+          if (el.endRadian != null) el.endRadian = +(el.endRadian + best.ang).toFixed(6);
+        }
+        jx.alignInfo = {
+          applied: true,
+          angDeg: +(best.ang * 180 / Math.PI).toFixed(2),
+          tx: +best.tx.toFixed(1),
+          ty: +best.ty.toFixed(1),
+          beforeScore: +idFineScore.toFixed(1),
+          afterScore: +best.score.toFixed(1)
+        };
+      }
+
+      // 将拖出视野/暗角外的 X距离 / Y距离 / 距离标注线沿真实测量法线平稳收回视野内，避开黑色工件剪影与已有尺寸线，保持 100% 真实投影轴向与长度！
+      normalizeJxCadBars(jx, W, H, { dw, dh, sx, sy, gray, outer });
+
+      // 同步刷新本面已关联该 .jx 的标点坐标
+      if (view && Array.isArray(view.items)) {
+        for (const it of view.items) {
+          if (it.jxId) {
+            const el = jx.elements.find(e => e.id === it.jxId);
+            if (el) it.rightPin = jxElemToRightPin(el, jx, W, H);
+          }
+        }
+      }
+      return shouldApply;
+    } catch {
+      return false;
+    }
+  }
+
+  // 二次元大行程 .jx 矢量自动生成暗场 CAD 全览底图（使全部测点、放大切片与 H5 交互 1:1 落位）
+  function renderJxWireframeDataUrl(jx) {
+    if (!jx || !jx.elements?.length) return "";
+    const W = jx.refW || 1600, H = jx.refH || 1100;
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext("2d");
+    // 精密暗场光学网格背景
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(148,163,184,0.09)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= W; x += 80) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y <= H; y += 80) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+    // 先绘基础轮廓元素（线/圆/圆弧），再绘尺寸标注线
+    const geomEls = jx.elements.filter(e => !/Distance|Angle|Coordinates/i.test(e.type));
+    const dimEls = jx.elements.filter(e => /Distance|Angle/i.test(e.type));
+
+    for (const e of geomEls) {
+      const pts = e.points || [];
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.6;
+      if ((e.type === "Circle" || e.type === "CircleArc") && pts.length >= 1 && e.radius > 0) {
+        ctx.beginPath();
+        if (e.type === "CircleArc" && e.startRadian != null && e.endRadian != null) {
+          ctx.arc(pts[0].x, pts[0].y, e.radius, e.startRadian, e.endRadian);
+        } else {
+          ctx.arc(pts[0].x, pts[0].y, e.radius, 0, Math.PI * 2);
+        }
+        ctx.stroke();
+        // 圆心十字
+        ctx.strokeStyle = "rgba(56,189,248,0.5)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x - 8, pts[0].y); ctx.lineTo(pts[0].x + 8, pts[0].y);
+        ctx.moveTo(pts[0].x, pts[0].y - 8); ctx.lineTo(pts[0].x, pts[0].y + 8);
+        ctx.stroke();
+      } else if (pts.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+      }
+    }
+    for (const e of dimEls) {
+      const pts = e.points || [];
+      ctx.strokeStyle = "rgba(251,191,36,0.55)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([7, 5]);
+      if (pts.length >= 4) {
+        ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[1].x, pts[1].y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pts[2].x, pts[2].y); ctx.lineTo(pts[3].x, pts[3].y); ctx.stroke();
+      } else if (pts.length >= 2) {
+        ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+
+    // 左上角专业图框角标
+    const titleStr = `二次元全视野测量矢量图 · ${jx.name}${jx.worldSpanText ? ` · ${jx.worldSpanText}` : ""} (${jx.elements.length} 特征)`;
+    ctx.fillStyle = "rgba(15,23,42,0.88)";
+    ctx.fillRect(24, 20, Math.min(W - 48, Math.max(460, titleStr.length * 13 + 36)), 42);
+    ctx.strokeStyle = "rgba(56,189,248,0.45)";
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(24, 20, Math.min(W - 48, Math.max(460, titleStr.length * 13 + 36)), 42);
+    ctx.fillStyle = "#93c5fd";
+    ctx.font = "bold 16px 'Microsoft YaHei', sans-serif";
+    ctx.fillText(titleStr, 38, 46);
+    return cv.toDataURL("image/png");
   }
 
   function jxFormatVal(elem, jx) {
@@ -2160,10 +3078,174 @@
     return elem.label || "—";
   }
 
+  function normalizeJxCadBars(jx, rw, rh, fovMask = null) {
+    if (!jx || jx.isStageCoords || !Array.isArray(jx.elements)) return;
+    const W = Math.max(1, rw || jx.refW || 5472), H = Math.max(1, rh || jx.refH || 3648);
+    const isOuterPx = (x, y) => {
+      if (!fovMask) return Math.hypot(x - W * 0.5, y - H * 0.5) > Math.max(W, H) * 0.415;
+      const gx = Math.round(x * fovMask.sx), gy = Math.round(y * fovMask.sy);
+      if (gx < 4 || gx >= fovMask.dw - 4 || gy < 4 || gy >= fovMask.dh - 4) return true;
+      return fovMask.outer[gy * fovMask.dw + gx] === 1;
+    };
+    const inBrightFov = q => {
+      if (!q || q.x < W * 0.04 || q.x > W * 0.96 || q.y < H * 0.04 || q.y > H * 0.96) return false;
+      if (!fovMask) return Math.hypot(q.x - W * 0.5, q.y - H * 0.5) <= Math.max(W, H) * 0.405;
+      const gx = Math.round(q.x * fovMask.sx), gy = Math.round(q.y * fovMask.sy);
+      const r = 6;
+      if (gx < r || gx >= fovMask.dw - r || gy < r || gy >= fovMask.dh - r) return false;
+      const { dw, outer } = fovMask;
+      return !outer[gy * dw + gx]
+        && !outer[(gy - r) * dw + gx] && !outer[(gy + r) * dw + gx]
+        && !outer[gy * dw + (gx - r)] && !outer[gy * dw + (gx + r)];
+    };
+    const isStageBright = (x, y) => {
+      if (!fovMask) return true;
+      const gx = Math.round(x * fovMask.sx), gy = Math.round(y * fovMask.sy);
+      const { dw, dh, gray, outer } = fovMask;
+      if (gx < 2 || gx >= dw - 2 || gy < 2 || gy >= dh - 2) return false;
+      for (let dy = -2; dy <= 2; dy += 2) {
+        for (let dx = -2; dx <= 2; dx += 2) {
+          const i = (gy + dy) * dw + (gx + dx);
+          if (outer[i] || gray[i] < 130) return false;
+        }
+      }
+      return true;
+    };
+    const ccw = (a, b, c) => (c.y - a.y) * (b.x - a.x) - (b.y - a.y) * (c.x - a.x);
+    const segIntersects = (a, b, c, d) => {
+      const d1 = ccw(a, b, c), d2 = ccw(a, b, d), d3 = ccw(c, d, a), d4 = ccw(c, d, b);
+      return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+    };
+    const ptSegDist = (p, a, b) => {
+      const vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy;
+      if (l2 < 1e-6) return Math.hypot(p.x - a.x, p.y - a.y);
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / l2));
+      return Math.hypot(p.x - (a.x + vx * t), p.y - (a.y + vy * t));
+    };
+    const segSegDist = (a, b, c, d) => segIntersects(a, b, c, d) ? 0
+      : Math.min(ptSegDist(a, c, d), ptSegDist(b, c, d), ptSegDist(c, a, b), ptSegDist(d, a, b));
+
+    const maxCleanClear = Math.max(880, Math.min(W, H) * 0.25);
+    const placed = [];
+    const needFix = [];
+
+    for (const el of jx.elements) {
+      if (!/Distance/i.test(el.type || "") || !Array.isArray(el.points) || el.points.length < 4) continue;
+      const [p0, p1, p2, p3] = el.points;
+      const d23 = Math.hypot(p3.x - p2.x, p3.y - p2.y);
+      if (d23 < 2) continue;
+      const ux = (p3.x - p2.x) / d23, uy = (p3.y - p2.y) / d23;
+      const nx = -uy, ny = ux;
+      const proj = Math.abs((p1.x - p0.x) * ux + (p1.y - p0.y) * uy);
+      if (Math.abs(proj - d23) > Math.max(10, d23 * 0.08)) continue;
+
+      const s0 = p0.x * nx + p0.y * ny;
+      const s1 = p1.x * nx + p1.y * ny;
+      const sBar = p2.x * nx + p2.y * ny;
+      const sMin = Math.min(s0, s1), sMax = Math.max(s0, s1), sMid = (s0 + s1) / 2;
+      const sign = sBar >= sMid ? 1 : -1;
+      const outerS = sign > 0 ? sMax : sMin;
+      const clearDist = Math.abs(sBar - outerS);
+
+      if (inBrightFov(p2) && inBrightFov(p3) && clearDist >= 14 && clearDist <= maxCleanClear) {
+        el.cx = +((p2.x + p3.x) / 2).toFixed(2);
+        el.cy = +((p2.y + p3.y) / 2).toFixed(2);
+        placed.push({ a: p2, b: p3, mid: { x: el.cx, y: el.cy } });
+        continue;
+      }
+      needFix.push({ el, p0, p1, d23, nx, ny, s0, s1, sMin, sMax, sMid, sign, outerS });
+    }
+
+    // 按尺寸跨度由短到长依次排布，短尺寸贴近特征、长尺寸自然错层外排，与机械工程图规范一致
+    needFix.sort((a, b) => a.d23 - b.d23);
+    for (const item of needFix) {
+      const { el, p0, p1, nx, ny, s0, s1, sMin, sMax, sMid, sign, outerS } = item;
+      const oppS = sign > 0 ? sMin : sMax;
+      const mkBar = sLine => [
+        { x: +(p0.x + (sLine - s0) * nx).toFixed(2), y: +(p0.y + (sLine - s0) * ny).toFixed(2) },
+        { x: +(p1.x + (sLine - s1) * nx).toFixed(2), y: +(p1.y + (sLine - s1) * ny).toFixed(2) }
+      ];
+      const offsets = [130, 195, 260, 330, 410, 495, 585, 680, 775, 860];
+      const cands = [];
+      for (const c of offsets) cands.push({ s: outerS + sign * c, sameSide: true });
+      for (const c of offsets) cands.push({ s: oppS - sign * c, sameSide: false });
+      for (const t of [0.15, 0.30, 0.50, 0.70, 0.85]) cands.push({ s: sMin + (sMax - sMin) * t, sameSide: false });
+
+      let bestBar = null, bestScore = -1e12;
+      for (const cand of cands) {
+        const [q0, q1] = mkBar(cand.s);
+        if (!inBrightFov(q0) || !inBrightFov(q1)) continue;
+        let hitVignette = false, brightHits = 0;
+        const N = 12;
+        for (let k = 0; k <= N; k++) {
+          const t = k / N;
+          const px = q0.x + (q1.x - q0.x) * t, py = q0.y + (q1.y - q0.y) * t;
+          if (isOuterPx(px, py)) { hitVignette = true; break; }
+          if (isStageBright(px, py)) brightHits++;
+        }
+        if (hitVignette) continue;
+        const brightFrac = brightHits / (N + 1);
+        const mid = { x: (q0.x + q1.x) / 2, y: (q0.y + q1.y) / 2 };
+        const midBright = isStageBright(mid.x, mid.y) ? 1 : 0;
+
+        let crossCnt = 0, nearPen = 0;
+        for (const pb of placed) {
+          if (segIntersects(q0, q1, pb.a, pb.b)) crossCnt++;
+          const dSeg = segSegDist(q0, q1, pb.a, pb.b);
+          if (dSeg < 170) nearPen += (170 - dSeg) / 170;
+          const dMid = Math.hypot(mid.x - pb.mid.x, mid.y - pb.mid.y);
+          if (dMid < 220) nearPen += (220 - dMid) / 220;
+        }
+        const avgExt = (Math.hypot(q0.x - p0.x, q0.y - p0.y) + Math.hypot(q1.x - p1.x, q1.y - p1.y)) * 0.5;
+        const score = brightFrac * 460 + midBright * 90 - crossCnt * 580 - nearPen * 290 - avgExt * 0.08 + (cand.sameSide ? 28 : 0);
+        if (score > bestScore) { bestScore = score; bestBar = [q0, q1]; }
+      }
+      if (!bestBar) bestBar = mkBar(sMid);
+      el.points[2] = bestBar[0];
+      el.points[3] = bestBar[1];
+      el.cx = +((bestBar[0].x + bestBar[1].x) / 2).toFixed(2);
+      el.cy = +((bestBar[0].y + bestBar[1].y) / 2).toFixed(2);
+      placed.push({ a: bestBar[0], b: bestBar[1], mid: { x: el.cx, y: el.cy } });
+    }
+  }
+
+  function isCleanJxCadBar(elem, rw, rh) {
+    if (!elem || !/Distance/i.test(elem.type || "") || !Array.isArray(elem.points) || elem.points.length < 4) return false;
+    const [p0, p1, p2, p3] = elem.points;
+    const inSafe = p => p && p.x >= rw * 0.04 && p.x <= rw * 0.96 && p.y >= rh * 0.04 && p.y <= rh * 0.96;
+    if (!inSafe(p2) || !inSafe(p3)) return false;
+    const d23 = Math.hypot(p3.x - p2.x, p3.y - p2.y);
+    if (d23 < 2) return false;
+    const ux = (p3.x - p2.x) / d23, uy = (p3.y - p2.y) / d23;
+    const nx = -uy, ny = ux;
+    // 校验 [p2, p3] 长度严格等于 [p0, p1] 在标注轴向上的真实投影长度（同时兼容斜距 Distance、轴向 XDistance 与 YDistance！）
+    const proj = Math.abs((p1.x - p0.x) * ux + (p1.y - p0.y) * uy);
+    if (Math.abs(proj - d23) > Math.max(10, d23 * 0.08)) return false;
+    const s0 = p0.x * nx + p0.y * ny, s1 = p1.x * nx + p1.y * ny, sBar = p2.x * nx + p2.y * ny;
+    const outerS = sBar >= (s0 + s1) / 2 ? Math.max(s0, s1) : Math.min(s0, s1);
+    const clearDist = Math.abs(sBar - outerS);
+    const maxClear = Math.max(960, Math.min(rw, rh) * 0.28);
+    if (clearDist > maxClear) return false;
+    return true;
+  }
+
   function jxElemToRightPin(elem, jx, imgW, imgH) {
     const rw = Math.max(1, (jx && jx.refW) || imgW || 5472);
     const rh = Math.max(1, (jx && jx.refH) || imgH || 3648);
-    if ((elem.type === "Line" || elem.type === "Distance") && elem.points && elem.points.length >= 2) {
+    const isDist = elem.type === "Distance" || elem.type === "XDistance" || elem.type === "YDistance";
+    if (isDist && isCleanJxCadBar(elem, rw, rh)) {
+      // 标准 CAD 错层尺寸线：编号圆牌落在清晰的错层标注线 [p2, p3] 上，并保存工件真实边缘锚点 [p0, p1] 绘制精密尺寸界线
+      const [p0, p1, p2, p3] = elem.points;
+      return {
+        type: "line",
+        u1: clamp(p2.x / rw, 0.005, 0.995), v1: clamp(p2.y / rh, 0.005, 0.995),
+        u2: clamp(p3.x / rw, 0.005, 0.995), v2: clamp(p3.y / rh, 0.005, 0.995),
+        a1u: clamp(p0.x / rw, 0.005, 0.995), a1v: clamp(p0.y / rh, 0.005, 0.995),
+        a2u: clamp(p1.x / rw, 0.005, 0.995), a2v: clamp(p1.y / rh, 0.005, 0.995),
+        jxId: elem.id, jxName: elem.name
+      };
+    }
+    if ((elem.type === "Line" || isDist) && elem.points && elem.points.length >= 2) {
       const p1 = elem.points[0], p2 = elem.points[1];
       return {
         type: "line",
@@ -2181,24 +3263,72 @@
   }
 
   function normMatchKey(s) {
-    return String(s || "").trim().toLowerCase().replace(/^尺寸\s*/, "").replace(/[\s_\-()（）ΦφR]/g, "");
+    return String(s || "").trim().replace(/\s{2,}[+-]?\d+(?:\.\d+)?\s*(?:mm|°)?$/i, "").toLowerCase().replace(/^尺寸\s*/, "").replace(/[\s_\-()（）ΦφR]/g, "");
   }
 
   function autoMatchJxToItems(view, showToast = false) {
     if (!view || !view.jx || !view.jx.elements?.length || !view.items?.length) return 0;
     const elems = view.jx.elements;
+    const usedIds = new Set(view.items.filter(x => x.jxId).map(x => x.jxId));
     let matched = 0;
+
+    // 别名转换（闪测仪/二次元常见：表格叫 直径1/半径1，.jx 元素叫 圆1/圆弧1）
+    const aliasKeys = raw => {
+      const k = normMatchKey(raw);
+      const out = [k];
+      const mDia = k.match(/^直径(\d+)$/);
+      if (mDia) out.push("圆" + mDia[1]);
+      const mRad = k.match(/^半径(\d+)$/);
+      if (mRad) { out.push("圆弧" + mRad[1]); out.push("圆" + mRad[1]); }
+      return out;
+    };
+
+    const pickCategoryOk = (itemName, elemType) => {
+      if (/直径/i.test(itemName)) return elemType === "Circle" || elemType === "CircleArc";
+      if (/半径/i.test(itemName)) return elemType === "CircleArc" || elemType === "Arc" || elemType === "Circle";
+      if (/角度/i.test(itemName)) return elemType === "Angle";
+      if (/x距离/i.test(itemName)) return elemType === "XDistance" || elemType === "Distance";
+      if (/y距离/i.test(itemName)) return elemType === "YDistance" || elemType === "Distance";
+      if (/距离/i.test(itemName)) return elemType === "Distance" || elemType === "XDistance" || elemType === "YDistance" || elemType === "Line";
+      return elemType !== "Coordinates";
+    };
+
     for (const it of view.items) {
       if (it.jxId && it.rightPin) continue;
-      const kItem = normMatchKey(it.name);
-      let hit = elems.find(e => e.name === it.name)
-        || elems.find(e => kItem && normMatchKey(e.name) === kItem)
-        || elems.find(e => kItem && e.label && normMatchKey(e.label).includes(kItem));
+      const keys = aliasKeys(it.name);
+      const kItem = keys[0];
+      // 1) 精确名 / 归一化名（去尾部测量值）匹配
+      let hit = elems.find(e => !usedIds.has(e.id) && e.name === it.name)
+        || elems.find(e => !usedIds.has(e.id) && kItem && normMatchKey(e.name) === kItem)
+        || elems.find(e => !usedIds.has(e.id) && kItem && e.label && normMatchKey(e.label).includes(kItem));
+
+      // 2) 同类别 + 数值近邻匹配（例如 直径1=7.5152 匹配 圆3 mmVal=7.5152）
+      const refVal = it.nom || it.actual;
+      if (!hit && refVal != null && Math.abs(refVal) > 0.01) {
+        const tol = Math.max(0.05, Math.abs(refVal) * 0.005);
+        let best = null, bestDiff = Infinity;
+        for (const e of elems) {
+          if (usedIds.has(e.id) || !pickCategoryOk(it.name, e.type)) continue;
+          const ev = e.mmVal ?? e.mmStd;
+          if (ev == null) continue;
+          const d = Math.abs(ev - refVal);
+          if (d <= tol && d < bestDiff) { bestDiff = d; best = e; }
+        }
+        if (best) hit = best;
+      }
+
+      // 3) 别名匹配（直径1 → 圆1，半径1 → 圆弧1）
+      if (!hit && keys.length > 1) {
+        hit = elems.find(e => !usedIds.has(e.id) && keys.slice(1).includes(normMatchKey(e.name)));
+      }
+
+      // 4) 纯数字序号兜底
       if (!hit && /^\d+$/.test(kItem)) {
         const num = parseInt(kItem, 10);
-        hit = elems.find(e => e.id === num || normMatchKey(e.name).endsWith(String(num)));
+        hit = elems.find(e => !usedIds.has(e.id) && (e.id === num || normMatchKey(e.name).endsWith(String(num))));
       }
       if (hit) {
+        usedIds.add(hit.id);
         it.rightPin = jxElemToRightPin(hit, view.jx, view.right.w, view.right.h);
         it.shotId = view.activeShotId || "";
         it.jxId = hit.id;
@@ -2247,7 +3377,7 @@
     toast(`已从 ${jx.name} 一键生成并绑定 ${created.length} 个检测项`);
   }
 
-  function applyImportedJxText(xmlText, fileName) {
+  async function applyImportedJxText(xmlText, fileName) {
     const v = activeView();
     try {
       const parsed = parseJxXmlText(xmlText, fileName, v.right.w, v.right.h);
@@ -2256,18 +3386,35 @@
         return;
       }
       v.jx = parsed;
+      if (parsed.isStageCoords) {
+        const wfUrl = renderJxWireframeDataUrl(parsed);
+        if (wfUrl) {
+          const wfName = `二次元全视野矢量图_${parsed.name}.png`;
+          let wfEntry = v.shots.find(s => s.name === wfName);
+          if (wfEntry) { wfEntry.src = wfUrl; wfEntry.w = parsed.refW; wfEntry.h = parsed.refH; }
+          else { wfEntry = { id: "sh" + (++cs.seq) + "_wf", src: wfUrl, name: wfName, w: parsed.refW, h: parsed.refH }; v.shots.unshift(wfEntry); }
+          v.activeShotId = wfEntry.id; v.right.src = wfEntry.src; v.right.name = wfEntry.name; v.right.w = wfEntry.w; v.right.h = wfEntry.h;
+        }
+      } else if (v.right.src) {
+        await autoAlignJxToShotAsync(v.jx, v.right.src, v);
+      }
+      if (parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
+        cs.meta.model = "JX-EC3020";
+        syncModelPickerUi(cs.meta.model);
+      }
       cs.selectedJxId = null;
       const autoCnt = autoMatchJxToItems(v, false);
       renderAll();
       recordHistory(`导入 .jx 程序（${parsed.elements.length} 矢量）`);
       scheduleAutoSave();
+      const alignHint = v.jx?.alignInfo?.applied ? ` · 已自动刚体贴合工件(${v.jx.alignInfo.angDeg}°)` : "";
       const calHint = parsed.mmPerPx > 0 ? ` · 自动标定 ${parsed.mmPerPx.toFixed(5)} mm/px` : "";
       if (autoCnt > 0) {
-        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${calHint}），并自动关联 ${autoCnt} 项表格尺寸！`);
+        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${alignHint}${calHint}），并自动关联 ${autoCnt} 项表格尺寸！`);
       } else if (v.items.length === 0) {
-        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${calHint}）· 点图上绿色矢量可查看，或点「④ .jx」一键生成检测项`);
+        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${alignHint}${calHint}）· 点图上绿色矢量可查看，或点「按 .jx 生成」`);
       } else {
-        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${calHint}）· 点击图上绿色矢量即可原地绑定表格尺寸`);
+        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${alignHint}${calHint}）· 点击图上绿色矢量即可原地绑定表格尺寸`);
       }
     } catch (err) {
       toast("解析 .jx 失败：" + err.message);
@@ -2314,14 +3461,18 @@
     v.right.src = entry.src;
     v.right.name = entry.name;
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       entry.w = v.right.w = img.naturalWidth || 1000;
       entry.h = v.right.h = img.naturalHeight || 750;
       if (v.jx && v.jx.elements?.length) {
-        const mx = Math.max(0, ...v.jx.elements.map(e => e.cx || 0));
-        const my = Math.max(0, ...v.jx.elements.map(e => e.cy || 0));
-        if (mx <= v.right.w * 1.05 && my <= v.right.h * 1.05) {
-          v.jx.refW = v.right.w; v.jx.refH = v.right.h;
+        if (!v.jx.isStageCoords) {
+          await autoAlignJxToShotAsync(v.jx, v.right.src, v);
+        } else {
+          const mx = Math.max(0, ...v.jx.elements.map(e => e.cx || 0));
+          const my = Math.max(0, ...v.jx.elements.map(e => e.cy || 0));
+          if (mx <= v.right.w * 1.05 && my <= v.right.h * 1.05) {
+            v.jx.refW = v.right.w; v.jx.refH = v.right.h;
+          }
         }
       }
       v.align = null;
@@ -2339,14 +3490,20 @@
   function loadBlueprintImage(src, name, onDone, recordUndo = true) {
     cs.left.src = src;
     cs.left.name = name || "客户图纸";
+    cs.left.rot = 0;
+    cs.left.flipX = false;
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       cs.left.w = img.naturalWidth || 1000;
       cs.left.h = img.naturalHeight || 750;
       cs.views.forEach(v => { v.align = null; v.leftCam = null; });
       cs.pendingPin = null; cs.ghostPin = null;
       renderAll();
-      requestAnimationFrame(() => { fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
+      if (cs.left.h > cs.left.w * 1.10 && !/示例-正侧双视图/.test(cs.left.name || "")) {
+        await autoDeskewBlueprintAsync(src, { silentUndo: true });
+      } else {
+        requestAnimationFrame(() => { fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
+      }
       if (recordUndo) recordHistory(`载入客户图纸：${cs.left.name}`);
       scheduleAutoSave();
       if (typeof onDone === "function") onDone();
@@ -2444,6 +3601,453 @@
     toast(`【${v.name}】已导入 ${r.count} 项${r.maxTrials >= 2 ? ` × ${r.maxTrials} 次` : ""}${jxMatched > 0 ? ` · 已自动关联 ${jxMatched} 项 .jx 矢量！` : " · 直接在图上点击即可弹窗绑定尺寸"}`);
   }
 
+  /* ========================================================================
+     5.5 素材文件夹一键选择 / 重新扫描 / 拖入文件夹智能归类
+     ======================================================================== */
+  const RX_SAMPLE_PHOTO = /(实物|样品|样件|外观|实拍|产品照|照片|sample|photo|product|real)/i;
+  const RX_BLUEPRINT_IMG = /(图纸|气泡|工程图|蓝图|尺寸图|图档|cad|dwg|drawing|blueprint|spec)/i;
+  const IGNORED_SUBDIRS = new Set(["output", "export", "exports", "report", "reports", "报告", "导出", "输出", "backup", "bak", "old", "历史", "node_modules", "__macosx", "temp", "tmp"]);
+
+  function probeImgDimensions(src) {
+    return new Promise(resolve => {
+      if (!src) return resolve({ w: 0, h: 0 });
+      const img = new Image();
+      img.onload = () => resolve({ w: img.naturalWidth || 1000, h: img.naturalHeight || 750 });
+      img.onerror = () => resolve({ w: 0, h: 0 });
+      img.src = src;
+    });
+  }
+
+  async function pickMaterialFolder() {
+    closeAllPopovers(false);
+    if (bridge) {
+      const btn = $("btnPickFolder");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await bridgeRequest({ type: "pickFolder", initialDir: cs.folderScan?.path || "" });
+        if (res && res.ok) {
+          await applyScannedFolderPayload(res);
+        } else if (res && !res.cancelled && res.message) {
+          toast("扫描文件夹失败：" + res.message);
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+      return;
+    }
+    $("inFolder")?.click();
+  }
+
+  async function rescanMaterialFolder() {
+    closeAllPopovers(false);
+    const dir = cs.folderScan?.path || "";
+    if (!bridge || !dir) return pickMaterialFolder();
+    const btn = $("btnRescanFolder");
+    if (btn) btn.disabled = true;
+    try {
+      const res = await bridgeRequest({ type: "scanFolder", folderPath: dir });
+      if (res && res.ok) {
+        await applyScannedFolderPayload(res, { isRescan: true });
+      } else {
+        toast((res && res.message) || "重新扫描失败，请重新选择文件夹");
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function revealMaterialFolder() {
+    const dir = cs.folderScan?.path || "";
+    if (!bridge || !dir) return;
+    const res = await bridgeRequest({ type: "revealFolder", folderPath: dir });
+    if (res && !res.ok && res.message) toast(res.message);
+  }
+
+  async function applyScannedFolderPayload(res, opts = {}) {
+    if (!res || !res.ok) return;
+    const prevPath = cs.folderScan?.path || "";
+    const prevName = cs.folderScan?.name || "";
+    const isSameFolder = !!(opts.isRescan || (prevPath && res.folderPath && prevPath.toLowerCase() === res.folderPath.toLowerCase()));
+    cs.folderScan = {
+      path: res.folderPath || "",
+      name: res.folderName || "素材文件夹",
+      matchedCount: Number(res.matchedCount) || 0,
+      ignoredFiles: Array.isArray(res.ignoredFiles) ? res.ignoredFiles : [],
+      multiFace: !!res.multiFace
+    };
+
+    // 若项目尚未自定义命名（或沿用上一个文件夹自动命名），自动同步新文件夹名称
+    const wasAutoTitle = !cs.title || cs.title === "未命名检测报告" || (prevName && cs.title === `${prevName} 检测报告`);
+    if (cs.folderScan.name && wasAutoTitle) {
+      cs.title = `${cs.folderScan.name} 检测报告`;
+    }
+
+    // 1. 共享客户工程图纸
+    if (res.blueprint && res.blueprint.ok && res.blueprint.src) {
+      const bp = res.blueprint;
+      const unchangedBp = isSameFolder && cs.left.name === bp.fileName && cs.left.src;
+      if (!unchangedBp) {
+        cs.left.diskPath = bp.path || "";
+        cs.left.pdfPages = bp.pdfPages || 1;
+        cs.left.pdfPage = 0;
+        cs.left._pdfB64 = "";
+        cs.left.src = bp.src;
+        cs.left.name = bp.fileName || "客户图纸";
+        const dim = (bp.width > 0 && bp.height > 0) ? { w: bp.width, h: bp.height } : await probeImgDimensions(bp.src);
+        cs.left.w = dim.w || 1000;
+        cs.left.h = dim.h || 750;
+      }
+    }
+
+    // 2. 各测量面素材导入（支持单面平铺 & 多面子文件夹）
+    const facesIn = Array.isArray(res.faces) ? res.faces : [];
+    const importedViews = [];
+    const projectWasBlank = cs.views.length === 1 && !cs.views[0].right.src && cs.views[0].items.length === 0 && !cs.views[0].jx;
+
+    if (res.multiFace && facesIn.length > 0 && (projectWasBlank || !isSameFolder)) {
+      const nextViews = [];
+      for (const f of facesIn) {
+        const fname = (f.name || "").trim() || `面${nextViews.length + 1}`;
+        const existing = isSameFolder ? cs.views.find(x => x.name === fname) : null;
+        nextViews.push({ face: f, view: existing || createView(fname) });
+      }
+      cs.views = nextViews.map(x => x.view);
+      for (const { face, view } of nextViews) {
+        await populateViewFromScan(view, face, isSameFolder);
+        importedViews.push(view);
+      }
+    } else if (facesIn.length > 0) {
+      for (let i = 0; i < facesIn.length; i++) {
+        const f = facesIn[i];
+        let tv = null;
+        if (f.name) {
+          tv = cs.views.find(x => x.name === f.name);
+          if (!tv) {
+            if (i === 0 && projectWasBlank) { tv = cs.views[0]; tv.name = f.name; }
+            else { tv = createView(f.name); cs.views.push(tv); }
+          }
+        } else {
+          tv = activeView();
+        }
+        await populateViewFromScan(tv, f, isSameFolder);
+        importedViews.push(tv);
+      }
+    }
+
+    if (importedViews.length) {
+      cs.activeViewId = importedViews[0].id;
+      const av = activeView();
+      if ($("tablePaste")) $("tablePaste").value = av.rawTableText || "";
+    }
+
+    renderAll();
+    renderLabSampleStrip();
+    requestAnimationFrame(() => {
+      if (hasBlueprint()) fitPane("left");
+      if (activeView().right.src) fitPane("right");
+      updateTransforms();
+    });
+    recordHistory(`${opts.isRescan ? "重新扫描" : "导入"}素材文件夹：${cs.folderScan.name}`);
+    scheduleAutoSave();
+
+    const vr = getViewReadiness(activeView());
+    const missNames = vr.missing.map(m => m.short).join("、");
+    if (vr.ready) {
+      toast(`✅ 已从「${cs.folderScan.name}」自动识别 ${cs.folderScan.matchedCount} 个文件${cs.folderScan.multiFace ? `（${importedViews.length} 个面）` : ""}，必需素材已齐备！`);
+    } else if (cs.folderScan.matchedCount === 0) {
+      toast(`⚠ 「${cs.folderScan.name}」中未找到可识别的检测素材，请参考下方清单放入截图与数据表`);
+    } else {
+      toast(`📂 已扫描「${cs.folderScan.name}」（识别 ${cs.folderScan.matchedCount} 个文件），还缺必需项：${missNames}`);
+    }
+  }
+
+  async function populateViewFromScan(tv, f, isSameFolder) {
+    // 2.1 实测截图
+    const shotsIn = Array.isArray(f.shots) ? f.shots : [];
+    if (shotsIn.length > 0) {
+      if (!isSameFolder && tv.shots.length > 0) {
+        tv.shots = [];
+        tv.activeShotId = "";
+        tv.right = { src: "", name: "", w: 0, h: 0, tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
+      }
+      for (const sh of shotsIn) {
+        if (!sh || !sh.src) continue;
+        const dim = (sh.width > 0 && sh.height > 0) ? { w: sh.width, h: sh.height } : await probeImgDimensions(sh.src);
+        let entry = tv.shots.find(s => s.name === sh.fileName);
+        if (entry) {
+          entry.src = sh.src;
+          if (dim.w > 0) { entry.w = dim.w; entry.h = dim.h; }
+        } else {
+          entry = {
+            id: "sh" + (++cs.seq) + "_" + Math.random().toString(36).slice(2, 5),
+            src: sh.src,
+            name: sh.fileName || `${tv.name}截图_${tv.shots.length + 1}.png`,
+            w: dim.w || 1000,
+            h: dim.h || 750
+          };
+          tv.shots.push(entry);
+        }
+      }
+      const activeShot = tv.shots.find(s => s.id === tv.activeShotId) || tv.shots[0];
+      if (activeShot) {
+        tv.activeShotId = activeShot.id;
+        tv.right.src = activeShot.src;
+        tv.right.name = activeShot.name;
+        tv.right.w = activeShot.w || 1000;
+        tv.right.h = activeShot.h || 750;
+      }
+    }
+
+    // 2.2 闪测 / 二次元 .jx 程序
+    if (f.jx && f.jx.text) {
+      try {
+        const parsed = parseJxXmlText(f.jx.text, f.jx.fileName || "program.jx", tv.right.w, tv.right.h);
+        if (parsed.elements.length > 0) {
+          tv.jx = parsed;
+          // 二次元机台大行程坐标：自动生成暗场 CAD 全览矢量图作为主标注底图（原显微镜局部 BMP 保留在多图列表中随时切换）
+          if (parsed.isStageCoords) {
+            const wfUrl = renderJxWireframeDataUrl(parsed);
+            if (wfUrl) {
+              const wfName = `二次元全视野矢量图_${parsed.name}.png`;
+              let wfEntry = tv.shots.find(s => s.name === wfName);
+              if (wfEntry) {
+                wfEntry.src = wfUrl; wfEntry.w = parsed.refW; wfEntry.h = parsed.refH;
+              } else {
+                wfEntry = { id: "sh" + (++cs.seq) + "_wf", src: wfUrl, name: wfName, w: parsed.refW, h: parsed.refH };
+                tv.shots.unshift(wfEntry);
+              }
+              tv.activeShotId = wfEntry.id;
+              tv.right.src = wfEntry.src;
+              tv.right.name = wfEntry.name;
+              tv.right.w = wfEntry.w;
+              tv.right.h = wfEntry.h;
+            }
+          } else if (tv.right.src) {
+            await autoAlignJxToShotAsync(tv.jx, tv.right.src, tv);
+          }
+          if (parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
+            cs.meta.model = "JX-EC3020";
+            syncModelPickerUi(cs.meta.model);
+            if (!cs.meta.cycle || cs.meta.cycle === "2.4 s / 件") cs.meta.cycle = "自动编程扫描（约 15–30 s / 件）";
+          }
+        }
+      } catch {}
+    }
+
+    // 2.3 实测数据表格（若重新扫描且表内容未变，保留原有标点不重置）
+    if (f.table && f.table.text) {
+      const sameTable = isSameFolder && tv.items.length > 0 && tv.rawTableText === f.table.text;
+      if (!sameTable) {
+        const r = parseTableIntoView(tv, f.table.text, true);
+        if (r.ok) {
+          const sheetTag = f.table.sheetName ? ` (${f.table.sheetName})` : "";
+          tv.tableName = `${f.table.fileName || "实测数据表"}${sheetTag}`;
+        }
+      }
+    }
+
+    // 2.4 若同时有 .jx 与表格，自动匹配矢量层
+    if (tv.jx && tv.items.length > 0) autoMatchJxToItems(tv, false);
+
+    // 2.5 样品实物照
+    if (f.samplePhoto && f.samplePhoto.src) {
+      tv.samplePhoto = f.samplePhoto.src;
+      tv.samplePhotoName = f.samplePhoto.fileName || `${tv.name}样品实物照`;
+    }
+  }
+
+  function computeBrowserDrawingScore(dataUrl) {
+    return new Promise(resolve => {
+      const im = new Image();
+      im.onload = () => {
+        try {
+          const W = 120, H = 90;
+          const cv = document.createElement("canvas");
+          cv.width = W; cv.height = H;
+          const ctx = cv.getContext("2d");
+          ctx.drawImage(im, 0, 0, W, H);
+          const d = ctx.getImageData(0, 0, W, H).data;
+          let sumL = 0, vBright = 0, dark = 0, total = W * H;
+          for (let i = 0; i < d.length; i += 4) {
+            const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            sumL += l;
+            if (l >= 195) vBright++;
+            else if (l <= 75) dark++;
+          }
+          resolve((sumL / total) + (100 * vBright / total) * 1.5 - (100 * dark / total) * 2.0);
+        } catch { resolve(150); }
+      };
+      im.onerror = () => resolve(150);
+      im.src = dataUrl;
+    });
+  }
+
+  async function scanBrowserEntriesToPayload(items, rootFolderName) {
+    // items: [{ file: File, relPath: "subdir/name.ext" | "name.ext" }]
+    const buckets = new Map();
+    const getBucket = key => {
+      if (!buckets.has(key)) buckets.set(key, { name: key, shots: [], tables: [], blueprints: [], jxs: [], samplePhotos: [], ignored: [] });
+      return buckets.get(key);
+    };
+    const rootB = getBucket("");
+
+    for (const it of items) {
+      const f = it.file;
+      if (!f) continue;
+      const name = f.name || "";
+      if (!name || name.startsWith("~$") || name.startsWith(".") || /^(thumbs\.db|desktop\.ini)$/i.test(name)) continue;
+      const parts = String(it.relPath || name).replace(/\\/g, "/").split("/").filter(Boolean);
+      let dirKey = "";
+      if (parts.length >= 2) {
+        const sub = parts[0];
+        if (sub.startsWith(".") || sub.startsWith("_") || IGNORED_SUBDIRS.has(sub.toLowerCase())) continue;
+        if (parts.length > 2) continue; // 只扫描根和一级子目录
+        dirKey = sub;
+      }
+      const b = getBucket(dirKey);
+      const ext = (name.match(/\.[^.]+$/)?.[0] || "").toLowerCase();
+      const stem = name.replace(/\.[^.]+$/, "");
+      if (ext === ".jx") b.jxs.push(f);
+      else if ([".xlsx", ".xls", ".csv", ".tsv"].includes(ext)) b.tables.push(f);
+      else if (ext === ".pdf") b.blueprints.push(f);
+      else if ((f.type && f.type.startsWith("image/")) || /\.(bmp|png|jpe?g|webp|tif|tiff)$/i.test(ext)) {
+        if (RX_SAMPLE_PHOTO.test(stem)) b.samplePhotos.push(f);
+        else if (RX_BLUEPRINT_IMG.test(stem)) b.blueprints.push(f);
+        else b.shots.push(f);
+      } else {
+        b.ignored.push(name);
+      }
+    }
+
+    // 浏览器端同步支持：若目录已有 .bmp 测量原图且混入无关键词的微信/钉钉乱码图，自动按图像亮度特征区分工程图纸与实物照
+    for (const b of buckets.values()) {
+      const hasBmp = b.shots.some(f => /\.bmp$/i.test(f.name || ""));
+      if (hasBmp && (b.blueprints.length === 0 || b.samplePhotos.length === 0)) {
+        const extras = b.shots.filter(f => !/\.bmp$/i.test(f.name || ""));
+        if (extras.length > 0) {
+          const scored = [];
+          for (const ef of extras) {
+            const durl = await readFileAsDataUrl(ef);
+            scored.push({ file: ef, score: await computeBrowserDrawingScore(durl) });
+          }
+          scored.sort((a, c) => c.score - a.score);
+          const used = new Set();
+          if (b.blueprints.length === 0 && scored[0].score >= 185) {
+            b.blueprints.push(scored[0].file); used.add(scored[0].file);
+          }
+          if (b.samplePhotos.length === 0) {
+            const ph = [...scored].reverse().find(x => !used.has(x.file) && x.score < 185);
+            if (ph) { b.samplePhotos.push(ph.file); used.add(ph.file); }
+          }
+          if (used.size) b.shots = b.shots.filter(f => !used.has(f));
+        }
+      }
+    }
+
+    const subKeys = [...buckets.keys()].filter(k => k !== "").sort();
+    const hasMaterial = b => b.shots.length || b.tables.length || b.jxs.length || b.samplePhotos.length;
+    const matSubs = subKeys.map(k => buckets.get(k)).filter(hasMaterial);
+    const multiFace = matSubs.length > 0;
+
+    const faceList = [];
+    if (multiFace) {
+      if (hasMaterial(rootB)) faceList.push({ name: matSubs.some(x => x.name === "正面") ? "主面" : "正面", b: rootB });
+      for (const sb of matSubs) faceList.push({ name: sb.name, b: sb });
+    } else {
+      faceList.push({ name: "", b: rootB });
+    }
+
+    let matchedCount = 0;
+    const ignoredAll = [...rootB.ignored];
+    const pickBp = rootB.blueprints[0] || matSubs.flatMap(x => x.blueprints)[0] || null;
+    let blueprintObj = null;
+    if (pickBp) {
+      if (/\.pdf$/i.test(pickBp.name)) {
+        if (bridge) {
+          const b64 = await readFileAsDataUrl(pickBp);
+          const pr = await bridgeRequest({ type: "parseDrawing", filename: pickBp.name, dataBase64: b64, renderOnly: true, page: 0 });
+          if (pr && pr.ok && pr.preview_uri) {
+            blueprintObj = { ok: true, fileName: pickBp.name, src: pr.preview_uri, pdfPages: pr.source_meta?.pdf_pages || 1 };
+            matchedCount++;
+          }
+        }
+      } else {
+        const src = await readFileAsDataUrl(pickBp);
+        const dim = await probeImgDimensions(src);
+        blueprintObj = { ok: true, fileName: pickBp.name, src, width: dim.w, height: dim.h, pdfPages: 1 };
+        matchedCount++;
+      }
+    }
+
+    const facesOut = [];
+    for (const { name, b } of faceList) {
+      if (b !== rootB) ignoredAll.push(...b.ignored);
+      const shotsOut = [];
+      for (const sf of b.shots.slice(0, 12)) {
+        const src = await readFileAsDataUrl(sf);
+        const dim = await probeImgDimensions(src);
+        shotsOut.push({ fileName: sf.name, src, width: dim.w, height: dim.h });
+        matchedCount++;
+      }
+      let tableOut = null;
+      if (b.tables.length) {
+        const tf = b.tables[0];
+        if (/\.xlsx?$/i.test(tf.name) && bridge) {
+          const b64 = await readFileAsDataUrl(tf);
+          const sr = await bridgeRequest({ type: "parseSpreadsheet", filename: tf.name, dataBase64: b64 });
+          if (sr && sr.ok && sr.text) { tableOut = { ok: true, fileName: sr.fileName || tf.name, sheetName: sr.sheetName, text: sr.text }; matchedCount++; }
+        } else if (!/\.xlsx?$/i.test(tf.name)) {
+          tableOut = { ok: true, fileName: tf.name, text: await tf.text() };
+          matchedCount++;
+        }
+      }
+      let jxOut = null;
+      if (b.jxs.length) {
+        jxOut = { fileName: b.jxs[0].name, text: await readFileAsText(b.jxs[0]) };
+        matchedCount++;
+      }
+      let sampleOut = null;
+      if (b.samplePhotos.length) {
+        const src = await readFileAsDataUrl(b.samplePhotos[0]);
+        sampleOut = { fileName: b.samplePhotos[0].name, src };
+        matchedCount++;
+      }
+      facesOut.push({ name, shots: shotsOut, table: tableOut, jx: jxOut, samplePhoto: sampleOut });
+    }
+
+    return {
+      ok: true,
+      folderPath: "",
+      folderName: rootFolderName || "素材文件夹",
+      multiFace,
+      matchedCount,
+      ignoredFiles: [...new Set(ignoredAll)].slice(0, 12),
+      blueprint: blueprintObj,
+      faces: facesOut
+    };
+  }
+
+  async function readDirectoryEntryFiles(dirEntry, prefix = "", depth = 0) {
+    const out = [];
+    if (!dirEntry || depth > 2) return out;
+    const reader = dirEntry.createReader();
+    const readBatch = () => new Promise(res => reader.readEntries(res, () => res([])));
+    while (true) {
+      const batch = await readBatch();
+      if (!batch || !batch.length) break;
+      for (const ent of batch) {
+        if (ent.isFile) {
+          const file = await new Promise(res => ent.file(res, () => res(null)));
+          if (file) out.push({ file, relPath: prefix ? `${prefix}/${ent.name}` : ent.name });
+        } else if (ent.isDirectory && depth < 1) {
+          const sub = await readDirectoryEntryFiles(ent, prefix ? `${prefix}/${ent.name}` : ent.name, depth + 1);
+          out.push(...sub);
+        }
+      }
+    }
+    return out;
+  }
+
   function setOcrBusy(busy, label) {
     cs.ocrBusy = busy;
     const pill = $("ocrPill");
@@ -2470,8 +4074,9 @@
   }
 
   function closeAllPopovers(clearPending = false) {
-    ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop", "editHistPop", "canvasCtxMenu"].forEach(id => $(id)?.classList.remove("on"));
+    ["bindPopover", "pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop", "editHistPop", "canvasCtxMenu", "moreMenuPop", "acFixture", "acLabNote"].forEach(id => $(id)?.classList.remove("on"));
     $("btnEditHist")?.classList.remove("on");
+    $("btnMoreMenu")?.classList.remove("on");
     $("projSwitcher")?.classList.remove("open");
     $("btnProjDrop")?.setAttribute("aria-expanded", "false");
     if (clearPending) {
@@ -2484,8 +4089,9 @@
   }
 
   function openBindPopover(clientX, clientY) {
-    ["pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop", "editHistPop", "canvasCtxMenu"].forEach(id => $(id)?.classList.remove("on"));
+    ["pinEditPopover", "shotMenuPop", "bpMenuPop", "jxMenuPop", "posturePop", "projMenuPop", "editHistPop", "canvasCtxMenu", "moreMenuPop"].forEach(id => $(id)?.classList.remove("on"));
     $("btnEditHist")?.classList.remove("on");
+    $("btnMoreMenu")?.classList.remove("on");
     $("projSwitcher")?.classList.remove("open");
     $("btnProjDrop")?.setAttribute("aria-expanded", "false");
     const v = activeView();
@@ -2782,7 +4388,8 @@
     const svg = $("rightJxSvg");
     if (!svg) return;
     const v = activeView(), p = v.right, jx = v.jx;
-    if (!jx || !jx.elements?.length || jx.showLayer === false || !p.w || !p.h) {
+    const isWfShot = /^二次元全视野矢量图_/.test(p.name || "");
+    if (!jx || !jx.elements?.length || jx.showLayer === false || !p.w || !p.h || (jx.isStageCoords && !isWfShot)) {
       svg.classList.remove("has-sel");
       svg.innerHTML = "";
       return;
@@ -2811,7 +4418,7 @@
       const pts = (e.points || []).map(pt => ({ x: pt.x * sx, y: pt.y * sy }));
       let shapes = "", haloHov = "", haloSel = "", lx = e.cx * sx, ly = e.cy * sy;
 
-      if (e.type === "Circle" && pts.length >= 1) {
+      if ((e.type === "Circle" || e.type === "CircleArc") && pts.length >= 1 && (e.radius || 0) > 0) {
         const cx = pts[0].x, cy = pts[0].y, r = (e.radius || 0) * ((sx + sy) / 2);
         const crS = crossR * 1.5;
         shapes = `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r.toFixed(2)}" fill="none" stroke="${col}" stroke-width="${sw(2.2)}"/>
@@ -2832,20 +4439,26 @@
           <line x1="${cx.toFixed(2)}" y1="${(cy - crS).toFixed(2)}" x2="${cx.toFixed(2)}" y2="${(cy + crS).toFixed(2)}" stroke="#ff6b00" stroke-width="${sw(2.2)}"/>
         </g>`;
         lx = cx + r * 1.05 + 12 * invS; ly = cy - r * 0.52;
-      } else if (e.type === "Distance" && pts.length >= 4) {
-        const dStr = pts.slice(0, 4).map(q => `${q.x.toFixed(2)},${q.y.toFixed(2)}`).join(" ");
-        shapes = `<line x1="${pts[0].x.toFixed(2)}" y1="${pts[0].y.toFixed(2)}" x2="${pts[1].x.toFixed(2)}" y2="${pts[1].y.toFixed(2)}" stroke="${col}" stroke-width="${sw(2.2)}"/>
-          <line x1="${pts[2].x.toFixed(2)}" y1="${pts[2].y.toFixed(2)}" x2="${pts[3].x.toFixed(2)}" y2="${pts[3].y.toFixed(2)}" stroke="${col}" stroke-width="${sw(2.2)}"/>
-          <polyline points="${dStr}" fill="none" stroke="rgba(0,0,0,0)" stroke-width="${hitW}"/>`;
+      } else if ((e.type === "Distance" || e.type === "XDistance" || e.type === "YDistance") && pts.length >= 4) {
+        const useCadBar = isCleanJxCadBar(e, jx.refW || p.w, jx.refH || p.h);
+        const lineSegs = (stroke, w, op = 1) => useCadBar
+          ? `<line x1="${pts[2].x.toFixed(2)}" y1="${pts[2].y.toFixed(2)}" x2="${pts[3].x.toFixed(2)}" y2="${pts[3].y.toFixed(2)}" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${w}" stroke-linecap="round"/>`
+          : `<line x1="${pts[0].x.toFixed(2)}" y1="${pts[0].y.toFixed(2)}" x2="${pts[1].x.toFixed(2)}" y2="${pts[1].y.toFixed(2)}" stroke="${stroke}" stroke-opacity="${op}" stroke-width="${w}" stroke-linecap="round"/>`;
+        const extSegs = useCadBar
+          ? `<line x1="${pts[0].x.toFixed(2)}" y1="${pts[0].y.toFixed(2)}" x2="${pts[2].x.toFixed(2)}" y2="${pts[2].y.toFixed(2)}" stroke="${col}" stroke-opacity="0.45" stroke-width="${sw(1.2)}" stroke-dasharray="${sw(6)},${sw(4)}"/>
+          <line x1="${pts[1].x.toFixed(2)}" y1="${pts[1].y.toFixed(2)}" x2="${pts[3].x.toFixed(2)}" y2="${pts[3].y.toFixed(2)}" stroke="${col}" stroke-opacity="0.45" stroke-width="${sw(1.2)}" stroke-dasharray="${sw(6)},${sw(4)}"/>`
+          : "";
+        shapes = `${lineSegs(col, sw(2.0), boundIt ? 0.35 : 0.92)}${extSegs}${lineSegs("rgba(0,0,0,0)", hitW)}`;
         haloHov = `<g class="jx-halo-hov">
-          <polyline points="${dStr}" fill="none" stroke="rgba(56,189,248,0.48)" stroke-width="${sw(10)}" stroke-linecap="round"/>
-          <polyline points="${dStr}" fill="none" stroke="#38bdf8" stroke-width="${sw(3.2)}" stroke-linecap="round"/>
+          ${lineSegs("#38bdf8", sw(10), 0.48)}
+          ${lineSegs("#38bdf8", sw(3.2))}
         </g>`;
         haloSel = `<g class="jx-halo-sel">
-          <polyline class="jx-aura-pulse" points="${dStr}" fill="none" stroke="#ff6b00" stroke-opacity="0.50" stroke-width="${sw(16)}" stroke-linecap="round"/>
-          <polyline points="${dStr}" fill="none" stroke="#ffffff" stroke-width="${sw(7.4)}" stroke-linecap="round"/>
-          <polyline points="${dStr}" fill="none" stroke="#ff6b00" stroke-width="${sw(4.0)}" stroke-linecap="round"/>
+          <g class="jx-aura-pulse">${lineSegs("#ff6b00", sw(16), 0.50)}</g>
+          ${lineSegs("#ffffff", sw(7.4))}
+          ${lineSegs("#ff6b00", sw(4.0))}
         </g>`;
+        if (useCadBar) { lx = (pts[2].x + pts[3].x) / 2; ly = (pts[2].y + pts[3].y) / 2; }
       } else if (pts.length >= 2) {
         const isClosed = (e.type === "Rectangle" || e.type === "Ring") && pts.length > 2;
         const tag = isClosed ? "polygon" : "polyline";
@@ -2883,7 +4496,7 @@
             <text x="0" y="0.5" fill="#ffffff" font-size="13.5" font-weight="800" font-family="Microsoft YaHei,Consolas,sans-serif">${esc(valTxt)}</text>
           </g>`;
         } else {
-          lblSvg = `<g transform="translate(${lx.toFixed(2)},${ly.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
+          lblSvg = `<g class="jx-lbl-idle" transform="translate(${lx.toFixed(2)},${ly.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
             <text x="0" y="0" fill="${boundIt ? "#93c5fd" : col}" font-size="13" font-weight="700" font-family="Microsoft YaHei,Consolas,sans-serif" paint-order="stroke" stroke="#0b0e12" stroke-width="3.8" stroke-linejoin="round">${esc(valTxt)}</text>
           </g>`;
         }
@@ -2920,15 +4533,27 @@
         const x1 = pin.u1 * p.w, y1 = pin.v1 * p.h, x2 = pin.u2 * p.w, y2 = pin.v2 * p.h;
         px = (x1 + x2) / 2; py = (y1 + y2) / 2;
         const sw = (isAct ? 3.2 : 2.2) * invS, er = 4.2 * invS;
-        lineHtml = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="${sw + 2 * invS}" stroke-linecap="round" opacity=".82"/>
+        let extHtml = "";
+        if (pin.a1u != null && pin.a2u != null) {
+          const ax1 = pin.a1u * p.w, ay1 = pin.a1v * p.h, ax2 = pin.a2u * p.w, ay2 = pin.a2v * p.h;
+          extHtml = `<line x1="${ax1}" y1="${ay1}" x2="${x1}" y2="${y1}" stroke="${col}" stroke-width="${1.2 * invS}" stroke-dasharray="${5 * invS} ${3.5 * invS}" opacity=".62"/>
+            <line x1="${ax2}" y1="${ay2}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${1.2 * invS}" stroke-dasharray="${5 * invS} ${3.5 * invS}" opacity=".62"/>
+            <circle cx="${ax1}" cy="${ay1}" r="${3.0 * invS}" fill="${col}" stroke="#fff" stroke-width="${1.2 * invS}"/>
+            <circle cx="${ax2}" cy="${ay2}" r="${3.0 * invS}" fill="${col}" stroke="#fff" stroke-width="${1.2 * invS}"/>`;
+        }
+        lineHtml = `${extHtml}<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="${sw + 2 * invS}" stroke-linecap="round" opacity=".82"/>
           <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${sw}" stroke-linecap="round"/>
           <circle cx="${x1}" cy="${y1}" r="${er}" fill="${col}" stroke="#fff" stroke-width="${1.5 * invS}"/>
           <circle cx="${x2}" cy="${y2}" r="${er}" fill="${col}" stroke="#fff" stroke-width="${1.5 * invS}"/>`;
       } else { px = pin.u * p.w; py = pin.v * p.h; }
 
       const r = isAct ? 13 : (isHov ? 12 : 10.5);
+      const spotSvg = (side === "left" && isAct)
+        ? `<circle class="bp-focus-ring" r="${r + 18}" fill="rgba(11,95,255,0.12)" stroke="#0b5fff" stroke-width="2" stroke-dasharray="5 3"/>`
+        : "";
       html += `<g class="pin-node" data-side="${side}" data-id="${item.id}" opacity="${op}">${lineHtml}
         <g transform="translate(${px.toFixed(2)},${py.toFixed(2)}) scale(${flip},1) rotate(${-rot}) scale(${invS.toFixed(5)})">
+          ${spotSvg}
           <circle class="${isAct || isHov ? "active-ring" : ""}" r="${r + 7}" fill="${col}" opacity="${isAct || isHov ? 0.36 : 0.14}"/>
           <circle r="${r}" fill="${col}" stroke="#fff" stroke-width="2.2"/>
           <text y="4" text-anchor="middle" fill="#fff" font-size="${isAct ? 11.5 : 10.5}" font-weight="800" font-family="Consolas,monospace">${item.globalIndex}</text>
@@ -3111,6 +4736,8 @@
           cs.selectedJxId = jxId;
           const boundIt = v.items.find(it => it.jxId === jxId);
           if (boundIt) {
+            cs.activeItemId = boundIt.id;
+            if (boundIt.leftPin) { focusLeftBlueprintForItem(boundIt); updateTransforms(); }
             openPinEditPopover(boundIt.id, e.clientX, e.clientY);
           } else {
             const pinObj = jxElemToRightPin(elem, v.jx, v.right.w, v.right.h);
@@ -3194,6 +4821,14 @@
           recordHistory(mf ? `移动标点 #${mf.item.globalIndex} ${mf.item.name}` : "移动画布标点");
           schedulePreviewRefresh(); scheduleAutoSave();
         } else {
+          if (side === "right") {
+            const clicked = findItemById(st.id);
+            if (clicked?.item?.leftPin) {
+              cs.activeItemId = clicked.item.id;
+              focusLeftBlueprintForItem(clicked.item);
+              updateTransforms();
+            }
+          }
           openPinEditPopover(st.id, e.clientX, e.clientY);
         }
       }
@@ -3238,7 +4873,7 @@
     } else {
       $("rightLayer").style.display = "none"; $("rightEmpty").style.display = "flex";
     }
-    $("leftTitle").textContent = cs.left.name || "未载入图纸";
+    $("leftTitle").textContent = (cs.left.name || "未载入图纸") + (bpOk && Math.abs(cs.left.rot || 0) > 0.5 ? `（${cs.left.rot}°）` : "");
     $("rightTitle").textContent = v.right.name || `待收集【${v.name}】软件截图`;
     $("pdfPager").style.display = cs.left.pdfPages > 1 ? "inline-flex" : "none";
     $("pdfPageTxt").textContent = `${(cs.left.pdfPage || 0) + 1}/${cs.left.pdfPages}`;
@@ -3282,66 +4917,89 @@
     }
     renderGuidanceUi();
 
-    $("compareStage").classList.toggle("hidden", cs.subTab !== "stage");
-    $("previewStage").classList.toggle("on", cs.subTab === "preview");
-    $("drawer").classList.toggle("on", cs.drawerOpen);
+    [1, 2, 3].forEach(n => {
+      $("stepView" + n)?.classList.toggle("on", cs.edStep === n);
+      $("stepBtn" + n)?.classList.toggle("on", cs.edStep === n);
+    });
+    if ($("btnS2JxBind")) $("btnS2JxBind").style.display = (v.jx && v.jx.elements?.length) ? "" : "none";
+    if ($("btnDrawerSortUnbound")) $("btnDrawerSortUnbound").classList.toggle("on", !!cs.drawerSortUnbound);
+
+    $("drawer")?.classList.toggle("on", cs.drawerOpen);
+    if (cs.edStep === 2) $("drawer")?.classList.remove("is-overlay");
     $("aiDrawer")?.classList.toggle("on", cs.aiDrawerOpen);
     const aiBtn = $("btnAiChat");
-    if (aiBtn) {
-      aiBtn.classList.toggle("btn-primary", cs.aiDrawerOpen);
-      aiBtn.classList.toggle("btn-outline", !cs.aiDrawerOpen);
-    }
+    if (aiBtn) aiBtn.classList.toggle("on", cs.aiDrawerOpen);
     updateAiContextBadge();
-    document.querySelectorAll("#subTabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === cs.subTab));
     document.querySelectorAll("#drawerScopeSeg button").forEach(b => b.classList.toggle("on", b.dataset.sc === cs.drawerScope));
     document.querySelectorAll("#previewDevices button").forEach(b => b.classList.toggle("on", b.dataset.dev === cs.previewDevice));
     const sh = $("previewShell");
-    sh.classList.remove("mode-landscape", "mode-desktop");
-    if (cs.previewDevice === "landscape") sh.classList.add("mode-landscape");
-    if (cs.previewDevice === "desktop") sh.classList.add("mode-desktop");
+    if (sh) {
+      sh.classList.remove("mode-landscape", "mode-desktop");
+      if (cs.previewDevice === "landscape") sh.classList.add("mode-landscape");
+      if (cs.previewDevice === "desktop") sh.classList.add("mode-desktop");
+    }
   }
 
   function renderDrawer() {
     const curV = activeView();
-    $("drawerTblLabel").textContent = `为【${curV.name}】导入数据表（CSV / XLSX / 粘贴）`;
+    if ($("drawerTblLabel")) $("drawerTblLabel").textContent = `为【${curV.name}】导入/粘贴数据表`;
     const al = $("smartAlert");
     if (curV.smartZeroIds.length) {
       al.classList.add("show");
       $("smartAlertMsg").textContent = `【${curV.name}】检测到 ${curV.smartZeroIds.length} 项标准值为 0（疑似假 NG）`;
     } else al.classList.remove("show");
 
+    const tblDrop = $("drawerTableDrop");
+    const showTblBox = !!(cs.drawerTableOpen || curV.items.length === 0 || curV.smartZeroIds.length > 0);
+    if (tblDrop) tblDrop.classList.toggle("is-collapsed", !showTblBox);
+    if ($("btnToggleTableBox")) $("btnToggleTableBox").classList.toggle("on", showTblBox);
+
     const all = allItemsWithView();
-    const list = cs.drawerScope === "all" ? all : all.filter(x => x.view.id === curV.id);
+    let list = cs.drawerScope === "all" ? all.slice() : all.filter(x => x.view.id === curV.id);
     const bound = list.filter(x => x.item.rightPin || x.item.leftPin).length;
-    $("drawerListCount").textContent = `${cs.drawerScope === "all" ? "全部测量面" : curV.name} · ${list.length} 项（已绑 ${bound}）`;
+    $("drawerListCount").textContent = `${cs.drawerScope === "all" ? "全部面" : curV.name} · ${bound}/${list.length} 已标`;
+
+    if (cs.drawerSortUnbound) {
+      list.sort((a, b) => {
+        const ab = (a.item.rightPin || a.item.leftPin) ? 1 : 0;
+        const bb = (b.item.rightPin || b.item.leftPin) ? 1 : 0;
+        if (ab !== bb) return ab - bb;
+        return (a.item.globalIndex || 0) - (b.item.globalIndex || 0);
+      });
+    }
 
     const host = $("drawerList");
     if (!list.length) {
-      host.innerHTML = `<div style="padding:20px 8px;text-align:center;color:var(--ink-3);font-size:11.5px;">暂无尺寸项 · 在上方粘贴/拖入 CSV 表格，或点画布自定义新增</div>`;
+      host.innerHTML = `<div style="padding:24px 10px;text-align:center;color:var(--ink-3);font-size:var(--fs-sm);">暂无尺寸项 · 在上方粘贴/拖入表格，或点击画布自定义新增</div>`;
       return;
     }
     host.innerHTML = "";
     const bpOk = hasBlueprint();
     list.forEach(({ view, item }) => {
+      const isBound = !!(item.rightPin || item.leftPin);
       const div = document.createElement("div");
-      div.className = "it-row" + (item.id === cs.activeItemId ? " active" : "");
+      div.className = "it-row" + (!isBound ? " is-unbound" : "") + (item.id === cs.activeItemId ? " active" : "");
       const stOpts = Object.entries(STATUS_META).map(([k, v]) => `<option value="${k}"${item.status === k ? " selected" : ""}>${v.label}</option>`).join("");
       const u = item.unit || "mm";
       div.innerHTML = `
         <div class="it-top">
-          <span class="it-num">${item.globalIndex}</span>
-          ${cs.drawerScope === "all" ? `<span class="bp-pill">${esc(view.name)}</span>` : ""}
+          <span class="it-num">#${item.globalIndex}</span>
+          ${cs.drawerScope === "all" ? `<span class="pill pill-muted" style="padding:1px 7px;font-size:11.5px;">${esc(view.name)}</span>` : ""}
           <input class="it-name" value="${esc(item.name)}"/>
           <span style="display:inline-flex;gap:3px;flex:none;">
-            ${bpOk ? `<span class="bp-pill${item.leftPin ? " ok" : ""}">L${item.leftPin ? "✓" : "○"}</span>` : ""}
-            <span class="bp-pill${item.rightPin ? " ok" : ""}">${bpOk ? "R" : "标"}${item.rightPin ? "✓" : "○"}</span>
+            ${!isBound ? `<span class="bp-pill">待标点</span>` : (bpOk
+              ? `<span class="bp-pill${item.leftPin ? " ok" : ""}">L${item.leftPin ? "✓" : "○"}</span><span class="bp-pill${item.rightPin ? " ok" : ""}">R${item.rightPin ? "✓" : "○"}</span>`
+              : `<span class="bp-pill ok">已标 ✓</span>`)}
           </span>
         </div>
         <div class="it-bot">
-          <span class="it-nums">标 ${fmtNum(item.nom, 3)} · 测 ${fmtNum(item.actual, 3)} ${u}${item.trials?.length >= 2 ? ` · R ${fmtNum(item.range, 4)}` : ""}${item.outOfTolCount ? ` · ⚠️${item.outOfTolCount}超` : ""}</span>
-          <div style="display:flex;align-items:center;gap:4px;">
+          <span class="it-nums">
+            <span>实测 <b>${fmtNum(item.actual, 4)}</b> ${u}</span>
+            <small>标 ${fmtNum(item.nom, 3)}${item.trials?.length >= 2 ? ` · R ${fmtNum(item.range, 4)}` : ""}${item.outOfTolCount ? ` · ⚠${item.outOfTolCount}超` : ""}</small>
+          </span>
+          <div style="display:flex;align-items:center;gap:4px;flex:none;">
             <select class="st-sel st-${item.status}">${stOpts}</select>
-            <button type="button" class="mini-btn it-del" title="删除">×</button>
+            <button type="button" class="mini-btn it-del" title="删除" style="height:28px;padding:0 8px;">×</button>
           </div>
         </div>
         <div class="it-edit">
@@ -3357,9 +5015,9 @@
         if (item.shotId && item.shotId !== view.activeShotId) selectShotInActiveView(item.shotId);
         cs.activeItemId = item.id;
         cs.selectedJxId = item.jxId || null;
-        if (item.leftPin) focusPin("left", item.leftPin);
+        if (item.leftPin) focusLeftBlueprintForItem(item);
         if (item.rightPin) focusPin("right", item.rightPin);
-        renderDrawer(); updateTransforms();
+        renderDrawer(); updateTransforms(); renderGuidanceUi();
       });
       div.querySelector(".it-name").addEventListener("input", e => {
         item.name = e.target.value; item.unit = detectUnit(item.name);
@@ -3395,15 +5053,73 @@
     });
   }
 
+  let modelPickerSeries = "sc";
+  let modelPickerSub = "all";
+
+  // 设备二级分类选择器同步：先选「闪测仪 / 二次元 / 3D平台」，再选具体型号
+  function syncModelPickerUi(modelKeyOverride = null, forceSeries = null, forceSub = null) {
+    const resolved = resolveModelKey(modelKeyOverride || cs.meta.model);
+    const curSpec = MODELS_DB[resolved] || MODELS_DB["JX-SCC100X80-19X16"];
+    modelPickerSeries = forceSeries || curSpec.series || "sc";
+    if (forceSub != null) {
+      modelPickerSub = forceSub;
+    } else if (modelPickerSeries === "sc" && !forceSeries) {
+      // 若外部切换了具体机型且不在当前子分组中，回到全部以保证可见
+      if (modelPickerSub !== "all" && (curSpec.subGroup || "std") !== modelPickerSub) modelPickerSub = "all";
+    } else if (modelPickerSeries !== "sc") {
+      modelPickerSub = "all";
+    }
+
+    $("modelCatTabs")?.querySelectorAll(".mcat-btn").forEach(b => {
+      b.classList.toggle("on", b.dataset.series === modelPickerSeries);
+    });
+    const subWrap = $("modelSubTabs");
+    if (subWrap) {
+      subWrap.style.display = modelPickerSeries === "sc" ? "flex" : "none";
+      subWrap.querySelectorAll(".msub-btn").forEach(b => {
+        b.classList.toggle("on", b.dataset.sub === modelPickerSub);
+      });
+    }
+
+    const candidates = Object.entries(MODELS_DB).filter(([, x]) => {
+      if ((x.series || "sc") !== modelPickerSeries) return false;
+      if (modelPickerSeries === "sc" && modelPickerSub !== "all") return (x.subGroup || "std") === modelPickerSub;
+      return true;
+    });
+
+    let activeKey = resolved;
+    if (!candidates.some(([k]) => k === activeKey) && candidates.length) {
+      activeKey = candidates[0][0];
+      cs.meta.model = activeKey;
+    }
+
+    const sel = $("mModel");
+    if (sel) {
+      sel.innerHTML = candidates.map(([k, x]) =>
+        `<option value="${esc(k)}">${esc(x.code)} · ${esc(x.rangeShort)}${x.has3d ? " · 3D" : ""}</option>`
+      ).join("");
+      sel.value = activeKey;
+    }
+
+    const brief = $("modelSpecBrief");
+    const m = MODELS_DB[activeKey];
+    if (brief && m) {
+      brief.innerHTML = `<div class="msb-top"><b>${esc(m.code || activeKey)}</b><span class="pill ${m.has3d ? "pill-brand" : "pill-muted"}">${m.has3d ? "含 3D" : "规格详单"}</span></div><div class="msb-meta">${esc(m.title)}</div><div class="msb-grid"><div class="msb-kv"><span>视野 / 行程</span><b title="${esc(m.rangeShort)}">${esc(m.rangeShort)}</b></div><div class="msb-kv"><span>示值精度</span><b title="${esc(m.accShort)}">${esc(m.accShort)}</b></div></div>`;
+    }
+    return activeKey;
+  }
+
   function renderMeta() {
     if (document.activeElement !== $("docTitleInput")) $("docTitleInput").value = cs.title || "未命名检测报告";
     cs.meta.model = resolveModelKey(cs.meta.model);
+    syncModelPickerUi(cs.meta.model);
     [
-      ["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"],
+      ["mCustomer", "customer"], ["mSample", "sample"],
       ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"],
       ["mUiStyle", "uiStyle"], ["mLabTitle", "labTitle"], ["mLabReq", "labReq"],
       ["mLabSensor", "labSensor"], ["mLabNote", "labNote"]
-    ].forEach(([id, k]) => { const el = $(id); if (el && document.activeElement !== el) el.value = cs.meta[k] || (k === "uiStyle" ? "glass" : ""); });
+    ].forEach(([id, k]) => { const el = $(id); if (el && document.activeElement !== el) el.value = cs.meta[k] || (k === "uiStyle" ? "minimal" : ""); });
+    $("fldCustomer")?.classList.toggle("is-missing", !(cs.meta.customer || "").trim());
     const e3d = $("mEmbed3d");
     if (e3d) e3d.checked = cs.meta.embed3d !== false;
     const appChk = $("mLabAppendix");
@@ -3475,7 +5191,7 @@
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="760" height="860" viewBox="0 0 760 860">
       <rect width="760" height="860" fill="#0b1220"/>
       <rect width="760" height="44" fill="#1e293b"/>
-      <text x="18" y="28" font-family="Microsoft YaHei" font-size="14" font-weight="700" fill="#e2e8f0">正面程序 · 闪测仪实景（竖向摆放 -90°）</text>
+      <text x="18" y="28" font-family="Microsoft YaHei" font-size="14" font-weight="700" fill="#e2e8f0">正面程序 · 闪测仪实景</text>
       <rect x="55" y="70" width="650" height="740" rx="16" fill="#d8e3ee"/>
       <g transform="translate(380,440) rotate(-90) translate(-240,-145)">
         <rect x="0" y="0" width="480" height="290" rx="40" fill="#1f2937" stroke="#0f172a" stroke-width="3"/>
@@ -3502,6 +5218,7 @@
 
   function loadTwoFaceDemo() {
     cs.projectId = ""; cs.title = "精密连接件(正面+侧面)-检测报告";
+    cs.folderScan = { path: "", name: "", matchedCount: 0, ignoredFiles: [], multiFace: false };
     cs.meta.customer = "廊坊精密五金示范客户"; cs.meta.sample = "阶梯连接件(正+侧)";
     cs.meta.model = "JX-SCC100X80-19X16"; cs.meta.engineer = "应用工程师";
     cs.meta.cycle = "2.42 s / 面"; cs.meta.fixture = "正面免工装，侧面配简易 L 型靠山块";
@@ -3566,21 +5283,24 @@
 
     loadBlueprintImage(makeDemoBlueprintSvg(), "示例-正侧双视图图纸.svg", () => {
       resetUndoHistory("载入双面样例");
-      toast("已载入「正面(5项) + 侧面(4项)」双面样例！在图上点一下即可原地弹框绑定未绑尺寸");
+      setEdStep(2);
+      toast("已载入「正面(5项) + 侧面(4项)」双面样例！在右侧图上点击即可标点绑定未绑尺寸");
     }, false);
   }
 
   async function resetBlankProject(saveBefore = true) {
     if (saveBefore) await saveProjectNow(true);
     cs.projectId = ""; cs.title = "未命名检测报告";
-    cs.meta = { customer: "", sample: "", model: "JX-SCC100X80-19X16", engineer: "", cycle: "2.4 s / 件", fixture: "免定制工装，直接平放载物玻璃", batchCode: "", date: new Date().toISOString().slice(0, 10), uiStyle: "glass", embed3d: true };
+    cs.meta = { customer: "", sample: "", model: "JX-SCC100X80-19X16", engineer: "", cycle: "2.4 s / 件", fixture: "免定制工装，直接平放载物玻璃", batchCode: "", date: new Date().toISOString().slice(0, 10), uiStyle: "minimal", embed3d: true, labTitle: "", labReq: "", labSensor: "", labNote: "", labIncludeAppendix: true };
     cs.left = { src: "", name: "", diskPath: "", w: 0, h: 0, pdfPages: 1, pdfPage: 0, _pdfB64: "", tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
     const v1 = createView("正面", "v1");
     cs.views = [v1]; cs.activeViewId = v1.id;
     cs.activeItemId = null; cs.pendingPin = null; cs.ghostPin = null; cs.selectedJxId = null; cs.hoverJxId = null; cs.onionOpacity = 0;
+    cs.folderScan = { path: "", name: "", matchedCount: 0, ignoredFiles: [], multiFace: false };
     $("tablePaste").value = "";
     closeAllPopovers(false);
     setSaveStatus("idle", "就绪");
+    setEdStep(1);
     renderAll();
     resetUndoHistory("新建空白项目");
     refreshRecentProjects();
@@ -3826,9 +5546,43 @@
 
     const recommendationParagraph = `推荐机型：${modelInfo.code}（${modelInfo.short}，${modelInfo.rangeShort}）；装夹工装方案：${fixture}；预估单件检测节拍 ${cycle}。`;
 
+    // 最严公差项：优先取公差占比最高项（如 #9 距离9 · 10%），无占比时取公差带最窄项
+    const tolBandPool = items
+      .filter(i => i.up != null && i.low != null && Number.isFinite(i.up - i.low) && (i.up - i.low) > 1e-9)
+      .sort((a, b) => (a.up - a.low) - (b.up - b.low));
+    const tightestTolItem = worstUsageItem || tolBandPool[0] || null;
+    const tightestTolPct = tightestTolItem && tightestTolItem.tolUsagePct != null && Number.isFinite(tightestTolItem.tolUsagePct)
+      ? Math.round(tightestTolItem.tolUsagePct)
+      : null;
+    const tightestLabel = tightestTolItem
+      ? `#${tightestTolItem.index} ${tightestTolItem.name}${tightestTolPct != null ? ` ${tightestTolPct}%` : ""}`
+      : "—";
+    const tightestMarginPct = tightestTolPct != null ? Math.max(0, 100 - tightestTolPct) : null;
+    const tightestCap = tightestTolItem ? (tightestTolItem.cap || computeItemCapability(tightestTolItem)) : null;
+    const tightestTone = !tightestTolItem ? "ok"
+      : (tightestTolItem.status === "NG" || (tightestTolPct != null && tightestTolPct > 100) || (tightestCap?.cpk != null && tightestCap.cpk < 1.0)) ? "ng"
+      : (tightestTolItem.status === "RISK" || (tightestTolPct != null && tightestTolPct >= 75) || (tightestCap?.cpk != null && tightestCap.cpk < 1.33)) ? "warn"
+      : "ok";
+    const tightestNote = !tightestTolItem ? "待导入公差"
+      : (tightestTone === "ng" ? `偏移/Cpk 偏低（极差占 ${tightestTolPct ?? "—"}%）`
+      : (tightestTone === "warn" ? `边界关注 · 余量 ${tightestMarginPct ?? "—"}%`
+      : (tightestMarginPct != null ? `余量 ${tightestMarginPct}% · 稳居公差带` : "公差最窄特征")));
+
+    const anomalyItems = items.filter(i => i.status === "NG" || i.status === "RISK" || i.status === "UNMEAS");
+    const anomalySummaryText = anomalyItems.length
+      ? `${anomalyItems.length} 项需关注：${anomalyItems.slice(0, 3).map(i => `#${i.index} ${i.name}`).join("、")}${anomalyItems.length > 3 ? " 等" : ""}`
+      : (totalItems > 0 ? "0 项异常（全项稳居公差带内）" : "待导入实测数据");
+
+    const compactParts = [];
+    if (totalItems > 0) compactParts.push(`${passRate}% 合格（${okCount}/${totalItems} 项）`);
+    if (tightestTolItem) compactParts.push(`最严公差占用 ${tightestLabel}`);
+    if (rangePool.length) compactParts.push(`${maxTrials} 次重复性极差 ${rangeTxt}`);
+    const compactSummaryLine = compactParts.join(" · ") || "待补齐实测数据表";
+
     return {
       totalItems, okCount, ngCount, riskCount, unmeasItems, pendingCount, warnCount,
       passRate, pinnedCount, maxTrials, rangeTxt, maxRangeItem, worstUsageItem,
+      tightestTolItem, tightestTolPct, tightestLabel, tightestMarginPct, tightestTone, tightestNote, anomalySummaryText, compactSummaryLine,
       minCpkEntry, avgCpk, cpkCounts,
       faceSummaries, verdictCls, verdictBadge, verdictTitle,
       introParagraph, repeatabilityParagraph, attentionItems, attentionParagraph, recommendationParagraph
@@ -3939,18 +5693,40 @@
       const inlinedShots = [];
       const shotList = v.shots.length ? v.shots : (v.right.src ? [{ id: "sh0", src: v.right.src, name: v.right.name }] : []);
       for (const s of shotList) {
-        inlinedShots.push({ id: s.id, name: s.name, src: await toDataUrl(s.src) });
+        const isWf = /^二次元全视野矢量图_/.test(s.name || "");
+        inlinedShots.push({
+          id: s.id,
+          name: s.name,
+          kind: isWf ? "wf" : "camera",
+          label: isWf ? "全景矢量" : (v.jx?.isStageCoords ? "镜头实拍" : "实测原图"),
+          src: await toDataUrl(s.src)
+        });
+      }
+      let samplePhotoInline = "";
+      if (v.samplePhoto && v.samplePhoto.length > 20) {
+        samplePhotoInline = await resizeDataUrlForPptxAsync(v.samplePhoto, 1400, 0.90) || await toDataUrl(v.samplePhoto);
+        if (samplePhotoInline) {
+          inlinedShots.push({
+            id: "sh_sp_" + v.id,
+            name: v.samplePhotoName || `${v.name}样品实物照`,
+            kind: "sample",
+            label: "样品实物",
+            src: samplePhotoInline
+          });
+        }
       }
       exportViews.push({
         id: v.id, name: v.name, rot: v.right.rot || 0, flipX: !!v.right.flipX,
         activeShotId: v.activeShotId || (inlinedShots[0]?.id || ""),
         shots: inlinedShots,
+        samplePhoto: samplePhotoInline,
         itemCount: v.items.length,
         jx: (v.jx && v.jx.elements?.length) ? {
           name: v.jx.name || "program.jx",
           refW: v.jx.refW || v.right.w || 5472,
           refH: v.jx.refH || v.right.h || 3648,
           mmPerPx: v.jx.mmPerPx || 0,
+          isStageCoords: !!v.jx.isStageCoords,
           showLayer: v.jx.showLayer !== false,
           showLabels: v.jx.showLabels !== false,
           elements: v.jx.elements
@@ -3994,7 +5770,7 @@
     const dateStr = cs.meta.date || new Date().toISOString().slice(0, 10);
     const cycle = cs.meta.cycle || "≤ 2.5 s / 件";
     const fixture = cs.meta.fixture || "免定制工装，直接平放载物玻璃";
-    const uiStyle = cs.meta.uiStyle === "industrial" ? "industrial" : "glass";
+    const uiStyle = (cs.meta.uiStyle === "industrial" || cs.meta.uiStyle === "glass") ? cs.meta.uiStyle : "minimal";
     const assetFiles = [...new Set(Object.values(MODELS_DB).map(m => m.img).filter(Boolean))];
     const modelImgs = {};
     for (const fn of assetFiles) {
@@ -4003,6 +5779,9 @@
         : await loadModelAssetDataUrlAsync(fn);
     }
     const heroPosterSrc = modelImgs[modelInfo.img] || modelImgs["scc100-hero.webp"] || "";
+    const coverSampleView = exportViews.find(v => v.samplePhoto) || null;
+    const coverSampleSrc = coverSampleView ? coverSampleView.samplePhoto : "";
+    const coverSampleShotId = coverSampleView ? ("sh_sp_" + coverSampleView.id) : "";
     const model3dUrls = {};
     if (want3d && isPreview) {
       for (const [k, m] of Object.entries(MODELS_DB)) {
@@ -4019,7 +5798,7 @@
       customer, sample, model: modelKey, engineer, date: dateStr, cycle, fixture, uiStyle,
       batchCode: cs.meta.batchCode || "", maxTrials, items: exportItems, views: exportViews,
       series: MODEL_SERIES, scSubGroups: SC_SUBGROUPS, models: MODELS_DB, modelImgs,
-      blueprint: { src: bpInline || "", name: cs.left.name || "客户图纸" },
+      blueprint: { src: bpInline || "", name: cs.left.name || "客户图纸", rot: cs.left.rot || 0, flipX: !!cs.left.flipX },
       model3dUrls, model3dKey, has3dAsset
     };
 
@@ -4044,7 +5823,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-<meta name="theme-color" id="meta-theme-color" content="${uiStyle === "industrial" ? "#182230" : "#0f172a"}"/>
+<meta name="theme-color" id="meta-theme-color" content="${uiStyle === "minimal" ? "#ffffff" : (uiStyle === "industrial" ? "#182230" : "#0f172a")}"/>
 <title>${esc(customer)} · ${esc(sample)} 交互式检测报告</title>
 <style>
 :root{color-scheme:light;--navy:#0f172a;--blue:#1d4ed8;--blue-b:#2563eb;--blue-s:rgba(239,246,255,.84);--blue-l:rgba(147,197,253,.65);--ok:#059669;--ok-s:rgba(236,253,245,.88);--ok-l:rgba(110,231,183,.68);--ng:#dc2626;--ng-s:rgba(254,242,242,.90);--ng-l:rgba(252,165,165,.70);--warn:#b45309;--warn-s:rgba(255,251,235,.90);--warn-l:rgba(252,211,77,.74);--text:#0f172a;--text2:#334155;--muted:#475569;--bd:rgba(255,255,255,.72);--bds:rgba(148,163,184,.34);--lg:linear-gradient(135deg,rgba(255,255,255,.76) 0%,rgba(238,245,255,.56) 100%);--lg-strong:linear-gradient(140deg,rgba(255,255,255,.88) 0%,rgba(240,246,255,.74) 100%);--lg-dark:linear-gradient(155deg,rgba(15,23,42,.76) 0%,rgba(30,41,59,.62) 100%);--lg-sh:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(148,163,184,.16),0 14px 36px -10px rgba(15,23,42,.16),0 2px 8px rgba(15,23,42,.05);--lg-dark-sh:inset 0 1px 0 rgba(255,255,255,.32),0 14px 36px -10px rgba(2,6,23,.42);--ease:cubic-bezier(.22,1,.36,1)}
@@ -4077,6 +5856,8 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .tn-tab{border:none;background:transparent;color:var(--text2);font-size:12.5px;font-weight:700;padding:5px 12px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background .16s,color .16s,box-shadow .16s}
 .tn-tab:hover{color:var(--navy);background:rgba(255,255,255,.68)}
 .tn-tab.active{background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;box-shadow:0 4px 12px rgba(37,99,235,.32)}
+.tn-wheel-tip{font-size:11.5px;font-weight:700;color:#334155;background:#f8fafc;border:1px solid #cbd5e1;border-radius:4px;white-space:nowrap;padding:3px 9px;letter-spacing:.02em}
+@media (max-width:1120px){.tn-wheel-tip{display:none}}
 
 /* 5 页左右水平翻页容器 + 左右轻盈翻页箭头 */
 .deck-viewport{position:fixed;inset:0;width:100vw;height:100vh;overflow:hidden}
@@ -4102,10 +5883,23 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .hv-body strong{font-size:14.5px;font-weight:800;color:var(--navy)}
 .hv-body p{margin:0;font-size:12.5px;color:var(--text2);line-height:1.62}
 .home-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.home-kpi{padding:11px 13px;border-radius:14px;background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.92);display:flex;flex-direction:column;gap:3px}
-.home-kpi span{font-size:11px;font-weight:700;color:var(--muted)}
-.home-kpi strong{font-size:18px;font-weight:900;color:var(--navy);line-height:1.2}
-.home-kpi small{font-size:11px;color:var(--muted);font-weight:600}
+.home-kpi{padding:12px 13px;border-radius:12px;background:rgba(255,255,255,.86);border:1px solid #e2e8f0;display:flex;flex-direction:column;justify-content:space-between;gap:5px;text-align:left;min-height:92px}
+button.home-kpi.is-link{cursor:pointer;border-color:#cbd5e1;transition:border-color .16s,background .16s,box-shadow .16s}
+button.home-kpi.is-link:hover{background:#fff;border-color:#1456f0;box-shadow:0 0 0 1px rgba(20,86,240,.25)}
+.rp-go-chip{display:inline-flex;align-items:center;padding:1px 6px;margin-left:4px;border-radius:3px;background:#eff6ff;border:1px solid #bfdbfe;color:#1456f0;font-size:10.5px;font-weight:700;white-space:nowrap}
+.home-wheel-foot{text-align:center;font-size:12px;font-weight:600;color:#64748b;padding-top:4px;letter-spacing:.02em}
+.rp-bp-spotlight{position:absolute;transform:translate(-50%,-50%);pointer-events:none;z-index:26;border:1.8px solid #1456f0;border-radius:50%;background:transparent;box-shadow:0 0 0 1px rgba(255,255,255,.92)}
+.rp-bp-spotlight-lbl{position:absolute;z-index:40;isolation:isolate;padding:3px 9px;border-radius:2px;background:#1456f0;color:#fff;border:1px solid rgba(255,255,255,.94);font-family:Consolas,"Cascadia Mono",monospace;font-size:11.5px;line-height:1.35;font-weight:800;white-space:nowrap;box-shadow:0 4px 12px rgba(15,23,42,.24);transform-origin:center center}
+#rp-stage-left:has(.rp-bp-spotlight) .rp-pin-dot:not(.is-act){opacity:.30!important}
+.rp-bp-reset-float{position:absolute;left:12px;top:52px;z-index:28;display:none;align-items:center;gap:5px;height:28px;padding:0 11px;border-radius:3px;background:#111315;color:#fff;font-size:11.5px;font-weight:700;border:1px solid rgba(255,255,255,.22);cursor:pointer;box-shadow:0 4px 12px rgba(15,23,42,.22)}
+.rp-bp-reset-float.on{display:inline-flex}
+.rp-bp-reset-float:hover{background:#1456f0}
+.rp-bp-miss-pill{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:18;display:none;padding:4px 12px;border-radius:3px;background:rgba(180,83,9,.94);color:#fff;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none}
+.rp-bp-miss-pill.on{display:block}
+.home-kpi span.hk-lbl{font-size:11px;font-weight:700;color:var(--muted)}
+.home-kpi strong{font-size:21px;font-weight:900;color:var(--navy);line-height:1.15;display:flex;align-items:baseline;gap:4px;white-space:nowrap}
+.home-kpi strong em.hk-unit{font-style:normal;font-size:11.5px;font-weight:700;color:#64748b}
+.home-kpi small{font-size:11px;color:#475569;font-weight:600;display:flex;align-items:center;flex-wrap:wrap;gap:2px}
 .home-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:2px}
 .home-btn-pri{border:none;padding:10px 20px;border-radius:999px;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;box-shadow:0 10px 24px -8px rgba(37,99,235,.55);transition:transform .16s,filter .16s}
 .home-btn-pri:hover{transform:translateY(-1px);filter:brightness(1.06)}
@@ -4115,6 +5909,12 @@ button,input{font:inherit}button{-webkit-tap-highlight-color:transparent;touch-a
 .home-mach-box{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px 10px 8px;border-radius:15px;background:radial-gradient(circle at 50% 45%,rgba(219,234,254,.55),rgba(255,255,255,.85) 75%);border:1px solid rgba(255,255,255,.9);cursor:pointer;transition:transform .18s}
 .home-mach-box:hover{transform:translateY(-2px)}
 .home-mach-box img{max-height:190px;max-width:90%;object-fit:contain;filter:drop-shadow(0 12px 18px rgba(15,23,42,.15))}
+.home-visual-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.home-sample-box{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:6px;padding:10px 10px 8px;border-radius:15px;background:linear-gradient(155deg,#f8fafc,#eef2f7);border:1px solid rgba(148,163,184,.28);cursor:pointer;overflow:hidden;transition:transform .18s,border-color .18s}
+.home-sample-box:hover{transform:translateY(-2px);border-color:var(--blue-b)}
+.home-sample-box img{width:100%;height:152px;object-fit:cover;border-radius:10px;box-shadow:0 6px 14px rgba(15,23,42,.12)}
+.home-visual-pair .home-mach-box img{max-height:152px}
+html[data-ui="industrial"] .home-sample-box{border-radius:7px;background:#f5f7fa;border-color:#d8dfe8}
 .home-mach-cap{text-align:center}
 .home-mach-cap strong{display:block;font-size:14.5px;font-weight:900;color:var(--navy)}
 .home-mach-cap span{font-size:11.5px;color:var(--muted);font-weight:600}
@@ -4232,15 +6032,27 @@ body.is-col-resizing,body.is-col-resizing *{cursor:col-resize!important;user-sel
 .rp-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:3}
 .rp-jx-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:2}
 .rp-jx-elem{pointer-events:all;cursor:pointer;transition:opacity .15s ease}
-.rp-jx-svg.has-sel .rp-jx-elem:not(.is-act):not(:hover){opacity:.42}
+.rp-jx-svg.has-sel .rp-jx-elem:not(.is-act):not(:hover){opacity:.48}
 .rp-jx-elem .rp-jx-halo-hov,.rp-jx-elem .rp-jx-halo-sel{opacity:0;pointer-events:none;transition:opacity .14s ease}
+.rp-jx-elem .rp-jx-lbl{transition:opacity .14s ease}
+.rp-jx-elem:not(.is-act):not(:hover) .rp-jx-lbl{opacity:0;pointer-events:none}
 .rp-jx-elem:hover:not(.is-act) .rp-jx-halo-hov{opacity:1}
 .rp-jx-elem.is-act .rp-jx-halo-sel{opacity:1}
 @keyframes rpJxPulse{0%,100%{stroke-opacity:.52}50%{stroke-opacity:.20}}
 .rp-jx-elem.is-act .rp-jx-pulse{animation:rpJxPulse 1.5s ease-in-out infinite}
-.rp-pin-dot{position:absolute;transform-origin:center center;width:24px;height:24px;border-radius:50%;border:2px solid #fff;color:#fff;font-size:12px;font-weight:800;font-family:Consolas,"Cascadia Mono",monospace;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;z-index:4;box-shadow:0 2px 6px rgba(15,23,42,.38);transition:width .12s,height .12s,box-shadow .12s,opacity .12s}
+.rp-pin-dot{position:absolute;transform-origin:center center;width:21px;height:21px;border-radius:50%;border:1.8px solid #fff;color:#fff;font-size:11px;font-weight:800;font-family:Consolas,"Cascadia Mono",monospace;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;z-index:4;box-shadow:0 2px 6px rgba(15,23,42,.38);transition:width .12s,height .12s,box-shadow .12s,opacity .12s}
 .rp-pin-dot:hover{z-index:7;opacity:1!important;box-shadow:0 0 0 5px rgba(37,99,235,.28),0 3px 10px rgba(15,23,42,.45)}
-.rp-pin-dot.is-act{width:30px;height:30px;font-size:13.5px;z-index:9;opacity:1!important;box-shadow:0 0 0 6px rgba(37,99,235,.34),0 4px 14px rgba(15,23,42,.5)}
+.rp-pin-dot.is-act{width:27px;height:27px;font-size:12.5px;z-index:9;opacity:1!important;box-shadow:0 0 0 6px rgba(37,99,235,.34),0 4px 14px rgba(15,23,42,.5)}
+.rp-shot-seg{margin-left:0;flex:none}
+.rp-shot-seg button{padding:2px 7px;font-size:11px;font-weight:700;white-space:nowrap}
+.rp-pip-dock{position:absolute;right:12px;bottom:12px;z-index:18;display:flex;align-items:flex-end;gap:8px;pointer-events:auto}
+.rp-pip-card{position:relative;display:flex;flex-direction:column;width:136px;padding:4px;border-radius:10px;background:rgba(15,23,42,.86);border:1.5px solid rgba(148,163,184,.48);box-shadow:0 10px 24px rgba(2,6,23,.48);cursor:pointer;transition:transform .16s,border-color .16s,box-shadow .16s;backdrop-filter:blur(10px);color:#f8fafc;text-align:left}
+.rp-pip-card:hover{transform:translateY(-2px);border-color:#38bdf8;box-shadow:0 14px 28px rgba(14,165,233,.32)}
+.rp-pip-card img{width:100%;height:84px;object-fit:cover;border-radius:6px;background:#0b1220;display:block}
+.rp-pip-cap{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 3px 1px;font-size:11px;font-weight:700;color:#e2e8f0;white-space:nowrap}
+.rp-pip-cap em{font-style:normal;color:#38bdf8;font-size:10px}
+.rp-pip-back{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;background:rgba(15,23,42,.88);border:1.5px solid rgba(56,189,248,.65);color:#f8fafc;font-size:12px;font-weight:800;cursor:pointer;box-shadow:0 8px 20px rgba(2,6,23,.40);backdrop-filter:blur(10px);transition:background .15s,transform .15s}
+.rp-pip-back:hover{background:#2563eb;border-color:#93c5fd;transform:translateY(-1px)}
 @keyframes rpJumpPing{0%{box-shadow:0 0 0 4px rgba(37,99,235,.65),0 0 0 0 rgba(56,189,248,.85)}65%{box-shadow:0 0 0 12px rgba(37,99,235,.18),0 0 0 24px rgba(56,189,248,0)}100%{box-shadow:0 0 0 6px rgba(37,99,235,.34),0 4px 14px rgba(15,23,42,.5)}}
 .rp-pin-dot.is-jump-ping{animation:rpJumpPing .78s cubic-bezier(.16,1,.3,1)}
 
@@ -4678,6 +6490,102 @@ body.rp3d-expanded .deck-arrow,body.rp3d-expanded .top-nav-tab,body.rp3d-expande
 .mob-sheet-backdrop{position:fixed;inset:0;z-index:74;background:rgba(15,23,42,.44);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .mob-sheet-backdrop.on{display:block}
 .mob-dim-close{display:none}
+
+/* ==========================================================================
+   v2.0 极简亮白精密仪器风（data-ui="minimal" · 默认基调）
+   纯白卡片 + 冷静浅灰画布 + 零毛玻璃 + 常驻清晰顶栏 + 15px 高对比大字
+   ========================================================================== */
+html[data-ui="minimal"]{
+  --navy:#0f172a;--blue:#1b56b5;--blue-b:#1b56b5;--blue-s:#ebf2fc;--blue-l:#bfd4f6;
+  --ok:#0d7a43;--ok-s:#e9f7ef;--ok-l:#a7e3c2;
+  --ng:#c81e1e;--ng-s:#fdecec;--ng-l:#f5b4b4;
+  --warn:#b45309;--warn-s:#fef5e6;--warn-l:#f5c97a;
+  --text:#0f172a;--text2:#334155;--muted:#64748b;
+  --bd:#e2e8f0;--bds:#cbd5e1;
+  --lg:#ffffff;--lg-strong:#ffffff;--lg-dark:#0f172a;
+  --lg-sh:0 1px 3px rgba(15,23,42,.05);
+  --lg-dark-sh:0 10px 24px -6px rgba(15,23,42,.22);
+}
+html[data-ui="minimal"] body{background:#f5f7fa;background-image:none;font-size:15px}
+html[data-ui="minimal"] .card,html[data-ui="minimal"] .rp-pane,html[data-ui="minimal"] .rp-pane-head,
+html[data-ui="minimal"] .top-nav-bar,html[data-ui="minimal"] .deck-arrow,html[data-ui="minimal"] .rp-split-pill,
+html[data-ui="minimal"] .dim-panel-box,html[data-ui="minimal"] .spc-sheet,html[data-ui="minimal"] .spc-edge-dock,
+html[data-ui="minimal"] .hero-card,html[data-ui="minimal"] .kpi,html[data-ui="minimal"] .spec-c,
+html[data-ui="minimal"] .maint-card,html[data-ui="minimal"] .tbl-loc-pop,html[data-ui="minimal"] .seg,
+html[data-ui="minimal"] .badge,html[data-ui="minimal"] .dim-dd-btn,html[data-ui="minimal"] .rp-zbtn,
+html[data-ui="minimal"] .rp-zoom-btn,html[data-ui="minimal"] .rp-sync-btn,html[data-ui="minimal"] .mob-top-bar,
+html[data-ui="minimal"] .mob-bottom-nav,html[data-ui="minimal"] .mob-stage-bar{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+/* 桌面端常驻 56px 极简纯白顶栏（告别隐藏下拉箭头，一眼找到全部 5 页） */
+@media(min-width:861px){
+  html[data-ui="minimal"] .top-nav-tab{display:none!important}
+  html[data-ui="minimal"] .top-nav-bar{
+    position:fixed;top:0;left:0;right:0;transform:none!important;opacity:1!important;pointer-events:auto!important;
+    width:100%;max-width:none;height:56px;padding:0 24px;border-radius:0;
+    background:#ffffff;border:none;border-bottom:1.5px solid #e2e8f0;box-shadow:none;
+    justify-content:space-between;
+  }
+  html[data-ui="minimal"] .deck-viewport{top:56px;height:calc(100vh - 56px)}
+  html[data-ui="minimal"] #tn-pin{display:none!important}
+}
+html[data-ui="minimal"] .tn-brand{border-right:none;padding-right:0;min-width:0;overflow:hidden;display:flex;align-items:baseline;gap:8px;flex:1;max-width:440px}
+html[data-ui="minimal"] .tn-title{font-size:15px;font-weight:800;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:280px}
+html[data-ui="minimal"] .tn-sub{font-size:12.5px;color:#64748b;white-space:nowrap;flex:none}
+@media(max-width:1180px){html[data-ui="minimal"] .tn-sub{display:none!important}}
+html[data-ui="minimal"] .tn-tabs{background:#eef2f7;border:1px solid #e2e8f0;border-radius:9px;padding:3px;gap:4px}
+html[data-ui="minimal"] .tn-tab{height:34px;padding:0 14px;border-radius:7px;font-size:14px;font-weight:700;color:#334155}
+html[data-ui="minimal"] .tn-tab:hover{background:#fff;color:#0f172a}
+html[data-ui="minimal"] .tn-tab.active{background:#1b56b5;color:#fff;box-shadow:none}
+html[data-ui="minimal"] .tn-style-seg{background:#eef2f7;border:1px solid #e2e8f0;border-radius:8px;padding:3px}
+html[data-ui="minimal"] .tn-style-btn{font-size:12.5px;padding:4px 10px;border-radius:6px;color:#475569}
+html[data-ui="minimal"] .tn-style-btn.active{background:#fff;color:#1b56b5;box-shadow:0 1px 3px rgba(15,23,42,.10)}
+html[data-ui="minimal"] .card{background:#ffffff;border:1.5px solid #e2e8f0;border-radius:12px;box-shadow:0 1px 3px rgba(15,23,42,.04)}
+html[data-ui="minimal"] .card.hero-stage{background:#f5f7fa;border:1px solid #e2e8f0;border-radius:10px}
+html[data-ui="minimal"] .page-num-pill{border-radius:6px;background:#1b56b5;color:#fff}
+html[data-ui="minimal"] .home-main-card{border-left:5px solid #1b56b5;padding:24px 26px}
+html[data-ui="minimal"] .home-title{font-size:28px;color:#0f172a;letter-spacing:-.02em}
+html[data-ui="minimal"] .home-sub{font-size:15px;color:#334155}
+html[data-ui="minimal"] .home-kpi{background:#f5f7fa;border:1px solid #e2e8f0;border-radius:10px;padding:15px 16px}
+html[data-ui="minimal"] .home-kpi span{font-size:13px;color:#64748b}
+html[data-ui="minimal"] .home-kpi strong{font-size:24px}
+html[data-ui="minimal"] .home-kpi small{font-size:12.5px}
+html[data-ui="minimal"] .home-btn-pri{background:#1b56b5;border-radius:8px;padding:11px 22px;font-size:14.5px;box-shadow:none}
+html[data-ui="minimal"] .home-btn-pri:hover{background:#154696;transform:none}
+html[data-ui="minimal"] .home-btn-sec{background:#fff;border:1.5px solid #cbd5e1;border-radius:8px;padding:10px 18px;font-size:14.5px}
+html[data-ui="minimal"] .home-mach-box{background:#f5f7fa;border:1px solid #e2e8f0;border-radius:10px}
+html[data-ui="minimal"] .home-face-chip{background:#fff;border:1.5px solid #e2e8f0;border-radius:8px;padding:8px 14px}
+html[data-ui="minimal"] .home-dir-card{background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:12px 14px}
+html[data-ui="minimal"] .home-dir-card:hover{background:#ebf2fc;border-color:#1b56b5;box-shadow:none;transform:none}
+html[data-ui="minimal"] .hdc-num{background:#1b56b5;border-radius:7px}
+html[data-ui="minimal"] .hdc-line h4{font-size:15px}
+html[data-ui="minimal"] .home-dir-card p{font-size:13px}
+html[data-ui="minimal"] .p2-hero{background:#ffffff;border:1.5px solid #e2e8f0;border-radius:10px;box-shadow:none}
+html[data-ui="minimal"] .ind-tbl-wrap{background:#ffffff;border:1.5px solid #e2e8f0;border-radius:10px;box-shadow:none}
+html[data-ui="minimal"] .ind-tbl th{background:#f8fafc;color:#334155;font-size:13.5px;font-weight:800;padding:12px 14px;border-bottom:2px solid #0f172a}
+html[data-ui="minimal"] .ind-tbl td{font-size:14.5px;padding:12px 14px;border-bottom:1px solid #e2e8f0}
+html[data-ui="minimal"] .ind-tbl tbody tr.p2-row:hover{background:#ebf2fc}
+html[data-ui="minimal"] .ind-tbl tbody tr.p2-row.is-open{background:#ebf2fc}
+html[data-ui="minimal"] .ind-tbl tbody tr.p2-det-row td{background:#f8fafc}
+html[data-ui="minimal"] .rp-pane{border-radius:10px;background:#fff;border:1.5px solid #e2e8f0;box-shadow:none}
+html[data-ui="minimal"] .rp-pane-head{background:#fff;border-bottom:1px solid #e2e8f0}
+html[data-ui="minimal"] .rp-stage{background:#f5f7fa;background-image:none}
+html[data-ui="minimal"] .rp-pane-right .rp-stage{background:#111827}
+html[data-ui="minimal"] .dim-dd-btn{border-radius:8px;background:#1b56b5;border:none;color:#fff;box-shadow:none}
+html[data-ui="minimal"] .dim-panel-box{border-radius:10px;background:#fff;border:1.5px solid #cbd5e1;box-shadow:0 14px 34px rgba(15,23,42,.15)}
+html[data-ui="minimal"] .spc-edge-dock{border-radius:8px;background:#0f172a;border:none}
+html[data-ui="minimal"] .spc-sheet{border-radius:10px;background:#fff;border:1.5px solid #cbd5e1}
+html[data-ui="minimal"] .maint-card{background:#fff;border:1.5px solid #e2e8f0;border-radius:10px;box-shadow:none}
+html[data-ui="minimal"] .maint-ico{background:#ebf2fc;border-color:#bfd4f6;color:#1b56b5;border-radius:9px}
+html[data-ui="minimal"] .maint-card h3{font-size:16.5px}
+html[data-ui="minimal"] .maint-card p{font-size:14.5px}
+html[data-ui="minimal"] .deck-arrow{border-radius:8px;background:#fff;border:1.5px solid #cbd5e1;color:#0f172a;box-shadow:0 4px 12px rgba(15,23,42,.10)}
+html[data-ui="minimal"] .deck-arrow:hover{background:#1b56b5;border-color:#1b56b5;color:#fff}
+html[data-ui="minimal"] .mob-top-bar{background:#fff;border-bottom:1.5px solid #e2e8f0}
+html[data-ui="minimal"] .mob-bottom-nav{background:#fff;border-top:1.5px solid #e2e8f0;box-shadow:none}
+html[data-ui="minimal"] .mbn-btn.active{color:#1b56b5;background:#ebf2fc}
+html[data-ui="minimal"] .p3-link-primary,html[data-ui="minimal"] .rp3d-launch-btn{background:#1b56b5;border-radius:8px}
+html[data-ui="minimal"] .p3-link-primary{background:transparent;color:#1b56b5}
 
 /* ==========================================================================
    第二套视觉风格：工业冷静（Precision Metrology · 瑞士/蔡司建筑级哑光灰白）
@@ -5171,15 +7079,16 @@ html[data-ui="industrial"] .emo-pfx{display:none}
     <button type="button" class="tn-tab" data-page="3">3 · 选型与3D</button>
     <button type="button" class="tn-tab" data-page="4">4 · 维护与边界</button>
   </div>
-  <div class="tn-style-seg" id="tn-style-seg" title="切换界面视觉风格（液态玻璃 / 工业冷静）">
-    <button type="button" class="tn-style-btn${uiStyle === "glass" ? " active" : ""}" data-ui="glass">液态玻璃</button>
+  <div class="tn-style-seg" id="tn-style-seg" title="切换界面视觉风格（极简亮白 / 工业冷静）">
+    <button type="button" class="tn-style-btn${uiStyle === "minimal" ? " active" : ""}" data-ui="minimal">极简亮白</button>
     <button type="button" class="tn-style-btn${uiStyle === "industrial" ? " active" : ""}" data-ui="industrial">工业冷静</button>
   </div>
+  <span class="tn-wheel-tip" title="鼠标滚轮上下滚动即可切换页面">↕ 滚轮翻页</span>
   <button type="button" class="glass-pin-btn" id="tn-pin" title="固定 / 取消固定顶部导航">📌</button>
 </nav>
-<button type="button" class="top-nav-tab" id="rp-top-tab" title="鼠标靠近或点击展开导航菜单">
+<button type="button" class="top-nav-tab" id="rp-top-tab" title="鼠标靠近或点击展开导航菜单 · 支持滚轮上下翻页">
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg>
-  <span class="tn-pg" id="tn-pg-ind">1/5</span>
+  <span class="tn-pg" id="tn-pg-ind">1/5 · 滚轮翻页</span>
 </button>
 
 <!-- 移动端专属极简顶栏 + 横屏内联导航 + 底部 5 页拇指导航（桌面端完全隐藏） -->
@@ -5195,7 +7104,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
     <button type="button" data-page="3">选型</button>
     <button type="button" data-page="4">维护</button>
   </div>
-  <button type="button" class="mtb-ui-btn" id="mob-ui-toggle" title="切换液态玻璃 / 工业冷静风格"><svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg><span id="mob-ui-lbl">${uiStyle === "industrial" ? "工业冷静" : "液态玻璃"}</span></button>
+  <button type="button" class="mtb-ui-btn" id="mob-ui-toggle" title="切换极简亮白 / 工业冷静风格"><svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg><span id="mob-ui-lbl">${uiStyle === "industrial" ? "工业冷静" : "极简亮白"}</span></button>
 </header>
 <nav class="mob-bottom-nav" id="mob-bottom-nav" aria-label="移动端页面切换">
   <button type="button" class="mbn-btn active" data-page="0"><svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg><span>首页</span></button>
@@ -5231,30 +7140,30 @@ html[data-ui="industrial"] .emo-pfx{display:none}
               <span class="hv-dot"></span>
               <div class="hv-body">
                 <strong>${esc(overall.verdictTitle)}</strong>
-                <p>${overall.attentionItems.length ? `重点关注：${overall.attentionItems.slice(0, 4).map(i => `#${i.index} ${esc(i.name)}`).join("、")}${overall.attentionItems.length > 4 ? " 等" : ""}，可在数据表与图纸对照中逐项核查。` : `全项尺寸稳定落于公差带内，过程能力优良，满足产线全检交付标准。`}</p>
+                <p>${esc(overall.compactSummaryLine)} · ${esc(overall.anomalySummaryText)}</p>
               </div>
             </div>
 
             <div class="home-kpis">
               <div class="home-kpi">
-                <span>一次合格率</span>
+                <span class="hk-lbl">一次合格率</span>
                 <strong class="mono" style="color:${overall.ngCount > 0 ? "#dc2626" : (overall.warnCount > 0 ? "#b45309" : "#059669")};">${overall.passRate}%</strong>
                 <small>${overall.okCount} / ${overall.totalItems} 项合格</small>
               </div>
+              <button type="button" class="home-kpi is-link"${overall.tightestTolItem ? ` data-go-item="${overall.tightestTolItem.index}" title="点击直达第 1 页并自动放大定位到该项"` : ""}>
+                <span class="hk-lbl">最严公差占用</span>
+                <strong class="mono" style="color:${overall.tightestTone === "ng" ? "#dc2626" : (overall.tightestTone === "warn" ? "#b45309" : "#059669")};">${overall.tightestTolPct != null ? `${overall.tightestTolPct}%` : (overall.tightestTolItem ? "已识别" : "—")}</strong>
+                <small>${overall.tightestTolItem ? `#${overall.tightestTolItem.index} ${esc(overall.tightestTolItem.name)}<span class="rp-go-chip">定位 →</span>` : "待导入公差"}</small>
+              </button>
+              <button type="button" class="home-kpi is-link"${overall.attentionItems.length ? ` data-go-item="${overall.attentionItems[0].index}" title="点击直达异常项定位"` : ` data-go-page="2"`}>
+                <span class="hk-lbl">异常项汇总</span>
+                <strong class="mono" style="color:${overall.ngCount > 0 ? "#dc2626" : (overall.warnCount > 0 ? "#b45309" : "#059669")};">${overall.warnCount} 项异常</strong>
+                <small>${overall.attentionItems.length ? esc(overall.attentionItems.slice(0, 2).map(i => `#${i.index} ${i.name}`).join("、")) : "全项稳居公差带"}</small>
+              </button>
               <div class="home-kpi">
-                <span>重复性极差 R</span>
-                <strong class="mono" style="font-size:14.5px;">${esc(overall.rangeTxt)}</strong>
-                <small>${overall.faceSummaries.length} 面${overall.maxTrials >= 2 ? ` × ${overall.maxTrials} 次` : " · 单次"}</small>
-              </div>
-              <div class="home-kpi">
-                <span>最低 Cpk</span>
-                <strong class="mono" style="color:${overall.minCpkEntry ? overall.minCpkEntry.cap.grade.color : "var(--navy)"};">${overall.minCpkEntry ? esc(overall.minCpkEntry.cap.cpkStr) : "—"}</strong>
-                <small>${overall.minCpkEntry ? `#${overall.minCpkEntry.it.index} · ${overall.minCpkEntry.cap.grade.label}` : "单次实测"}</small>
-              </div>
-              <div class="home-kpi">
-                <span>评估节拍</span>
-                <strong class="mono" style="font-size:15.5px;">${esc(cycle)}</strong>
-                <small title="${esc(fixture)}">${esc(fixture.length > 15 ? fixture.slice(0, 15) + "…" : fixture)}</small>
+                <span class="hk-lbl">${overall.maxTrials >= 2 ? `${overall.maxTrials} 次重复性极差` : "重复性极差 R"}</span>
+                <strong class="mono" style="font-size:15.5px;">${esc(String(overall.rangeTxt || "—").replace(/\s*mm$/i, ""))}<em class="hk-unit">mm</em></strong>
+                <small>${overall.minCpkEntry ? `最低 Cpk ${esc(overall.minCpkEntry.cap.cpkStr)}（#${overall.minCpkEntry.it.index}）` : (overall.faceSummaries.length + " 面实测")}</small>
               </div>
             </div>
 
@@ -5266,13 +7175,28 @@ html[data-ui="industrial"] .emo-pfx{display:none}
           </section>
 
           <aside class="card home-side-card">
-            <div class="home-mach-box" data-go-page="3" title="点击进入设备选型与 3D 展厅">
+            ${coverSampleSrc ? `<div class="home-visual-pair">
+              <div class="home-sample-box" data-go-sample="${esc(coverSampleShotId)}" title="点击放大查看待测样品实物实拍图">
+                <img src="${coverSampleSrc}" alt="${esc(sample)} 样品实物实拍"/>
+                <div class="home-mach-cap">
+                  <strong>样品实拍</strong>
+                  <span>点击查看高清实物照</span>
+                </div>
+              </div>
+              <div class="home-mach-box" data-go-page="3" title="点击进入设备选型与 3D 展厅">
+                ${heroPosterSrc ? `<img src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/>` : ""}
+                <div class="home-mach-cap">
+                  <strong>${esc(modelInfo.code)}</strong>
+                  <span>${esc(modelInfo.rangeShort)}</span>
+                </div>
+              </div>
+            </div>` : `<div class="home-mach-box" data-go-page="3" title="点击进入设备选型与 3D 展厅">
               ${heroPosterSrc ? `<img src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/>` : ""}
               <div class="home-mach-cap">
                 <strong>${esc(modelInfo.code)}</strong>
                 <span>${esc(modelInfo.short)} · ${esc(modelInfo.rangeShort)}</span>
               </div>
-            </div>
+            </div>`}
             <div class="home-meta-tbl">
               <div class="home-meta-cell"><span>客户单位</span><strong title="${esc(customer)}">${esc(customer)}</strong></div>
               <div class="home-meta-cell"><span>待测样品</span><strong title="${esc(sample)}">${esc(sample)}</strong></div>
@@ -5327,6 +7251,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
             </button>
           </div>
         </section>
+        <div class="home-wheel-foot">↕ 向下滚动鼠标滚轮 或 点击右侧箭头浏览图纸对照</div>
       </div>
     </div>
 
@@ -5361,6 +7286,8 @@ html[data-ui="industrial"] .emo-pfx{display:none}
                       <span class="dd-chev">▾</span>
                     </button>
                   </div>` : ""}
+                  <button type="button" class="rp-zbtn" id="rp-bp-rotl" title="图纸逆时针旋转 90°">↺</button>
+                  <button type="button" class="rp-zbtn" id="rp-bp-rotr" title="图纸顺时针旋转 90°">↻</button>
                   <button type="button" class="rp-zbtn" data-zact="out" data-side="left" title="缩小">−</button>
                   <button type="button" class="rp-zbtn rp-zval" id="rp-zval-left" data-zact="reset" data-side="left" title="点击复位 100%">100%</button>
                   <button type="button" class="rp-zbtn" data-zact="in" data-side="left" title="放大">+</button>
@@ -5368,6 +7295,8 @@ html[data-ui="industrial"] .emo-pfx{display:none}
                 </div>
               </div>
               <div class="rp-stage" id="rp-stage-left"></div>
+              <div class="rp-bp-miss-pill" id="rp-bp-miss-pill"></div>
+              <button type="button" class="rp-bp-reset-float" id="rp-bp-reset-float" title="恢复左侧图纸 100% 全图视野（快捷键 ESC）">↺ 复位全图 (ESC)</button>
             </div>
             ${hasBoth ? `<div class="rp-splitter" id="rp-splitter" title="左右拖动调整分屏宽度 · 双击恢复 50:50">
               <div class="rp-split-pill">
@@ -5380,6 +7309,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
             <div class="rp-pane rp-pane-right" id="rp-pane-right" style="${hasAnyShot ? "" : "display:none"}">
               <div class="rp-pane-head">
                 <span class="rp-pane-title" id="rp-right-head">📷 测量实景</span>
+                <div class="seg rp-shot-seg" id="rp-shot-seg" style="display:none;"></div>
                 <div class="rp-pane-tools" id="rp-tools-right">
                   <div class="rp-global-tools" id="rp-global-tools">
                     <div class="seg" id="rp-face-seg"></div>
@@ -5466,6 +7396,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
           <div class="p2-bar" id="p2-toolbar"></div>
           <div class="ind-tbl-wrap" id="p2-tbl-host" style="margin-top:10px;"></div>
         </section>
+        <div class="home-wheel-foot">↕ 向下滚动鼠标滚轮 或 点击右侧箭头浏览图纸对照</div>
       </div>
     </div>
 
@@ -5575,6 +7506,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
             <div id="model-body"></div>
           </div>
         </section>
+        <div class="home-wheel-foot">↕ 向下滚动鼠标滚轮 或 点击右侧箭头浏览图纸对照</div>
       </div>
     </div>
 
@@ -5609,6 +7541,7 @@ html[data-ui="industrial"] .emo-pfx{display:none}
             <span class="mono">应用工程师：${esc(engineer)} · 报告日期：${esc(dateStr)}</span>
           </div>
         </section>
+        <div class="home-wheel-foot">↕ 向下滚动鼠标滚轮 或 点击右侧箭头浏览图纸对照</div>
       </div>
     </div>
 
@@ -5697,6 +7630,40 @@ function cancelCamAnim() {
   });
 }
 
+function computeRightAutoFrame() {
+  const v = curView(), sh = curShot(v), c = cam.right;
+  if (!v || !sh || sh.kind !== "camera" || !c.baseW || !c.baseH || Math.abs(c.rot || 0) > 1) return null;
+  const jx = v.jx;
+  if (!jx || jx.isStageCoords) return null;
+  const rw = Math.max(1, jx.refW || 5472), rh = Math.max(1, jx.refH || 3648);
+  let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+  const addUV = (u, vv) => {
+    if (!Number.isFinite(u) || !Number.isFinite(vv)) return;
+    if (u < u0) u0 = u; if (u > u1) u1 = u;
+    if (vv < v0) v0 = vv; if (vv > v1) v1 = vv;
+  };
+  for (const el of (jx.elements || [])) {
+    if (/Distance|Coordinates/i.test(el.type)) continue;
+    for (const pt of (el.points || [])) addUV(pt.x / rw, pt.y / rh);
+  }
+  for (const it of D.items) {
+    if (it.viewId !== v.id || !it.rightPin) continue;
+    const p = it.rightPin;
+    if (p.type === "line" && p.u1 != null) {
+      addUV(p.u1, p.v1); addUV(p.u2, p.v2);
+      if (p.a1u != null) { addUV(p.a1u, p.a1v); addUV(p.a2u, p.a2v); }
+    } else if (p.u != null) addUV(p.u, p.v);
+  }
+  if (!Number.isFinite(u0) || u1 <= u0) return null;
+  const spanU = u1 - u0, spanV = Math.max(0.02, v1 - v0);
+  if (spanU >= 0.48 || spanV >= 0.48) return null;
+  const targetS = clamp(Math.min(0.68 / Math.max(0.08, spanU * 1.35), 0.62 / Math.max(0.08, spanV * 2.1)), 1.25, 3.6);
+  const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+  const dx = (cu - 0.5) * c.baseW * (c.flip ? -1 : 1);
+  const dy = (cv - 0.5) * c.baseH;
+  return { scale: targetS, tx: -dx * targetS, ty: -dy * targetS };
+}
+
 function measureStageBase(side) {
   const stage = $("#rp-stage-" + side), img = $("#rp-img-" + side);
   if (!stage || !img || !stage.clientWidth || !stage.clientHeight) return;
@@ -5706,6 +7673,11 @@ function measureStageBase(side) {
   const fitted = calcFitSize(nw, nh, stage.clientWidth - 20, stage.clientHeight - 20, c.rot);
   c.baseW = fitted.baseW;
   c.baseH = fitted.baseH;
+  if (side === "right" && c._autoFramedSrc !== c._src) {
+    c._autoFramedSrc = c._src;
+    const af = computeRightAutoFrame();
+    if (af) { c.scale = af.scale; c.tx = af.tx; c.ty = af.ty; }
+  }
   applyCamTransforms();
   if (pendingFocusReq && (pendingFocusReq.focusTarget === "both" || pendingFocusReq.focusTarget === side)) {
     const req = pendingFocusReq; pendingFocusReq = null;
@@ -5749,14 +7721,23 @@ function applyCamTransforms() {
       stageEl.style.touchAction = c.scale > 1.02 ? "none" : "pan-y pinch-zoom";
     }
   });
+  const rstBtn = $("#rp-bp-reset-float");
+  if (rstBtn) rstBtn.classList.toggle("on", cam.left.scale > 1.08);
   updateJxTextScale();
 }
 
 function resetCam(side = "both") {
   cancelCamAnim();
+  const applyRightDefault = () => {
+    const af = computeRightAutoFrame();
+    if (af) { cam.right.scale = af.scale; cam.right.tx = af.tx; cam.right.ty = af.ty; }
+    else { cam.right.tx = 0; cam.right.ty = 0; cam.right.scale = 1; }
+  };
   if (side === "both" || syncZoom) {
     cam.left.tx = 0; cam.left.ty = 0; cam.left.scale = 1;
-    cam.right.tx = 0; cam.right.ty = 0; cam.right.scale = 1;
+    applyRightDefault();
+  } else if (side === "right") {
+    applyRightDefault();
   } else {
     cam[side].tx = 0; cam[side].ty = 0; cam[side].scale = 1;
   }
@@ -5807,7 +7788,7 @@ function panStage(side, dx, dy) {
   applyCamTransforms();
 }
 
-function focusSidesForActivePin(focusTarget = "both", syncScaleFrom = null) {
+function focusSidesForActivePin(focusTarget = "both", syncScaleFrom = null, autoZoomLeft = true) {
   const it = D.items[activeIdx];
   if (!it) return;
   const sides = focusTarget === "both" ? ["left", "right"] : (focusTarget === "left" || focusTarget === "right" ? [focusTarget] : []);
@@ -5844,10 +7825,20 @@ function focusSidesForActivePin(focusTarget = "both", syncScaleFrom = null) {
     }
 
     const prevScale = c.scale, prevTx = c.tx, prevTy = c.ty;
-    const nextScale = targetScale != null ? clamp(targetScale, 0.5, 8) : prevScale;
+    let nextScale = targetScale != null ? clamp(targetScale, 0.5, 8) : prevScale;
     let nextTx = prevTx, nextTy = prevTy;
 
     if (marker) {
+      // 点击右侧或检测项联动定位左侧图纸时，自动局部放大并高亮聚焦框
+      if (side === "left" && autoZoomLeft !== false && it.leftPin && nextScale < 2.0) {
+        const lp = it.leftPin;
+        let dz = 2.6;
+        if (lp.type === "line" && lp.u1 != null && lp.u2 != null) {
+          const span = Math.max(Math.abs(lp.u2 - lp.u1), Math.abs(lp.v2 - lp.v1), 0.06);
+          dz = clamp(0.42 / span, 2.0, 4.0);
+        }
+        nextScale = clamp(Math.max(prevScale, dz), 0.5, 8);
+      }
       // 同步测量目标缩放下的真实坐标，确保任意旋转/翻转/缩放倍率下像素级精确居中
       rotEl.style.width = (c.baseW * nextScale).toFixed(2) + "px";
       rotEl.style.height = (c.baseH * nextScale).toFixed(2) + "px";
@@ -5865,7 +7856,6 @@ function focusSidesForActivePin(focusTarget = "both", syncScaleFrom = null) {
         nextTx = prevTx + (targetX - (mr.left + mr.width / 2));
         nextTy = prevTy + (targetY - (mr.top + mr.height / 2));
       } else {
-        // 100% 全图视口：优先归位居中；若该点会被底部 SPC 抽屉遮挡则自动上移露出
         camEl.style.transform = "translate3d(0px,0px,0)";
         void rotEl.offsetWidth;
         const mr0 = marker.getBoundingClientRect();
@@ -5876,6 +7866,43 @@ function focusSidesForActivePin(focusTarget = "both", syncScaleFrom = null) {
       if (marker.classList?.contains("rp-pin-dot")) pingEls.push(marker);
     } else if (nextScale <= 1.03) {
       nextTx = 0; nextTy = 0;
+    }
+
+    if (side === "left") {
+      const mp = $("#rp-bp-miss-pill");
+      if (mp) {
+        if (!it.leftPin && D.blueprint.src) {
+          mp.textContent = \`#\${it.index} \${dispName(it)} 尚未在图纸标点\`;
+          mp.classList.add("on");
+          clearTimeout(mp._t);
+          mp._t = setTimeout(() => mp.classList.remove("on"), 2400);
+        } else {
+          mp.classList.remove("on");
+        }
+      }
+      const oldSpot = rotEl.querySelector(".rp-bp-spotlight");
+      if (oldSpot) oldSpot.remove();
+      if (it.leftPin) {
+        const lp = it.leftPin;
+        const u = lp.type === "line" ? (lp.u1 + lp.u2) / 2 : lp.u;
+        const vv = lp.type === "line" ? (lp.v1 + lp.v2) / 2 : lp.v;
+        const spanW = lp.type === "line" ? Math.max(72, Math.abs(lp.u2 - lp.u1) * c.baseW * nextScale + 44) : 84;
+        const spanH = lp.type === "line" ? Math.max(72, Math.abs(lp.v2 - lp.v1) * c.baseH * nextScale + 44) : 84;
+        const spot = document.createElement("div");
+        spot.className = "rp-bp-spotlight";
+        spot.style.left = (u * 100).toFixed(3) + "%";
+        spot.style.top = (vv * 100).toFixed(3) + "%";
+        spot.style.width = Math.min(260, spanW).toFixed(0) + "px";
+        spot.style.height = Math.min(220, spanH).toFixed(0) + "px";
+        const rNorm = ((((c.rot || 0) % 360) + 360) % 360);
+        let lblStyle = "left:50%;top:-34px;transform:translate(-50%,-50%)";
+        if (rNorm === 270) lblStyle = "left:calc(100% + 34px);top:50%;transform:translate(-50%,-50%) rotate(90deg)";
+        else if (rNorm === 90) lblStyle = "left:-34px;top:50%;transform:translate(-50%,-50%) rotate(-90deg)";
+        else if (rNorm === 180) lblStyle = "left:50%;top:calc(100% + 34px);transform:translate(-50%,-50%) rotate(180deg)";
+        if (c.flip) lblStyle += " scaleX(-1)";
+        spot.innerHTML = \`<div class="rp-bp-spotlight-lbl" style="\${lblStyle}">#\${it.index} \${esc(dispName(it))} · \${fmt(it.actual)}</div>\`;
+        rotEl.appendChild(spot);
+      }
     }
 
     const changed = Math.abs(nextScale - prevScale) > 1e-3 || Math.abs(nextTx - prevTx) > 1.5 || Math.abs(nextTy - prevTy) > 1.5;
@@ -5931,18 +7958,44 @@ function renderFaceSeg() {
   });
 }
 
+function renderShotSeg() {
+  const seg = $("#rp-shot-seg"), head = $("#rp-right-head"), v = curView();
+  if (!seg || !v) return;
+  const shots = v.shots || [];
+  if (shots.length <= 1) {
+    seg.style.display = "none"; seg.innerHTML = "";
+    if (head) head.style.display = "";
+    return;
+  }
+  const cur = curShot(v);
+  if (head) head.style.display = "none";
+  seg.style.display = "inline-flex";
+  seg.innerHTML = shots.map((s, idx) => {
+    const lbl = s.kind === "wf" ? "矢量" : (s.kind === "sample" ? "实物" : (v.jx?.isStageCoords ? "实拍" : "原图"));
+    const fullLbl = s.label || s.name;
+    return \`<button type="button" class="\${cur && s.id === cur.id ? "active" : ""}" data-shid="\${esc(s.id)}" title="\${esc(v.name)} · \${esc(fullLbl)} (\${esc(s.name)})">\${esc(lbl)}</button>\`;
+  }).join("");
+  seg.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    activeShotId = b.dataset.shid || "";
+    cam.right.tx = 0; cam.right.ty = 0; cam.right.scale = 1; cam.right._autoFramedSrc = "";
+    renderStages();
+  }));
+}
+
 function renderStages() {
   const v = curView(), sh = curShot(v);
+  renderShotSeg();
+  const canOverlayJx = !!(v?.jx?.elements?.length && sh && sh.kind !== "sample" && (!v.jx.isStageCoords || sh.kind === "wf"));
   const jxBtn = $("#rp-jx-toggle");
   if (jxBtn) {
-    const hasJx = !!(v?.jx?.elements?.length);
-    jxBtn.style.display = hasJx ? "inline-flex" : "none";
+    jxBtn.style.display = canOverlayJx ? "inline-flex" : "none";
     jxBtn.classList.toggle("on", showJxLayer);
   }
-  if (D.blueprint.src) renderOneStage("left", D.blueprint.src, D.blueprint.name, 0, false, "#rp-stage-left");
+  if (D.blueprint.src) renderOneStage("left", D.blueprint.src, D.blueprint.name, D.blueprint.rot || 0, !!D.blueprint.flipX, "#rp-stage-left");
   if (sh) {
-    $("#rp-right-head").innerHTML = \`<span class="emo-pfx">📷 </span>\${esc(v.name)} · \${esc(sh.name)}\${v.rot ? \`（已旋 \${v.rot}°）\` : ""}\${v.flipX ? "（镜像）" : ""}\`;
-    renderOneStage("right", sh.src, sh.name, v.rot || 0, !!v.flipX, "#rp-stage-right");
+    const tagTxt = sh.label || sh.name;
+    $("#rp-right-head").innerHTML = \`<span class="emo-pfx">\${sh.kind === "wf" ? "📐 " : (sh.kind === "sample" ? "🖼 " : "📷 ")}</span>\${esc(v.name)} · \${esc(tagTxt)}\${sh.kind === "camera" && v.rot ? \`（已旋 \${v.rot}°）\` : ""}\${sh.kind === "camera" && v.flipX ? "（镜像）" : ""}\`;
+    renderOneStage("right", sh.src, sh.name, sh.kind === "camera" ? (v.rot || 0) : 0, sh.kind === "camera" ? !!v.flipX : false, "#rp-stage-right");
   }
   applyCamTransforms();
 }
@@ -5964,13 +8017,18 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
     const u = p.type === "line" ? (p.u1 + p.u2) / 2 : p.u;
     const vv = p.type === "line" ? (p.v1 + p.v2) / 2 : p.v;
     if (p.type === "line") {
-      lineSvgs += \`<line x1="\${p.u1*1000}" y1="\${p.v1*1000}" x2="\${p.u2*1000}" y2="\${p.v2*1000}" stroke="\${color}" stroke-width="\${isAct?3.5:2.2}" vector-effect="non-scaling-stroke" stroke-linecap="round" opacity="\${baseOp}"/>\`;
+      if (p.a1u != null && p.a2u != null) {
+        lineSvgs += \`<line x1="\${p.a1u*1000}" y1="\${p.a1v*1000}" x2="\${p.u1*1000}" y2="\${p.v1*1000}" stroke="\${color}" stroke-width="\${isAct?1.8:1.1}" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" opacity="\${isAct?0.85:0.45}"/>
+          <line x1="\${p.a2u*1000}" y1="\${p.a2v*1000}" x2="\${p.u2*1000}" y2="\${p.v2*1000}" stroke="\${color}" stroke-width="\${isAct?1.8:1.1}" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" opacity="\${isAct?0.85:0.45}"/>\`;
+      }
+      lineSvgs += \`<line x1="\${p.u1*1000}" y1="\${p.v1*1000}" x2="\${p.u2*1000}" y2="\${p.v2*1000}" stroke="\${color}" stroke-width="\${isAct?3.5:2.0}" vector-effect="non-scaling-stroke" stroke-linecap="round" opacity="\${baseOp}"/>\`;
     }
     const baseTf = \`translate(-50%,-50%) scaleX(\${flip?-1:1}) rotate(\${-rot}deg)\`;
     dotsHtml += \`<button type="button" class="rp-pin-dot\${isAct?" is-act":""}" data-side="\${side}" data-idx="\${idx}" title="#\${it.index} \${esc(dispName(it))} · 实测 \${fmt(it.actual)} \${it.unit||"mm"}" style="left:\${(u*100).toFixed(3)}%;top:\${(vv*100).toFixed(3)}%;background:\${color};opacity:\${baseOp};transform:\${baseTf};">\${it.index}</button>\`;
   });
 
-  if (side === "right" && showJxLayer && v?.jx?.elements?.length) {
+  const canOverlayJx = side === "right" && showJxLayer && v?.jx?.elements?.length && sh?.kind !== "sample" && (!v.jx.isStageCoords || sh?.kind === "wf");
+  if (canOverlayJx) {
     const jx = v.jx, rw = jx.refW || 5472, rh = jx.refH || 3648;
     const actItem = D.items[activeIdx];
     const curActJx = activeJxId || (actItem && actItem.viewId === v.id ? actItem.jxId : null);
@@ -5985,7 +8043,7 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
       const col = e.color || "#33d17a";
       const pts = e.points || [];
       let shSvg = "", haloHov = "", haloSel = "", lx = e.cx || 0, ly = e.cy || 0;
-      if (e.type === "Circle" && pts.length >= 1) {
+      if ((e.type === "Circle" || e.type === "CircleArc") && pts.length >= 1 && (e.radius || 0) > 0) {
         const cx = pts[0].x, cy = pts[0].y, r = e.radius || 0, crS = crossR * 1.5;
         shSvg = \`<circle cx="\${cx.toFixed(1)}" cy="\${cy.toFixed(1)}" r="\${r.toFixed(1)}" fill="none" stroke="\${col}" stroke-width="2.6" vector-effect="non-scaling-stroke"/>
           <line x1="\${(cx-crossR).toFixed(1)}" y1="\${cy.toFixed(1)}" x2="\${(cx+crossR).toFixed(1)}" y2="\${cy.toFixed(1)}" stroke="\${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
@@ -6005,20 +8063,27 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
           <line x1="\${cx.toFixed(1)}" y1="\${(cy-crS).toFixed(1)}" x2="\${cx.toFixed(1)}" y2="\${(cy+crS).toFixed(1)}" stroke="#2563eb" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
         </g>\`;
         lx = cx + r * 1.06 + crossR * 0.6; ly = cy - r * 0.45;
-      } else if (e.type === "Distance" && pts.length >= 4) {
-        const dStr = pts.slice(0, 4).map(q => \`\${q.x.toFixed(1)},\${q.y.toFixed(1)}\`).join(" ");
-        shSvg = \`<line x1="\${pts[0].x.toFixed(1)}" y1="\${pts[0].y.toFixed(1)}" x2="\${pts[1].x.toFixed(1)}" y2="\${pts[1].y.toFixed(1)}" stroke="\${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
-          <line x1="\${pts[2].x.toFixed(1)}" y1="\${pts[2].y.toFixed(1)}" x2="\${pts[3].x.toFixed(1)}" y2="\${pts[3].y.toFixed(1)}" stroke="\${col}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
-          <polyline points="\${dStr}" fill="none" stroke="rgba(0,0,0,0)" stroke-width="\${hitW.toFixed(1)}"/>\`;
-        haloHov = \`<g class="rp-jx-halo-hov">
-          <polyline points="\${dStr}" fill="none" stroke="rgba(56,189,248,0.45)" stroke-width="11" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-          <polyline points="\${dStr}" fill="none" stroke="#38bdf8" stroke-width="3.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-        </g>\`;
-        haloSel = \`<g class="rp-jx-halo-sel">
-          <polyline class="rp-jx-pulse" points="\${dStr}" fill="none" stroke="#38bdf8" stroke-opacity="0.52" stroke-width="18" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-          <polyline points="\${dStr}" fill="none" stroke="#ffffff" stroke-width="8.2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-          <polyline points="\${dStr}" fill="none" stroke="#2563eb" stroke-width="4.6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-        </g>\`;
+      } else if ((e.type === "Distance" || e.type === "XDistance" || e.type === "YDistance") && pts.length >= 4) {
+        const p0 = pts[0], p1 = pts[1], p2 = pts[2], p3 = pts[3];
+        const inS = q => q && q.x >= rw * 0.04 && q.x <= rw * 0.96 && q.y >= rh * 0.04 && q.y <= rh * 0.96;
+        const d23 = Math.hypot(p3.x - p2.x, p3.y - p2.y);
+        const ux = d23 >= 2 ? (p3.x - p2.x) / d23 : 1, uy = d23 >= 2 ? (p3.y - p2.y) / d23 : 0;
+        const nx = -uy, ny = ux;
+        const proj = Math.abs((p1.x - p0.x) * ux + (p1.y - p0.y) * uy);
+        const s0 = p0.x * nx + p0.y * ny, s1 = p1.x * nx + p1.y * ny, sBar = p2.x * nx + p2.y * ny;
+        const clearD = Math.abs(sBar - (sBar >= (s0 + s1) / 2 ? Math.max(s0, s1) : Math.min(s0, s1)));
+        const useCad = inS(p2) && inS(p3) && d23 >= 2 && Math.abs(proj - d23) <= Math.max(10, d23 * 0.08) && clearD <= Math.max(960, Math.min(rw, rh) * 0.28);
+        const rpSeg = (stroke, w, op = 1) => useCad
+          ? \`<line x1="\${p2.x.toFixed(1)}" y1="\${p2.y.toFixed(1)}" x2="\${p3.x.toFixed(1)}" y2="\${p3.y.toFixed(1)}" stroke="\${stroke}" stroke-opacity="\${op}" stroke-width="\${w}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>\`
+          : \`<line x1="\${p0.x.toFixed(1)}" y1="\${p0.y.toFixed(1)}" x2="\${p1.x.toFixed(1)}" y2="\${p1.y.toFixed(1)}" stroke="\${stroke}" stroke-opacity="\${op}" stroke-width="\${w}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>\`;
+        const rpExt = useCad
+          ? \`<line x1="\${p0.x.toFixed(1)}" y1="\${p0.y.toFixed(1)}" x2="\${p2.x.toFixed(1)}" y2="\${p2.y.toFixed(1)}" stroke="\${col}" stroke-opacity="0.38" stroke-width="1.2" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>
+          <line x1="\${p1.x.toFixed(1)}" y1="\${p1.y.toFixed(1)}" x2="\${p3.x.toFixed(1)}" y2="\${p3.y.toFixed(1)}" stroke="\${col}" stroke-opacity="0.38" stroke-width="1.2" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>\`
+          : "";
+        shSvg = \`\${rpSeg(col, 2.0, boundIt ? 0.35 : 0.92)}\${rpExt}\${rpSeg("rgba(0,0,0,0)", hitW.toFixed(1))}\`;
+        haloHov = \`<g class="rp-jx-halo-hov">\${rpSeg("#38bdf8", 11, 0.45)}\${rpSeg("#38bdf8", 3.6)}</g>\`;
+        haloSel = \`<g class="rp-jx-halo-sel"><g class="rp-jx-pulse">\${rpSeg("#38bdf8", 18, 0.52)}</g>\${rpSeg("#ffffff", 8.2)}\${rpSeg("#2563eb", 4.6)}</g>\`;
+        if (useCad) { lx = (p2.x + p3.x) / 2; ly = (p2.y + p3.y) / 2; }
       } else if (pts.length >= 2) {
         const isClosed = (e.type === "Rectangle" || e.type === "Ring") && pts.length > 2;
         const tag = isClosed ? "polygon" : "polyline";
@@ -6068,7 +8133,25 @@ function renderOneStage(side, src, name, rot, flip, hostSel) {
   const c = cam[side];
   if (c._src !== src) { c._src = src; c.baseW = 0; c.baseH = 0; }
   const szStyle = (c.baseW > 0 && c.baseH > 0) ? \`width:\${(c.baseW*c.scale).toFixed(2)}px;height:\${(c.baseH*c.scale).toFixed(2)}px;\` : "";
-  host.innerHTML = \`<div class="rp-cam" id="rp-cam-\${side}" style="transform:translate3d(\${c.tx.toFixed(1)}px,\${c.ty.toFixed(1)}px,0)"><div class="rp-rot-box" id="rp-rot-\${side}" style="\${szStyle}\${tf}"><img id="rp-img-\${side}" src="\${src}" alt="\${esc(name)}" draggable="false"/>\${jxSvgHtml}<svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${lineSvgs}</svg>\${dotsHtml}</div></div>\`;
+  let pipHtml = "";
+  if (side === "right" && v && (v.shots || []).length > 1) {
+    if (sh?.kind === "wf") {
+      const realShots = v.shots.filter(s => s.kind === "camera" || s.kind === "sample");
+      if (realShots.length) {
+        pipHtml = \`<div class="rp-pip-dock">\${realShots.map(rs => \`<button type="button" class="rp-pip-card" data-pip-sh="\${esc(rs.id)}" title="点击放大查看：\${esc(rs.name)}"><img src="\${rs.src}" alt="\${esc(rs.label || rs.name)}"/><span class="rp-pip-cap"><span>\${rs.kind === "sample" ? "🖼 样品实拍" : "📷 镜头实拍"}</span><em>查看 →</em></span></button>\`).join("")}</div>\`;
+      }
+    } else if (v.shots.some(s => s.kind === "wf")) {
+      const wfSh = v.shots.find(s => s.kind === "wf");
+      pipHtml = \`<div class="rp-pip-dock"><button type="button" class="rp-pip-back" data-pip-sh="\${esc(wfSh.id)}" title="切回 1:1 全视野测量矢量图与测点联动">← 返回全景测点矢量</button></div>\`;
+    }
+  }
+  host.innerHTML = \`<div class="rp-cam" id="rp-cam-\${side}" style="transform:translate3d(\${c.tx.toFixed(1)}px,\${c.ty.toFixed(1)}px,0)"><div class="rp-rot-box" id="rp-rot-\${side}" style="\${szStyle}\${tf}"><img id="rp-img-\${side}" src="\${src}" alt="\${esc(name)}" draggable="false"/>\${jxSvgHtml}<svg class="rp-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none">\${lineSvgs}</svg>\${dotsHtml}</div></div>\${pipHtml}\`;
+  host.querySelectorAll("[data-pip-sh]").forEach(btn => btn.addEventListener("click", e => {
+    e.stopPropagation();
+    activeShotId = btn.dataset.pipSh || "";
+    cam.right.tx = 0; cam.right.ty = 0; cam.right.scale = 1; cam.right._autoFramedSrc = "";
+    renderStages();
+  }));
   const imgEl = $("#rp-img-" + side);
   if (imgEl) {
     imgEl.addEventListener("load", () => measureStageBase(side));
@@ -6102,13 +8185,21 @@ function bindStageInteractions(side) {
   const activePtrs = new Map();
   let pan = null, pinch = null;
 
+  let wheelEdgeGuardUntil = 0;
   stage.addEventListener("wheel", e => {
     if (window.innerWidth <= 860 && !e.ctrlKey && !e.metaKey) return;
+    const isZoomGesture = e.ctrlKey || e.metaKey;
+    // 默认 100% 未放大且未按 Ctrl 时，把滚轮让给全局翻页器（上下滚即可翻页）
+    if (!isZoomGesture && cam[side].scale <= 1.03) return;
     e.preventDefault();
+    e.stopPropagation();
     const r = stage.getBoundingClientRect();
     const step = Math.abs(e.deltaY) < 40 ? 1.08 : 1.16;
+    const prevS = cam[side].scale;
     zoomStage(side, e.deltaY < 0 ? step : 1 / step, e.clientX - r.left, e.clientY - r.top);
+    if (prevS > 1.03 && cam[side].scale <= 1.03) wheelEdgeGuardUntil = Date.now() + 450;
   }, { passive: false });
+  stage._getEdgeGuardUntil = () => wheelEdgeGuardUntil;
 
   stage.addEventListener("dblclick", e => {
     if (e.target.closest(".rp-pin-dot, .rp-jx-elem")) return;
@@ -6118,7 +8209,7 @@ function bindStageInteractions(side) {
   });
 
   stage.addEventListener("pointerdown", e => {
-    if (e.target.closest(".rp-pin-dot, .rp-jx-elem")) return;
+    if (e.target.closest(".rp-pin-dot, .rp-jx-elem, .rp-pip-dock")) return;
     if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
     activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (activePtrs.size === 2) {
@@ -6211,6 +8302,8 @@ function updateSpcDock() {
   if (txt) txt.innerHTML = \`#\${it.index} \${esc(dispName(it))} · <span class="mono" style="color:#93c5fd;">\${fmt(it.actual)} \${u}</span> · \${st.l}\`;
   if (ddDot) ddDot.className = "dd-dot" + stCls;
   if (ddLbl) ddLbl.textContent = \`#\${it.index} \${dispName(it)}\`;
+  const ddCnt = $("#rp-dim-trigger .dd-cnt");
+  if (ddCnt) ddCnt.textContent = \`\${it.index}/\${D.items.length}\`;
 }
 
 function renderSpc() {
@@ -6558,7 +8651,7 @@ function openLocPopover(idx, anchorEl) {
   const bodyL = $("#tlp-body-l"), bodyR = $("#tlp-body-r");
   if (D.blueprint.src) {
     bodyL.innerHTML = '<canvas class="tlp-cvs" id="tlp-cvs-l" width="520" height="372"></canvas>';
-    drawLocCrop($("#tlp-cvs-l"), D.blueprint.src, it.leftPin, 0, false, it.index, st.c, null, null);
+    drawLocCrop($("#tlp-cvs-l"), D.blueprint.src, it.leftPin, D.blueprint.rot || 0, !!D.blueprint.flipX, it.index, st.c, null, null);
   } else {
     bodyL.innerHTML = '<div class="tlp-empty">未导入客户图纸</div>';
   }
@@ -7543,6 +9636,21 @@ $("#rp-sync-btn")?.addEventListener("click", e => {
   e.currentTarget.classList.toggle("active", syncZoom);
 });
 $("#rp-reset-btn")?.addEventListener("click", () => resetCam("both"));
+$("#rp-bp-reset-float")?.addEventListener("click", () => resetCam("left"));
+$("#rp-bp-rotl")?.addEventListener("click", () => {
+  D.blueprint.rot = (D.blueprint.rot || 0) - 90;
+  while (D.blueprint.rot <= -180) D.blueprint.rot += 360;
+  cam.left.tx = 0; cam.left.ty = 0; cam.left.scale = 1;
+  renderStages();
+  measureStageBase("left");
+});
+$("#rp-bp-rotr")?.addEventListener("click", () => {
+  D.blueprint.rot = (D.blueprint.rot || 0) + 90;
+  while (D.blueprint.rot > 180) D.blueprint.rot -= 360;
+  cam.left.tx = 0; cam.left.ty = 0; cam.left.scale = 1;
+  renderStages();
+  measureStageBase("left");
+});
 $("#rp-jx-toggle")?.addEventListener("click", () => { showJxLayer = !showJxLayer; renderStages(); });
 document.querySelectorAll(".rp-zbtn[data-zact]").forEach(b => b.addEventListener("click", () => {
   const act = b.dataset.zact, side = b.dataset.side || "left";
@@ -7661,8 +9769,8 @@ document.querySelectorAll(".rp-zoom-btn").forEach(b => b.addEventListener("click
   const v = curView(), sh = curShot(v), isLeft = b.dataset.lb === "left";
   const src = isLeft ? D.blueprint.src : sh?.src;
   if (!src) return;
-  lbCam.rot = isLeft ? 0 : (v?.rot || 0);
-  lbCam.flip = isLeft ? false : !!(v?.flipX);
+  lbCam.rot = isLeft ? (D.blueprint.rot || 0) : (v?.rot || 0);
+  lbCam.flip = isLeft ? !!(D.blueprint.flipX) : !!(v?.flipX);
   lbCam.tx = 0; lbCam.ty = 0; lbCam.scale = 1; lbCam.baseW = 0; lbCam.baseH = 0;
   const img = $("#lb-img");
   img.src = src;
@@ -7685,7 +9793,7 @@ function goPage(p) {
   document.querySelectorAll("#tn-tabs .tn-tab").forEach(b => b.classList.toggle("active", Number(b.dataset.page) === curPage));
   document.querySelectorAll("#mob-bottom-nav .mbn-btn, #mob-land-tabs button").forEach(b => b.classList.toggle("active", Number(b.dataset.page) === curPage));
   const pgInd = $("#tn-pg-ind");
-  if (pgInd) pgInd.textContent = \`\${curPage + 1}/5\`;
+  if (pgInd) pgInd.textContent = \`\${curPage + 1}/5 · 滚轮翻页\`;
   prevBtn?.classList.toggle("is-hidden", curPage <= 0);
   nextBtn?.classList.toggle("is-hidden", curPage >= 4);
   closeLocPopover();
@@ -7698,13 +9806,13 @@ function goPage(p) {
 }
 
 function applyUiStyle(nextStyle) {
-  const s = nextStyle === "industrial" ? "industrial" : "glass";
+  const s = (nextStyle === "industrial" || nextStyle === "glass") ? nextStyle : "minimal";
   document.documentElement.setAttribute("data-ui", s);
   document.querySelectorAll("#tn-style-seg .tn-style-btn").forEach(b => b.classList.toggle("active", b.dataset.ui === s));
   const mobLbl = $("#mob-ui-lbl");
-  if (mobLbl) mobLbl.textContent = s === "industrial" ? "工业冷静" : "液态玻璃";
+  if (mobLbl) mobLbl.textContent = s === "industrial" ? "工业冷静" : "极简亮白";
   const mtc = $("#meta-theme-color");
-  if (mtc) mtc.setAttribute("content", s === "industrial" ? "#edf0f4" : "#0f172a");
+  if (mtc) mtc.setAttribute("content", s === "minimal" ? "#ffffff" : (s === "industrial" ? "#edf0f4" : "#0f172a"));
   renderSpc();
   if (rp3dReady) postRp3d({ type: "rp3dSyncUi", ui: s });
 }
@@ -7774,8 +9882,8 @@ $("#tn-style-seg")?.addEventListener("click", e => {
   applyUiStyle(b.dataset.ui);
 });
 $("#mob-ui-toggle")?.addEventListener("click", () => {
-  const cur = document.documentElement.getAttribute("data-ui") === "industrial" ? "industrial" : "glass";
-  applyUiStyle(cur === "industrial" ? "glass" : "industrial");
+  const cur = document.documentElement.getAttribute("data-ui") || "minimal";
+  applyUiStyle(cur === "industrial" ? "minimal" : "industrial");
 });
 $("#mob-bottom-nav")?.addEventListener("click", e => {
   const b = e.target.closest("button[data-page]"); if (!b) return;
@@ -7890,6 +9998,57 @@ document.addEventListener("mousemove", e => {
   }, { passive: true });
 })();
 
+// 全局鼠标滚轮上下翻页（保留顶部导航点击切换 + 兼容内滚页面边缘与放大态画布）
+(() => {
+  const WHEEL_THRESH = 42, COOLDOWN_MS = 560;
+  let acc = 0, accTimer = null, lockUntil = 0;
+  $("#deck-vp")?.addEventListener("wheel", e => {
+    if (e.ctrlKey || e.metaKey) return;
+    if (rp3dExpanded || $("#lb")?.classList.contains("on")) return;
+    if (e.target.closest("#rp-dim-drawer, #rp-spc-drawer, #tbl-loc-pop, .rp3d-wrap")) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.2) return;
+    const now = Date.now();
+    if (now < lockUntil) { e.preventDefault(); return; }
+
+    // 第 1 页图纸对照：若画布处于放大态或刚缩回 100% 的保护期内，不触发翻页
+    if (curPage === 1) {
+      const sl = $("#rp-stage-left"), sr = $("#rp-stage-right");
+      const guardMax = Math.max(sl?._getEdgeGuardUntil?.() || 0, sr?._getEdgeGuardUntil?.() || 0);
+      if (now < guardMax) return;
+      if (e.target.closest(".rp-stage") && (cam.left.scale > 1.03 || cam.right.scale > 1.03)) return;
+    } else {
+      // 可滚动容器/页面（0/2/3/4）：先让内部（如数据表）自然滚动，抵达顶部/底部边缘继续滚动再翻页
+      const tblWrap = e.target.closest(".ind-tbl-wrap");
+      if (tblWrap && tblWrap.scrollHeight > tblWrap.clientHeight + 4) {
+        const atTop = tblWrap.scrollTop <= 1;
+        const atBot = tblWrap.scrollTop + tblWrap.clientHeight >= tblWrap.scrollHeight - 2;
+        if ((e.deltaY < 0 && !atTop) || (e.deltaY > 0 && !atBot)) return;
+      }
+      const slide = document.querySelectorAll(".deck-slide")[curPage];
+      if (slide && slide.scrollHeight > slide.clientHeight + 4) {
+        const atTop = slide.scrollTop <= 1;
+        const atBot = slide.scrollTop + slide.clientHeight >= slide.scrollHeight - 2;
+        if ((e.deltaY < 0 && !atTop) || (e.deltaY > 0 && !atBot)) return;
+      }
+    }
+
+    const dir = e.deltaY > 0 ? 1 : (e.deltaY < 0 ? -1 : 0);
+    if (!dir) return;
+    const next = clamp(curPage + dir, 0, 4);
+    if (next === curPage) return;
+
+    e.preventDefault();
+    acc += e.deltaY;
+    clearTimeout(accTimer);
+    accTimer = setTimeout(() => { acc = 0; }, 180);
+    if (Math.abs(acc) >= WHEEL_THRESH) {
+      acc = 0;
+      lockUntil = now + COOLDOWN_MS;
+      goPage(next);
+    }
+  }, { passive: false });
+})();
+
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     if (rp3dExpanded) { toggleRp3dExpand(false); return; }
@@ -7897,11 +10056,12 @@ document.addEventListener("keydown", e => {
     if (locPopIdx >= 0) { closeLocPopover(); return; }
     if (dimDr?.classList.contains("is-open") && !rightPinned) closeDimDropdown();
     if (spcDr?.classList.contains("is-open") && !bottomPinned) closeBottomDrawer(true);
+    if (curPage === 1 && cam.left.scale > 1.08) { resetCam("left"); return; }
     return;
   }
   if (rp3dExpanded || $("#lb")?.classList.contains("on") || e.target.closest("input, textarea")) return;
-  if (e.key === "ArrowRight") goPage(curPage + 1);
-  else if (e.key === "ArrowLeft") goPage(curPage - 1);
+  if (e.key === "ArrowRight" || e.key === "PageDown") goPage(curPage + 1);
+  else if (e.key === "ArrowLeft" || e.key === "PageUp") goPage(curPage - 1);
 });
 
 window.addEventListener("resize", () => {
@@ -7920,6 +10080,23 @@ if (typeof ResizeObserver !== "undefined") {
 document.querySelectorAll("[data-go-page]").forEach(el => el.addEventListener("click", () => {
   goPage(Number(el.dataset.goPage));
 }));
+document.querySelectorAll("[data-go-item]").forEach(el => el.addEventListener("click", () => {
+  const targetNum = Number(el.dataset.goItem);
+  const idx = D.items.findIndex(x => x.index === targetNum);
+  goPage(1);
+  if (idx >= 0) setTimeout(() => selectItem(idx, "both", false, null), 140);
+}));
+document.querySelectorAll("[data-go-sample]").forEach(el => el.addEventListener("click", () => {
+  const sid = el.dataset.goSample;
+  if (sid) {
+    const owner = D.views.find(v => (v.shots || []).some(s => s.id === sid));
+    if (owner) activeViewId = owner.id;
+    activeShotId = sid;
+    cam.right.tx = 0; cam.right.ty = 0; cam.right.scale = 1; cam.right._autoFramedSrc = "";
+    renderAllRp();
+  }
+  goPage(1);
+}));
 document.querySelectorAll("[data-go-face]").forEach(el => el.addEventListener("click", () => {
   const fid = el.dataset.goFace;
   if (fid) {
@@ -7936,16 +10113,16 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
 </html>`;
   }
 
-  let metaExportMode = "h5";
+  let metaExportMode = "lab";
 
   function applyExportModalMode(mode) {
-    metaExportMode = (mode === "lab" || mode === "pdf") ? mode : "h5";
+    metaExportMode = (mode === "h5" || mode === "pdf") ? mode : "lab";
     const all = allItemsWithView();
     const maxT = all.reduce((m, { item }) => Math.max(m, (item.trials || []).length), 0);
     const titleEl = $("metaModalTitle");
     const sub = $("metaExportSummary");
 
-    $("exportModeTabs")?.querySelectorAll(".em-tab").forEach(b => {
+    $("exportModeTabs")?.querySelectorAll(".out-card").forEach(b => {
       b.classList.toggle("on", b.dataset.em === metaExportMode);
     });
 
@@ -7958,74 +10135,214 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     if ($("metaExportOpen")) $("metaExportOpen").style.display = metaExportMode === "h5" ? "" : "none";
     if ($("metaExportConfirm")) $("metaExportConfirm").style.display = metaExportMode === "h5" ? "" : "none";
 
+    if ($("labPrevTabs")) $("labPrevTabs").style.display = metaExportMode === "lab" ? "inline-flex" : "none";
+    if ($("previewDevices")) $("previewDevices").style.display = metaExportMode === "h5" ? "inline-flex" : "none";
+    $("s3LabPreview")?.classList.toggle("on", metaExportMode === "lab");
+    $("previewStage")?.classList.toggle("on", metaExportMode === "h5");
+    $("s3PdfPreview")?.classList.toggle("on", metaExportMode === "pdf");
+
     const scopeStr = `${cs.views.length} 个测量面 · ${all.length} 项检测${maxT >= 2 ? `（${maxT} 次重复性）` : ""}`;
     if (metaExportMode === "lab") {
-      if (titleEl) titleEl.textContent = "输出 JONVIS 匠选实验室检测方案（PPTX / 16:9 PDF）";
-      if (sub) sub.textContent = `即将生成：${scopeStr} · 实验室方案（目录与KPI总览、8列实测表、SPC精度图、测点局部放大、机型参数配置、流程与原始重复明细${cs.meta.labIncludeAppendix !== false ? " + 9页企业彩页" : ""}）`;
+      if (titleEl) titleEl.textContent = "📊 实验室方案 PPTX 实时预看（5 秒抓重点版式）";
+      if (sub) sub.textContent = `${scopeStr} · 一页结论 + 5列核心表 + SPC 聚焦 + 测点放大 + 机型参数${cs.meta.labIncludeAppendix !== false ? " + 9页彩页" : ""}`;
     } else if (metaExportMode === "pdf") {
-      if (titleEl) titleEl.textContent = "输出 A4 精密检验成绩书 PDF";
-      if (sub) sub.textContent = `即将生成：${scopeStr} · A4 横向品质检验成绩书（硬壳封面、点线目录、8列 Cp/Cpk 总表、逐项测点放大、SPC 双图与三签栏）`;
+      if (titleEl) titleEl.textContent = "📄 A4 横向精密检验成绩书 PDF 预看";
+      if (sub) sub.textContent = `${scopeStr} · 硬壳封面、目录、Cp/Cpk 总表、逐项测点放大与 SPC 双图`;
     } else {
-      if (titleEl) titleEl.textContent = "输出离线交互式 H5 检测报告";
-      if (sub) sub.textContent = `即将导出：${scopeStr} · 单文件离线 H5（手机/电脑浏览、图纸实景联动标点、3D 机台仿真交互）`;
+      if (titleEl) titleEl.textContent = "🌐 交互式离线 H5 实时真机预览";
+      if (sub) sub.textContent = `${scopeStr} · 极简亮白大字 · 手机/电脑浏览 · 3D 机台仿真交互`;
+    }
+    renderGuidanceUi();
+    if (cs.edStep === 3) {
+      if (metaExportMode === "h5") schedulePreviewRefresh();
+      else renderStep3Preview();
     }
   }
 
-  function openExportMetaModal(mode = "h5") {
+  function renderStep3Readiness() {
+    const rd = $("metaReadiness");
+    if (!rd) return;
+    const pr = getProjectReadiness();
+    if (pr.missingReq.length === 0) {
+      const hasUnpinned = pr.allCount > 0 && pr.unboundCnt > 0;
+      rd.className = "meta-readiness " + (hasUnpinned ? "is-warn" : "is-ok");
+      const pinTip = hasUnpinned
+        ? `<button type="button" class="mr-fix" data-mview="${esc(activeView().id)}" data-mkind="pin">去标点 (${pr.unboundCnt}) →</button>`
+        : "";
+      rd.innerHTML = `<div class="mr-row"><span class="mr-head">${hasUnpinned ? `素材已齐 · ${pr.unboundCnt} 项待标` : `✓ 素材齐备 · ${cs.views.length} 面 ${pr.allCount} 项`}</span>${pinTip}</div>`;
+    } else {
+      rd.className = "meta-readiness is-warn";
+      const btns = pr.missingReq.slice(0, 2).map(m =>
+        `<button type="button" class="mr-fix" data-mview="${esc(m.viewId)}" data-mkind="${esc(m.kind)}">补${esc(m.short)}</button>`
+      ).join("");
+      rd.innerHTML = `<div class="mr-row"><span class="mr-head">⚠ 缺少：${esc(pr.missingReq.map(m => `${m.viewName}${m.short}`).join("、"))}</span><span style="display:flex;gap:5px;">${btns}</span></div>`;
+    }
+    rd.querySelectorAll(".mr-fix").forEach(b => b.addEventListener("click", () => {
+      if (b.dataset.mkind === "pin") setEdStep(2);
+      else triggerMissingFix(b.dataset.mview, b.dataset.mkind);
+    }));
+  }
+
+  function renderStep3Preview() {
+    const all = allItemsWithView();
+    const cust = (cs.meta.customer || "").trim() || "（待填客户名称）";
+    const sample = (cs.meta.sample || "").trim() || "精密待测零件";
+    const mKey = resolveModelKey(cs.meta.model);
+    const modelObj = (typeof MODEL_CATALOG !== "undefined" && MODEL_CATALOG[mKey]) || { name: mKey, badge: "一键式闪测仪", fov: "100×80 / 19×16 mm", acc: "±1.5 μm", hero: "assets/scc100-hero.webp" };
+    const title = (cs.meta.labTitle || "").trim() || `${cust} ${sample}检测方案`;
+    const okCnt = all.filter(x => x.item.status === "OK").length;
+    const ngCnt = all.filter(x => x.item.status === "NG" || x.item.status === "RISK").length;
+    const passRate = all.length ? ((okCnt / all.length) * 100).toFixed(1) + "%" : "—";
+    const cpks = all.map(x => computeItemCapability(x.item).cpk).filter(v => v != null && Number.isFinite(v));
+    const avgCpk = cpks.length ? (cpks.reduce((a, b) => a + b, 0) / cpks.length).toFixed(2) : "—";
+    const minCpk = cpks.length ? Math.min(...cpks).toFixed(2) : "—";
+    const maxT = all.reduce((m, x) => Math.max(m, (x.item.trials || []).length), 0);
+
+    // 实验室方案 4 页实时预看
+    const host = $("s3SlideHost");
+    if (host && metaExportMode === "lab") {
+      const idx = cs.labPrevSlide || 0;
+      $("labPrevTabs")?.querySelectorAll("button").forEach(b => b.classList.toggle("on", Number(b.dataset.lslide) === idx));
+      if (idx === 0) {
+        const mInfo = MODELS_DB[mKey] || MODELS_DB["JX-SCC100X80-19X16"];
+        const coverMach = mInfo.series === "ec" ? "assets/ec-machine.webp" : (mInfo.series === "spt" ? "assets/spt-machine.webp" : "assets/sc-machine.webp");
+        host.innerHTML = `<div style="flex:1;position:relative;background:#0a1220;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:38px 42px;overflow:hidden;">
+          <img src="assets/jonvis/cover-building.jpg" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"/>
+          <div style="position:absolute;inset:0;background:linear-gradient(90deg, rgba(10,18,32,0.94) 0%, rgba(10,18,32,0.74) 58%, rgba(10,18,32,0.18) 100%);"></div>
+          <div style="position:relative;z-index:2;max-width:490px;">
+            <img src="assets/jonvis/logo-white.png" style="height:22px;margin-bottom:12px;"/>
+            <div style="font-size:12px;letter-spacing:1.8px;color:#7dd3fc;font-weight:700;margin-bottom:8px;">MEASUREMENT SOLUTION · V2.0</div>
+            <div style="font-size:31px;font-weight:800;line-height:1.22;margin-bottom:14px;">${esc(title)}</div>
+            <div style="width:72px;height:3px;background:#0ea5e9;margin-bottom:14px;"></div>
+            <div style="display:inline-flex;flex-direction:column;gap:4px;padding:10px 14px;background:rgba(12,38,82,.86);border-left:3px solid #0ea5e9;font-size:13px;">
+              <b style="color:#7dd3fc;">推荐机型：${esc(mKey)}</b>
+              <span>检测规模：${cs.views.length} 面 · ${all.length} 项${maxT >= 2 ? `（${maxT} 次重复）` : ""} · ${esc(cs.meta.engineer || "应用工程师")} · ${esc(cs.meta.date || "")}</span>
+            </div>
+          </div>
+          <div style="position:relative;z-index:2;width:196px;padding:12px;background:rgba(255,255,255,0.95);border:1px solid rgba(255,255,255,0.8);display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 10px 26px rgba(0,0,0,.32);margin-top:auto;">
+            <img src="${coverMach}" style="width:100%;height:142px;object-fit:${mInfo.series === "spt" ? "cover" : "contain"};object-position:${mInfo.series === "spt" ? "52% 84%" : "center"};" alt="${esc(mKey)}"/>
+            <div class="mono" style="font-size:11.5px;font-weight:800;color:#111315;text-align:center;">${esc(mKey)}</div>
+            <div style="font-size:10px;color:#4a4f55;text-align:center;">${esc(mInfo.rangeShort || "")}</div>
+          </div>
+        </div>`;
+      } else if (idx === 1) {
+        const flat = all.map(x => ({ ...x.item, viewId: x.view.id, viewName: x.view.name }));
+        const ov = buildOverallReportNarrative({
+          items: flat, views: cs.views, modelInfo: MODELS_DB[mKey] || MODELS_DB["JX-SCC100X80-19X16"],
+          cycle: cs.meta.cycle || "2.4 s / 件", fixture: cs.meta.fixture || "免定制工装，直接平放载物玻璃",
+          customer: cust, sample
+        });
+        host.innerHTML = `<div style="flex:1;display:flex;flex-direction:column;background:#fff;">
+          <div style="height:3px;background:#0b5fff;"></div>
+          <div style="padding:18px 28px 10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e4e4df;">
+            <div><div style="font-family:Consolas,monospace;font-size:10.5px;font-weight:700;color:#0b5fff;letter-spacing:.12em;">00 EXECUTIVE SUMMARY</div><div style="font-size:20px;font-weight:800;color:#111315;">一页看懂：检测综合结论与方案目录</div></div>
+            <img src="assets/jonvis/logo-blue.png" style="height:20px;"/>
+          </div>
+          <div style="flex:1;padding:12px 28px 16px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">
+              ${[["01","样品与需求"],["02","实测与 SPC"],["03","放大与选型"],["04","环境与明细"]].map(([n,t])=>`<div style="padding:7px 11px;background:#fafaf8;border:1px solid #e4e4df;display:flex;align-items:center;gap:8px;"><b class="mono" style="color:#0b5fff;font-size:14px;">${n}</b><span style="font-size:12.5px;font-weight:700;color:#111315;">${t}</span></div>`).join("")}
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;">
+              <div style="padding:14px;background:#fff;border:1px solid #c9c9c1;border-top:2px solid ${ov.ngCount ? "#e5392a" : (ov.warnCount ? "#b86500" : "#137a4b")};display:flex;flex-direction:column;justify-content:space-between;min-height:96px;"><div style="font-size:11px;color:#7a7f86;font-weight:700;">一次合格率</div><div class="mono" style="font-size:24px;font-weight:800;color:${ov.ngCount ? "#e5392a" : (ov.warnCount ? "#b86500" : "#137a4b")};margin:4px 0 2px;">${ov.passRate}%</div><div style="font-size:11.5px;color:#4a4f55;">${ov.okCount} / ${ov.totalItems} 项合格</div></div>
+              <div style="padding:14px;background:#fff;border:1px solid #c9c9c1;border-top:2px solid ${ov.tightestTone === "ng" ? "#e5392a" : (ov.tightestTone === "warn" ? "#b86500" : "#137a4b")};display:flex;flex-direction:column;justify-content:space-between;min-height:96px;"><div style="font-size:11px;color:#7a7f86;font-weight:700;">最严公差占用</div><div class="mono" style="font-size:24px;font-weight:800;color:${ov.tightestTone === "ng" ? "#e5392a" : (ov.tightestTone === "warn" ? "#b86500" : "#137a4b")};margin:4px 0 2px;">${ov.tightestTolPct != null ? `${ov.tightestTolPct}%` : "—"}</div><div style="font-size:11.5px;color:#4a4f55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(ov.tightestNote)}">${ov.tightestTolItem ? `#${ov.tightestTolItem.index} ${esc(ov.tightestTolItem.name)} · ${esc(ov.tightestTone === "ng" ? "偏移风险" : (ov.tightestTone === "warn" ? "边界关注" : `余量 ${ov.tightestMarginPct ?? "—"}%`))}` : "待导入公差"}</div></div>
+              <div style="padding:14px;background:${ov.warnCount ? "#fdf4e6" : "#ecf6f1"};border:1px solid ${ov.warnCount ? "#eac285" : "#9ed4ba"};border-top:2px solid ${ov.ngCount ? "#e5392a" : (ov.warnCount ? "#b86500" : "#137a4b")};display:flex;flex-direction:column;justify-content:space-between;min-height:96px;"><div style="font-size:11px;color:#7a7f86;font-weight:700;">异常项汇总</div><div class="mono" style="font-size:22px;font-weight:800;color:${ov.ngCount ? "#e5392a" : (ov.warnCount ? "#b86500" : "#137a4b")};margin:4px 0 2px;">${ov.warnCount} 项异常</div><div style="font-size:11.5px;color:#4a4f55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${ov.attentionItems.length ? esc(ov.attentionItems.slice(0,2).map(i=>`#${i.index} ${i.name}`).join("、")) : "全项稳居公差带"}</div></div>
+              <div style="padding:14px;background:#fff;border:1px solid #c9c9c1;border-top:2px solid #111315;display:flex;flex-direction:column;justify-content:space-between;min-height:96px;"><div style="font-size:11px;color:#7a7f86;font-weight:700;">${ov.maxTrials >= 2 ? `${ov.maxTrials}次重复性极差` : "制程能力"}</div><div class="mono" style="font-size:16px;font-weight:800;color:#111315;margin:4px 0 2px;white-space:nowrap;">${esc(String(ov.rangeTxt || "—").replace(/\s*mm$/i, ""))}<span style="font-size:11px;color:#7a7f86;margin-left:3px;">mm</span></div><div style="font-size:11.5px;color:${Number(minCpk) < 1.0 ? "#e5392a" : "#4a4f55"};">最低 Cpk ${minCpk}${Number(minCpk) < 1.0 ? "（偏低）" : ""}</div></div>
+            </div>
+            <div style="padding:12px 16px;background:#111315;color:#fff;border-left:3px solid #0b5fff;">
+              <div style="font-family:Consolas,monospace;font-size:10.5px;color:#93c5fd;font-weight:700;margin-bottom:3px;">SUMMARY · 核心结论与工装说明</div>
+              <div style="font-size:12.5px;font-weight:600;line-height:1.45;">${esc(ov.compactSummaryLine)} · ${esc(cs.meta.fixture || "免定制工装，直接平放载物玻璃")}</div>
+            </div>
+          </div>
+        </div>`;
+      } else if (idx === 2) {
+        const v0 = activeView();
+        const rows = (v0.items || []).slice(0, 6);
+        host.innerHTML = `<div style="flex:1;display:flex;flex-direction:column;background:#fff;">
+          <div style="height:4px;background:#1b56b5;"></div>
+          <div style="padding:16px 28px 8px;display:flex;justify-content:space-between;align-items:center;">
+            <div><div style="font-size:11px;font-weight:800;color:#1b56b5;">02 MEASUREMENT RESULTS</div><div style="font-size:20px;font-weight:800;">${esc(v0.name)}实测效果与核心数据（5 列大字表）</div></div>
+            <img src="assets/jonvis/logo-blue.png" style="height:22px;"/>
+          </div>
+          <div style="flex:1;padding:6px 28px 14px;display:grid;grid-template-columns:230px 1fr;gap:18px;min-height:0;">
+            <div style="background:#141c2b;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:8px;">
+              ${v0.right.src ? `<img src="${v0.right.src}" style="max-width:100%;max-height:100%;object-fit:contain;"/>` : `<span style="color:#94a3b8;font-size:13px;">待导入实测截图</span>`}
+            </div>
+            <div style="display:flex;flex-direction:column;justify-content:space-between;min-height:0;overflow:hidden;">
+              <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                <thead><tr style="border-bottom:2px solid #0f172a;text-align:left;color:#334155;"><th style="padding:7px 6px;">编号/特征</th><th style="padding:7px 6px;">标准公差</th><th style="padding:7px 6px;">实测均值</th><th style="padding:7px 6px;">极差 R</th><th style="padding:7px 6px;">判定</th></tr></thead>
+                <tbody>${rows.length ? rows.map(it => {
+                  const cap = computeItemCapability(it);
+                  const ok = it.status === "OK";
+                  return `<tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:8px 6px;font-weight:700;">#${it.globalIndex} ${esc(it.name)}</td><td class="mono" style="padding:8px 6px;">${fmtNum(it.nom, 3)}</td><td class="mono" style="padding:8px 6px;font-weight:800;">${fmtNum(it.actual, 4)}</td><td class="mono" style="padding:8px 6px;">${fmtNum(it.range, 4)}</td><td style="padding:8px 6px;"><span class="pill ${ok ? "pill-ok" : "pill-warn"}" style="padding:1px 8px;font-size:11.5px;">${it.status}${cap.cpk != null ? " · " + cap.cpkStr : ""}</span></td></tr>`;
+                }).join("") : `<tr><td colspan="5" style="padding:28px;text-align:center;color:#64748b;">暂无实测数据行，请在 ① 放素材导入表格</td></tr>`}</tbody>
+              </table>
+              <div style="padding:9px 12px;background:#e9f7ef;border-radius:7px;font-size:12.5px;font-weight:700;color:#0d7a43;">完整 ${maxT || 1} 次逐次原始明细将自动排入末尾附页，主表只展示 5 列核心大字指标</div>
+            </div>
+          </div>
+        </div>`;
+      } else {
+        const heroSrc = modelObj.hero || "assets/scc100-hero.webp";
+        host.innerHTML = `<div style="flex:1;display:flex;flex-direction:column;background:#fff;">
+          <div style="height:4px;background:#1b56b5;"></div>
+          <div style="padding:16px 28px 8px;display:flex;justify-content:space-between;align-items:center;">
+            <div><div style="font-size:11px;font-weight:800;color:#1b56b5;">03 MODEL SELECTION</div><div style="font-size:20px;font-weight:800;">推荐机型选型与核心参数</div></div>
+            <img src="assets/jonvis/logo-blue.png" style="height:22px;"/>
+          </div>
+          <div style="flex:1;padding:6px 28px 16px;display:grid;grid-template-columns:1fr 220px;gap:18px;align-items:stretch;">
+            <div style="background:#1b56b5;color:#fff;border-radius:9px;padding:22px;display:flex;flex-direction:column;justify-content:center;gap:14px;">
+              <div>
+                <div style="font-size:12px;color:#b7d4ff;font-weight:700;">推荐主推型号</div>
+                <div style="font-size:24px;font-weight:800;margin-top:4px;">${esc(mKey)}</div>
+                <div style="font-size:13.5px;color:#dcebff;margin-top:4px;">${esc(modelObj.sub || modelObj.name || "高精度光学影像测量设备")}</div>
+              </div>
+              <div style="font-size:13.5px;line-height:1.55;">
+                <div>✓ 工装配置：${esc(cs.meta.fixture || "免定制工装，直接平放")}</div>
+                <div>✓ 实测节拍：${esc(cs.meta.cycle || "2.4 s / 件")}</div>
+                ${cs.meta.labSensor ? `<div>✓ 选配附件：${esc(cs.meta.labSensor)}</div>` : ""}
+              </div>
+            </div>
+            <div style="background:#f5f7fa;border:1px solid #e2e8f0;border-radius:9px;padding:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;">
+              <img src="${esc(heroSrc)}" style="max-width:100%;max-height:240px;object-fit:contain;" onerror="this.style.display='none'"/>
+              <span class="mono" style="font-size:12px;font-weight:800;color:#334155;">${esc(mKey)}</span>
+            </div>
+          </div>
+        </div>`;
+      }
+    }
+
+    // A4 检验成绩书摘要预看
+    const pdfHost = $("s3PdfPreview");
+    if (pdfHost && metaExportMode === "pdf") {
+      pdfHost.innerHTML = `<div style="width:100%;max-width:640px;background:#fff;border:1.5px solid var(--border);border-top:6px solid var(--brand);border-radius:10px;padding:26px 28px;box-shadow:0 12px 32px rgba(15,23,42,.10);display:flex;flex-direction:column;gap:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <img src="assets/jonvis/logo-blue.png" style="height:26px;"/>
+          <span class="pill pill-brand">A4 横向矢量检验成绩书</span>
+        </div>
+        <h2 style="font-size:22px;font-weight:800;">${esc(cust)} · ${esc(sample)} 精密尺寸检验成绩书</h2>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+          <div style="background:var(--bg-canvas);padding:12px;border-radius:8px;"><div style="font-size:12px;color:var(--ink-3);">测量规模</div><b class="mono" style="font-size:20px;">${cs.views.length} 面 · ${all.length} 项</b></div>
+          <div style="background:var(--bg-canvas);padding:12px;border-radius:8px;"><div style="font-size:12px;color:var(--ink-3);">综合合格率</div><b class="mono" style="font-size:20px;color:${ngCnt ? "var(--warn)" : "var(--ok)"};">${passRate}</b></div>
+          <div style="background:var(--bg-canvas);padding:12px;border-radius:8px;"><div style="font-size:12px;color:var(--ink-3);">平均制程能力</div><b class="mono" style="font-size:20px;color:var(--brand);">Cpk ${avgCpk}</b></div>
+        </div>
+        <p style="font-size:var(--fs-sm);color:var(--ink-2);line-height:1.6;">包含硬壳封面、点线目录、Cp/Cpk 完整总表、逐项局部高清放大对照、异常项 SPC 趋势+正态直方图双图与检验/复核/批准三签栏，适合品质部验收与正式归档。</p>
+      </div>`;
+    }
+  }
+
+  function openExportMetaModal(mode = "lab") {
     const anyData = hasBlueprint() || cs.views.some(v => v.right.src || v.items.length || v.jx?.elements?.length);
     if (!anyData) {
       const v = activeView();
-      toast(`还缺必需文件：【${v.name}】测量截图（BMP/PNG）与实测数据表（CSV/XLSX）`);
-      const ec = $("emptyCard");
-      if (ec) {
-        ec.classList.remove("pulse-miss");
-        void ec.offsetWidth;
-        ec.classList.add("pulse-miss");
-        setTimeout(() => ec.classList.remove("pulse-miss"), 1600);
-      }
+      toast(`还缺必需文件：【${v.name}】实测截图（BMP/PNG）与实测数据表（CSV/XLSX）`);
+      setEdStep(1);
+      ["gsShot", "gsTable"].forEach(id => {
+        const el = $(id);
+        if (el) { el.classList.remove("pulse-miss"); void el.offsetWidth; el.classList.add("pulse-miss"); }
+      });
       return;
     }
-    closeAllPopovers(false);
-    renderMeta();
-    applyExportModalMode(mode);
-
-    // 导出前全项目素材完整性体检（明确列出缺了什么文件，并支持一键去补齐）
-    const rd = $("metaReadiness");
-    if (rd) {
-      const pr = getProjectReadiness();
-      const rows = [];
-      pr.missingReq.forEach(m => {
-        const btnTxt = m.kind === "shot" ? "去选图 →" : "去导表 →";
-        rows.push(`<div class="mr-row"><span class="mr-row-l"><span class="mr-pill miss">缺失</span><span>【${esc(m.viewName)}】${esc(m.label)}</span></span><button type="button" class="mr-fix" data-mview="${esc(m.viewId)}" data-mkind="${esc(m.kind)}">${btnTxt}</button></div>`);
-      });
-      if (pr.allCount > 0 && pr.unboundCnt > 0) {
-        rows.push(`<div class="mr-row"><span class="mr-row-l"><span class="mr-pill opt">建议</span><span>还有 ${pr.unboundCnt}/${pr.allCount} 项尺寸未标点定位（报告中无图纸高亮锚点）</span></span><button type="button" class="mr-fix" data-mview="${esc(activeView().id)}" data-mkind="pin">去标点 →</button></div>`);
-      }
-      if (!pr.bpOk) {
-        rows.push(`<div class="mr-row"><span class="mr-row-l"><span class="mr-pill opt">可选</span><span>未导入客户图纸（PDF/图片），将导出单图对照/未提供图纸标注</span></span><button type="button" class="mr-fix" data-mview="${esc(activeView().id)}" data-mkind="bp">补图纸</button></div>`);
-      }
-
-      if (pr.missingReq.length === 0) {
-        rd.className = "meta-readiness is-ok";
-        rd.innerHTML = `<div class="mr-head"><span>✅ 全部必需文件已齐备（${cs.views.map(x => esc(x.name)).join("、")}）</span></div>${rows.length ? `<div class="mr-list">${rows.join("")}</div>` : ""}`;
-      } else {
-        rd.className = "meta-readiness is-warn";
-        rd.innerHTML = `<div class="mr-head"><span>⚠ 检测到 ${pr.missingReq.length} 处必需文件缺失（可点右侧一键补齐，或仍继续导出）</span></div><div class="mr-list">${rows.join("")}</div>`;
-      }
-      rd.querySelectorAll(".mr-fix").forEach(b => b.addEventListener("click", () => {
-        $("metaModal").classList.remove("on");
-        triggerMissingFix(b.dataset.mview, b.dataset.mkind);
-      }));
-    }
-
-    $("metaModal").classList.add("on");
-    setTimeout(() => {
-      if (!cs.meta.customer) $("mCustomer")?.focus();
-      else {
-        const focusId = metaExportMode === "lab" ? "metaExportPptx" : (metaExportMode === "pdf" ? "metaExportPdf" : "metaExportConfirm");
-        $(focusId)?.focus();
-      }
-    }, 20);
+    setEdStep(3, mode);
+    if (!(cs.meta.customer || "").trim()) setTimeout(() => $("mCustomer")?.focus(), 80);
   }
 
   /* ============ GitHub Releases 自动更新弹窗 ============ */
@@ -8203,9 +10520,27 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       ctx.lineWidth = isHi ? baseLw * 2.2 : baseLw;
       ctx.globalAlpha = highlightJxId != null ? (isHi ? 1 : 0.42) : 0.92;
       ctx.beginPath();
-      if (t === "circle" && el.radius > 0) {
-        ctx.arc(el.cx * sx, el.cy * sy, el.radius * ((sx + sy) / 2), 0, Math.PI * 2);
+      if ((t === "circle" || t === "circlearc") && el.radius > 0) {
+        if (t === "circlearc" && el.startRadian != null && el.endRadian != null) {
+          ctx.arc(el.cx * sx, el.cy * sy, el.radius * ((sx + sy) / 2), el.startRadian, el.endRadian);
+        } else {
+          ctx.arc(el.cx * sx, el.cy * sy, el.radius * ((sx + sy) / 2), 0, Math.PI * 2);
+        }
         ctx.stroke();
+      } else if ((t === "distance" || t === "xdistance" || t === "ydistance") && Array.isArray(el.points) && el.points.length >= 4) {
+        // 仅在静态底图上绘制基础提取边缘与圆孔；标准错层尺寸线由彩色标点层带箭头与 #编号 统一绘制，避免重复画空橙线造成视觉干扰
+        const rw0 = Math.max(1, jx.refW || nw), rh0 = Math.max(1, jx.refH || nh);
+        if (isCleanJxCadBar(el, rw0, rh0)) {
+          ctx.globalAlpha = 0.24;
+          ctx.strokeStyle = "#475569";
+          ctx.lineWidth = Math.max(0.9, baseLw * 0.45);
+          ctx.setLineDash([5 / Math.max(0.1, baseScale), 4 / Math.max(0.1, baseScale)]);
+          ctx.moveTo(ptX(el.points[0]), ptY(el.points[0])); ctx.lineTo(ptX(el.points[2]), ptY(el.points[2]));
+          ctx.moveTo(ptX(el.points[1]), ptY(el.points[1])); ctx.lineTo(ptX(el.points[3]), ptY(el.points[3]));
+          ctx.stroke();
+        }
+      } else if (t === "distance" || t === "xdistance" || t === "ydistance") {
+        // 二次元 2 点距离已由彩色测点层绘制，底图略过以免重叠
       } else if (Array.isArray(el.points) && el.points.length >= 2) {
         ctx.moveTo(ptX(el.points[0]), ptY(el.points[0]));
         for (let k = 1; k < el.points.length; k++) ctx.lineTo(ptX(el.points[k]), ptY(el.points[k]));
@@ -8254,67 +10589,225 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     return { cv, cw, ch, nw, nh, rad, cos, sin, s, flipX, mapPt };
   }
 
-  function bakeAnnotatedImageForPdf({ src, img = null, rot = 0, flipX = false, pins = [], jx = null, bg = "#f8fafc", baseObj = null }) {
+  function bakeAnnotatedImageForPdf({ src, img = null, rot = 0, flipX = false, pins = [], jx = null, bg = "#f8fafc", baseObj = null, autoCropSmall = false, insetShotSrc = "", insetLabel = "二次元镜头实拍" }) {
     return new Promise(async resolve => {
       try {
-        const base = baseObj || createRotatedBaseForPdf(img || await loadHtmlImageAsync(src), { rot, flipX, jx, bg, maxSide: 1500 });
+        const base = baseObj || createRotatedBaseForPdf(img || await loadHtmlImageAsync(src), { rot, flipX, jx, bg, maxSide: 1800 });
         if (!base) return resolve(src || "");
-        const { cw, ch, mapPt } = base;
+        const { cw: bw, ch: bh, mapPt } = base;
+
+        // 智能小工件自动取景：在大视野（如 5472×3648）中若被测工件仅占画面不足 55%，自动放大居中裁切，确保每个轮廓与标点清晰可辨
+        let cropX = 0, cropY = 0, cropW = bw, cropH = bh;
+        if (autoCropSmall && (pins || []).length >= 1) {
+          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+          const expand = pt => {
+            if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return;
+            if (pt.x < x0) x0 = pt.x; if (pt.x > x1) x1 = pt.x;
+            if (pt.y < y0) y0 = pt.y; if (pt.y > y1) y1 = pt.y;
+          };
+          for (const p of pins) {
+            const pin = p.pin;
+            if (!pin) continue;
+            if (pin.type === "line" && pin.u1 != null && pin.u2 != null) {
+              expand(mapPt(pin.u1, pin.v1)); expand(mapPt(pin.u2, pin.v2));
+              if (pin.a1u != null && pin.a2u != null) {
+                expand(mapPt(pin.a1u, pin.a1v)); expand(mapPt(pin.a2u, pin.a2v));
+              }
+            } else if (pin.u != null) {
+              expand(mapPt(pin.u, pin.v));
+            }
+          }
+          if (jx && !jx.isStageCoords && Array.isArray(jx.elements)) {
+            const rw = Math.max(1, jx.refW || base.nw), rh = Math.max(1, jx.refH || base.nh);
+            for (const el of jx.elements) {
+              if (/Distance|Coordinates/i.test(el.type)) continue;
+              for (const pt of (el.points || [])) expand(mapPt(pt.x / rw, pt.y / rh));
+            }
+          }
+          if (Number.isFinite(x0) && x1 > x0) {
+            const spanW = x1 - x0, spanH = Math.max(1, y1 - y0);
+            if (spanW < bw * 0.62 && spanH < bh * 0.62) {
+              const targetAsp = 1.42;
+              let w = Math.max(spanW * 1.32, bw * 0.34);
+              let h = Math.max(spanH * 1.38, w / targetAsp, bh * 0.34);
+              w = Math.max(w, h * targetAsp);
+              if (w < bw * 0.90 && h < bh * 0.90) {
+                cropW = Math.min(bw, w); cropH = Math.min(bh, h);
+                cropX = clamp((x0 + x1) / 2 - cropW / 2, 0, Math.max(0, bw - cropW));
+                cropY = clamp((y0 + y1) / 2 - cropH / 2, 0, Math.max(0, bh - cropH));
+              }
+            }
+          }
+        }
+
+        const outW = Math.min(1440, Math.max(960, Math.round(cropW)));
+        const outH = Math.round(outW * (cropH / Math.max(1, cropW)));
+        const drawSc = outW / Math.max(1, cropW);
+        const toOut = pt => ({ x: (pt.x - cropX) * drawSc, y: (pt.y - cropY) * drawSc });
+
         const cv = document.createElement("canvas");
-        cv.width = cw; cv.height = ch;
+        cv.width = outW; cv.height = outH;
         const ctx = cv.getContext("2d");
-        ctx.drawImage(base.cv, 0, 0);
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, outW, outH);
+        ctx.drawImage(base.cv, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
 
-        const pinR = clamp(Math.round(Math.min(cw, ch) * 0.025), 11, 18);
-        const fontPx = Math.max(10, Math.round(pinR * 0.92));
+        const pinR = clamp(Math.round(Math.min(outW, outH) * 0.0185), 11, 15);
+        const fontPx = Math.max(10, Math.round(pinR * 0.94));
 
+        const drawArrowHead = (tip, from, col, len = 10, wid = 4.2) => {
+          const dx = tip.x - from.x, dy = tip.y - from.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 6) return;
+          const ux = dx / d, uy = dy / d, nx = -uy, ny = ux;
+          ctx.beginPath();
+          ctx.moveTo(tip.x, tip.y);
+          ctx.lineTo(tip.x - ux * len + nx * wid, tip.y - uy * len + ny * wid);
+          ctx.lineTo(tip.x - ux * len - nx * wid, tip.y - uy * len - ny * wid);
+          ctx.closePath();
+          ctx.fillStyle = col;
+          ctx.fill();
+        };
+
+        // 第一步：先画所有 CAD 尺寸界线、带箭头标注线与工件实测锚点
+        const badges = [];
         (pins || []).forEach(p => {
           const color = (STATUS_META[p.status] || {}).color || "#2563eb";
           const pin = p.pin;
           if (!pin) return;
-          let bx = 0, by = 0;
+          let ax = 0, ay = 0, barP1 = null, barP2 = null;
 
           if (pin.type === "line" && pin.u1 != null && pin.v1 != null && pin.u2 != null && pin.v2 != null) {
-            const p1 = mapPt(pin.u1, pin.v1);
-            const p2 = mapPt(pin.u2, pin.v2);
+            const p1 = toOut(mapPt(pin.u1, pin.v1));
+            const p2 = toOut(mapPt(pin.u2, pin.v2));
+            barP1 = p1; barP2 = p2;
+            const hasExt = pin.a1u != null && pin.a2u != null;
             ctx.save();
+            if (hasExt) {
+              const a1 = toOut(mapPt(pin.a1u, pin.a1v));
+              const a2 = toOut(mapPt(pin.a2u, pin.a2v));
+              // 标准机械制图尺寸界线（从工件实测边缘垂直引出至标注线，并做 6px 规范出头）
+              const extOver = (src, dst) => {
+                const d = Math.hypot(dst.x - src.x, dst.y - src.y) || 1;
+                return { x: dst.x + ((dst.x - src.x) / d) * 6, y: dst.y + ((dst.y - src.y) / d) * 6 };
+              };
+              const e1 = extOver(a1, p1), e2 = extOver(a2, p2);
+              ctx.strokeStyle = color;
+              ctx.globalAlpha = 0.52;
+              ctx.lineWidth = 1.35;
+              ctx.setLineDash([5, 3.5]);
+              ctx.beginPath();
+              ctx.moveTo(a1.x, a1.y); ctx.lineTo(e1.x, e1.y);
+              ctx.moveTo(a2.x, a2.y); ctx.lineTo(e2.x, e2.y);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.globalAlpha = 0.92;
+              // 工件真实边缘/圆心精密锚点
+              [a1, a2].forEach(ap => {
+                ctx.beginPath(); ctx.arc(ap.x, ap.y, 3.0, 0, Math.PI * 2);
+                ctx.fillStyle = color; ctx.fill();
+                ctx.lineWidth = 1.2; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+              });
+            }
+            ctx.globalAlpha = 1;
             ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = Math.max(4, pinR * 0.34);
+            ctx.lineWidth = Math.max(3.6, pinR * 0.28);
             ctx.lineCap = "round";
             ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
             ctx.strokeStyle = color;
-            ctx.lineWidth = Math.max(2.4, pinR * 0.19);
+            ctx.lineWidth = Math.max(2.0, pinR * 0.16);
             ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
-            [p1, p2].forEach(ep => {
-              ctx.beginPath(); ctx.arc(ep.x, ep.y, Math.max(3.5, pinR * 0.28), 0, Math.PI * 2);
-              ctx.fillStyle = color; ctx.fill();
-              ctx.lineWidth = 1.6; ctx.strokeStyle = "#ffffff"; ctx.stroke();
-            });
+            const barLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+            const isNarrowCad = hasExt && barLen > 1 && barLen <= pinR * 2.6;
+            if (isNarrowCad) {
+              // 极窄尺寸（如 1.43mm 阶差）：采用机械制图外置对向箭头 →| |←，并将编号牌错开到外侧引出，避免遮盖狭小标注段
+              const ux = (p2.x - p1.x) / barLen, uy = (p2.y - p1.y) / barLen;
+              const o1 = { x: p1.x - ux * 18, y: p1.y - uy * 18 };
+              const o2 = { x: p2.x + ux * 18, y: p2.y + uy * 18 };
+              ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3.2;
+              ctx.beginPath(); ctx.moveTo(o1.x, o1.y); ctx.lineTo(p1.x, p1.y); ctx.moveTo(o2.x, o2.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+              ctx.strokeStyle = color; ctx.lineWidth = 1.8;
+              ctx.beginPath(); ctx.moveTo(o1.x, o1.y); ctx.lineTo(p1.x, p1.y); ctx.moveTo(o2.x, o2.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+              drawArrowHead(p1, o1, color, 8.5, 3.6);
+              drawArrowHead(p2, o2, color, 8.5, 3.6);
+            } else if (hasExt && barLen > 24) {
+              drawArrowHead(p1, p2, color, 10, 4.0);
+              drawArrowHead(p2, p1, color, 10, 4.0);
+            } else {
+              [p1, p2].forEach(ep => {
+                ctx.beginPath(); ctx.arc(ep.x, ep.y, Math.max(3.2, pinR * 0.24), 0, Math.PI * 2);
+                ctx.fillStyle = color; ctx.fill();
+                ctx.lineWidth = 1.5; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+              });
+            }
             ctx.restore();
-            bx = (p1.x + p2.x) / 2;
-            by = (p1.y + p2.y) / 2;
+            ax = (p1.x + p2.x) / 2;
+            ay = (p1.y + p2.y) / 2;
+            if (isNarrowCad) {
+              const ux = (p2.x - p1.x) / barLen, uy = (p2.y - p1.y) / barLen;
+              const sideX = clamp(p2.x + ux * (pinR * 1.9 + 14), pinR + 8, outW - pinR - 8);
+              const sideY = clamp(p2.y + uy * (pinR * 1.9 + 14), pinR + 8, outH - pinR - 8);
+              badges.push({ index: p.index, color, ax: p2.x, ay: p2.y, bx: sideX, by: sideY, p1: barP1, p2: barP2 });
+              return;
+            }
           } else if (pin.u != null && pin.v != null) {
-            const pt = mapPt(pin.u, pin.v);
-            bx = pt.x; by = pt.y;
+            const pt = toOut(mapPt(pin.u, pin.v));
+            ax = pt.x; ay = pt.y;
           } else {
             return;
           }
+          badges.push({ index: p.index, color, ax, ay, bx: ax, by: ay, p1: barP1, p2: barP2 });
+        });
 
+        // 轻量碰撞避让：优先沿当前尺寸标注线左右/上下滑动（保持圆牌牢牢压在对应尺寸线上），绝不轻易脱离标注线
+        const minDist = pinR * 2.10;
+        for (let i = 0; i < badges.length; i++) {
+          const b = badges[i];
+          const collides = (cx, cy) => badges.slice(0, i).some(o => Math.hypot(o.bx - cx, o.by - cy) < minDist);
+          if (!collides(b.bx, b.by)) continue;
+          let placed = false;
+          if (b.p1 && b.p2 && Math.hypot(b.p2.x - b.p1.x, b.p2.y - b.p1.y) > pinR * 3.5) {
+            for (const t of [0.36, 0.64, 0.25, 0.75, 0.18, 0.82]) {
+              const cx = b.p1.x + (b.p2.x - b.p1.x) * t;
+              const cy = b.p1.y + (b.p2.y - b.p1.y) * t;
+              if (!collides(cx, cy)) { b.bx = cx; b.by = cy; b.ax = cx; b.ay = cy; placed = true; break; }
+            }
+          }
+          if (!placed) {
+            let tries = 0;
+            while (tries < 12) {
+              if (!collides(b.bx, b.by)) break;
+              tries++;
+              const ring = Math.ceil(tries / 2);
+              const sign = (tries % 2 === 1) ? -1 : 1;
+              b.by = clamp(b.ay + sign * ring * (pinR * 2.15), pinR + 6, outH - pinR - 6);
+            }
+          }
+        }
+
+        // 第二步：绘制引线与高对比编号圆牌
+        for (const b of badges) {
           ctx.save();
+          if (Math.hypot(b.bx - b.ax, b.by - b.ay) > pinR * 0.8) {
+            ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.6;
+            ctx.beginPath(); ctx.moveTo(b.ax, b.ay); ctx.lineTo(b.bx, b.by); ctx.stroke();
+            ctx.strokeStyle = b.color; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(b.ax, b.ay); ctx.lineTo(b.bx, b.by); ctx.stroke();
+          }
           ctx.beginPath();
-          ctx.arc(bx, by, pinR + 3, 0, Math.PI * 2);
-          ctx.fillStyle = color + "33";
+          ctx.arc(b.bx, b.by, pinR + 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = b.color + "33";
           ctx.fill();
 
           ctx.beginPath();
-          ctx.arc(bx, by, pinR, 0, Math.PI * 2);
-          ctx.fillStyle = color;
+          ctx.arc(b.bx, b.by, pinR, 0, Math.PI * 2);
+          ctx.fillStyle = b.color;
           ctx.shadowColor = "rgba(15,23,42,0.32)";
-          ctx.shadowBlur = 6;
+          ctx.shadowBlur = 5;
           ctx.shadowOffsetY = 2;
           ctx.fill();
           ctx.shadowColor = "transparent";
-          ctx.lineWidth = Math.max(2, pinR * 0.16);
+          ctx.lineWidth = Math.max(1.8, pinR * 0.15);
           ctx.strokeStyle = "#ffffff";
           ctx.stroke();
 
@@ -8322,9 +10815,57 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
           ctx.font = `800 ${fontPx}px "Segoe UI","Microsoft YaHei",sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText(String(p.index), bx, by + 0.5);
+          ctx.fillText(String(b.index), b.bx, b.by + 0.5);
           ctx.restore();
-        });
+        }
+
+        // 若提供了真实光学镜头实拍画中画（如二次元大行程 CAD 全览图附带高倍镜头抓拍），自动选最空闲的角落嵌帧，兼顾 1:1 全景与实拍质感
+        if (insetShotSrc) {
+          const insetImg = await loadHtmlImageAsync(insetShotSrc);
+          if (insetImg && (insetImg.naturalWidth || insetImg.width) > 0) {
+            const iw = Math.round(outW * 0.25);
+            const ih = Math.round(iw * 0.72);
+            const pad = 16;
+            const cands = [
+              { x: outW - iw - pad, y: outH - ih - pad },
+              { x: pad, y: outH - ih - pad },
+              { x: outW - iw - pad, y: pad + 56 },
+              { x: pad, y: pad + 56 }
+            ];
+            let best = cands[0], bestHits = Infinity;
+            for (const cand of cands) {
+              let hits = 0;
+              for (const b of badges) {
+                if (b.bx >= cand.x - 24 && b.bx <= cand.x + iw + 24 && b.by >= cand.y - 24 && b.by <= cand.y + ih + 24) hits++;
+              }
+              if (hits < bestHits) { bestHits = hits; best = cand; }
+            }
+            ctx.save();
+            ctx.fillStyle = "rgba(15,23,42,0.92)";
+            ctx.shadowColor = "rgba(2,6,23,0.48)";
+            ctx.shadowBlur = 14;
+            ctx.shadowOffsetY = 4;
+            ctx.fillRect(best.x - 5, best.y - 5, iw + 10, ih + 10);
+            ctx.shadowColor = "transparent";
+            ctx.strokeStyle = "rgba(56,189,248,0.75)";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(best.x - 5, best.y - 5, iw + 10, ih + 10);
+            // 居中裁切铺满画中画框
+            const snw = insetImg.naturalWidth || insetImg.width, snh = insetImg.naturalHeight || insetImg.height;
+            const scCover = Math.max(iw / snw, ih / snh);
+            const swC = iw / scCover, shC = ih / scCover;
+            ctx.drawImage(insetImg, (snw - swC) / 2, (snh - shC) / 2, swC, shC, best.x, best.y, iw, ih);
+            // 底部半透明角标
+            ctx.fillStyle = "rgba(15,23,42,0.82)";
+            ctx.fillRect(best.x, best.y + ih - 24, iw, 24);
+            ctx.fillStyle = "#93c5fd";
+            ctx.font = `700 12px "Microsoft YaHei",sans-serif`;
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            ctx.fillText(`📷 ${insetLabel}`, best.x + 8, best.y + ih - 12);
+            ctx.restore();
+          }
+        }
 
         resolve(cv.toDataURL("image/jpeg", 0.92));
       } catch {
@@ -8339,18 +10880,25 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       const { cv: srcCv, cw: bw, ch: bh, mapPt } = baseObj;
       const color = (STATUS_META[status] || {}).color || "#2563eb";
       const aspect = outW / outH;
-      let cx = bw / 2, cy = bh / 2, p1 = null, p2 = null;
-      let cropH = clamp(Math.min(bw, bh) * 0.44, 150, bh);
+      let cx = bw / 2, cy = bh / 2, p1 = null, p2 = null, a1 = null, a2 = null;
+      let cropH = clamp(Math.min(bw, bh) * 0.26, 140, bh);
       let cropW = cropH * aspect;
 
       if (pin.type === "line" && pin.u1 != null && pin.v1 != null && pin.u2 != null && pin.v2 != null) {
         p1 = mapPt(pin.u1, pin.v1);
         p2 = mapPt(pin.u2, pin.v2);
-        cx = (p1.x + p2.x) / 2;
-        cy = (p1.y + p2.y) / 2;
-        const dx = Math.abs(p2.x - p1.x), dy = Math.abs(p2.y - p1.y);
-        cropW = Math.max(cropW, dx * 1.95 + 60);
-        cropH = Math.max(cropH, dy * 1.95 + 60, cropW / aspect);
+        if (pin.a1u != null && pin.a2u != null) {
+          a1 = mapPt(pin.a1u, pin.a1v);
+          a2 = mapPt(pin.a2u, pin.a2v);
+        }
+        const xs = a1 && a2 ? [p1.x, p2.x, a1.x, a2.x] : [p1.x, p2.x];
+        const ys = a1 && a2 ? [p1.y, p2.y, a1.y, a2.y] : [p1.y, p2.y];
+        const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+        cx = (minX + maxX) / 2;
+        cy = (minY + maxY) / 2;
+        const dx = maxX - minX, dy = maxY - minY;
+        cropW = Math.max(cropW, dx * 1.45 + 70);
+        cropH = Math.max(cropH, dy * 1.55 + 70, cropW / aspect);
         cropW = cropH * aspect;
       } else if (pin.u != null && pin.v != null) {
         const pt = mapPt(pin.u, pin.v);
@@ -8377,71 +10925,102 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       ctx.drawImage(srcCv, sx, sy, cropW, cropH, dx0, dy0, dw, dh);
 
       const toOut = pt => ({ x: dx0 + (pt.x - sx) * drawScale, y: dy0 + (pt.y - sy) * drawScale });
-      const oc = toOut({ x: cx, y: cy });
+      const oc = p1 && p2 ? toOut({ x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }) : toOut({ x: cx, y: cy });
+      const uiSc = clamp(outW / 500, 1, 1.8);
 
       if (p1 && p2) {
         const o1 = toOut(p1), o2 = toOut(p2);
         ctx.save();
-        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 6; ctx.lineCap = "round";
+        if (a1 && a2) {
+          const oa1 = toOut(a1), oa2 = toOut(a2);
+          ctx.strokeStyle = color; ctx.globalAlpha = 0.78; ctx.lineWidth = 1.6 * uiSc;
+          ctx.setLineDash([6 * uiSc, 3.5 * uiSc]);
+          ctx.beginPath();
+          ctx.moveTo(oa1.x, oa1.y); ctx.lineTo(o1.x, o1.y);
+          ctx.moveTo(oa2.x, oa2.y); ctx.lineTo(o2.x, o2.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+          [oa1, oa2].forEach(ap => {
+            ctx.beginPath(); ctx.arc(ap.x, ap.y, 4.0 * uiSc, 0, Math.PI * 2);
+            ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1.5 * uiSc; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+          });
+        }
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 5.4 * uiSc; ctx.lineCap = "round";
         ctx.beginPath(); ctx.moveTo(o1.x, o1.y); ctx.lineTo(o2.x, o2.y); ctx.stroke();
-        ctx.strokeStyle = color; ctx.lineWidth = 3.2;
+        ctx.strokeStyle = color; ctx.lineWidth = 2.8 * uiSc;
         ctx.beginPath(); ctx.moveTo(o1.x, o1.y); ctx.lineTo(o2.x, o2.y); ctx.stroke();
-        [o1, o2].forEach(ep => {
-          ctx.beginPath(); ctx.arc(ep.x, ep.y, 5, 0, Math.PI * 2);
-          ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#ffffff"; ctx.stroke();
-        });
+        if (a1 && a2 && Math.hypot(o2.x - o1.x, o2.y - o1.y) > 26 * uiSc) {
+          const drawArr = (tip, frm) => {
+            const dx = tip.x - frm.x, dy = tip.y - frm.y, d = Math.hypot(dx, dy) || 1;
+            const ux = dx / d, uy = dy / d, nx = -uy, ny = ux;
+            const al = 11 * uiSc, aw = 4.4 * uiSc;
+            ctx.beginPath(); ctx.moveTo(tip.x, tip.y);
+            ctx.lineTo(tip.x - ux * al + nx * aw, tip.y - uy * al + ny * aw);
+            ctx.lineTo(tip.x - ux * al - nx * aw, tip.y - uy * al - ny * aw);
+            ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+          };
+          drawArr(o1, o2); drawArr(o2, o1);
+        } else {
+          [o1, o2].forEach(ep => {
+            ctx.beginPath(); ctx.arc(ep.x, ep.y, 4.4 * uiSc, 0, Math.PI * 2);
+            ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1.6 * uiSc; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+          });
+        }
         ctx.restore();
       } else {
         // 空心精密定位环 + 十字准星（绝不遮挡中心微孔/边缘！）
         ctx.save();
         ctx.strokeStyle = "rgba(255,255,255,0.92)";
-        ctx.lineWidth = 5;
-        ctx.beginPath(); ctx.arc(oc.x, oc.y, 22, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 5 * uiSc;
+        ctx.beginPath(); ctx.arc(oc.x, oc.y, 22 * uiSc, 0, Math.PI * 2); ctx.stroke();
         ctx.strokeStyle = color;
-        ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.arc(oc.x, oc.y, 22, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 2.6 * uiSc;
+        ctx.beginPath(); ctx.arc(oc.x, oc.y, 22 * uiSc, 0, Math.PI * 2); ctx.stroke();
         ctx.strokeStyle = color + "cc";
-        ctx.lineWidth = 1.6;
-        [[oc.x - 32, oc.y, oc.x - 14, oc.y], [oc.x + 14, oc.y, oc.x + 32, oc.y],
-         [oc.x, oc.y - 32, oc.x, oc.y - 14], [oc.x, oc.y + 14, oc.x, oc.y + 32]].forEach(([x1, y1, x2, y2]) => {
+        ctx.lineWidth = 1.6 * uiSc;
+        const rIn = 14 * uiSc, rOut = 32 * uiSc;
+        [[oc.x - rOut, oc.y, oc.x - rIn, oc.y], [oc.x + rIn, oc.y, oc.x + rOut, oc.y],
+         [oc.x, oc.y - rOut, oc.x, oc.y - rIn], [oc.x, oc.y + rIn, oc.x, oc.y + rOut]].forEach(([x1, y1, x2, y2]) => {
           ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
         });
-        ctx.beginPath(); ctx.arc(oc.x, oc.y, 2.8, 0, Math.PI * 2);
+        ctx.beginPath(); ctx.arc(oc.x, oc.y, 2.8 * uiSc, 0, Math.PI * 2);
         ctx.fillStyle = color; ctx.fill();
         ctx.restore();
       }
 
       // 引出式编号标签（避开右下角小地图与画布边缘）
-      const bx = oc.x > outW * 0.65 ? oc.x - 38 : oc.x + 38;
-      const by = oc.y < outH * 0.30 ? oc.y + 30 : oc.y - 30;
-      const clampBx = clamp(bx, 22, outW - 22);
-      const clampBy = clamp(by, 18, outH - 18);
+      const bx = oc.x > outW * 0.65 ? oc.x - 42 * uiSc : oc.x + 42 * uiSc;
+      const by = oc.y < outH * 0.30 ? oc.y + 34 * uiSc : oc.y - 34 * uiSc;
+      const clampBx = clamp(bx, 30 * uiSc, outW - 30 * uiSc);
+      const clampBy = clamp(by, 24 * uiSc, outH - 24 * uiSc);
       ctx.save();
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3.2;
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3.2 * uiSc;
       ctx.beginPath(); ctx.moveTo(oc.x, oc.y); ctx.lineTo(clampBx, clampBy); ctx.stroke();
-      ctx.strokeStyle = color; ctx.lineWidth = 1.6;
+      ctx.strokeStyle = color; ctx.lineWidth = 1.6 * uiSc;
       ctx.beginPath(); ctx.moveTo(oc.x, oc.y); ctx.lineTo(clampBx, clampBy); ctx.stroke();
       const tagTxt = `#${index}`;
-      ctx.font = '800 13px "Segoe UI","Microsoft YaHei",sans-serif';
-      const tw = Math.max(30, ctx.measureText(tagTxt).width + 14);
-      const th = 22;
+      const tagFs = Math.round(14 * uiSc);
+      ctx.font = `800 ${tagFs}px "Segoe UI","Microsoft YaHei",sans-serif`;
+      const tw = Math.max(36 * uiSc, ctx.measureText(tagTxt).width + 16 * uiSc);
+      const th = 24 * uiSc;
       ctx.fillStyle = color;
-      ctx.shadowColor = "rgba(15,23,42,0.34)"; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1.5;
+      ctx.shadowColor = "rgba(15,23,42,0.34)"; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
       ctx.beginPath();
-      ctx.roundRect(clampBx - tw / 2, clampBy - th / 2, tw, th, 11);
+      ctx.roundRect(clampBx - tw / 2, clampBy - th / 2, tw, th, th / 2);
       ctx.fill();
       ctx.shadowColor = "transparent";
-      ctx.lineWidth = 1.8; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+      ctx.lineWidth = 1.8 * uiSc; ctx.strokeStyle = "#ffffff"; ctx.stroke();
       ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(tagTxt, clampBx, clampBy + 0.5);
       ctx.restore();
 
       // 右下角全景定位小地图（直观显示当前放大窗口位于整件的哪个方位！）
-      const mmMaxW = 66, mmMaxH = 44;
+      const mmMaxW = Math.round(76 * uiSc), mmMaxH = Math.round(52 * uiSc);
       const mmScale = Math.min(mmMaxW / bw, mmMaxH / bh);
-      const mmW = Math.max(24, Math.round(bw * mmScale));
-      const mmH = Math.max(18, Math.round(bh * mmScale));
-      const mmX = outW - mmW - 7, mmY = outH - mmH - 7;
+      const mmW = Math.max(28, Math.round(bw * mmScale));
+      const mmH = Math.max(20, Math.round(bh * mmScale));
+      const mmX = outW - mmW - Math.round(10 * uiSc), mmY = outH - mmH - Math.round(10 * uiSc);
       ctx.save();
       ctx.fillStyle = "rgba(15,23,42,0.68)";
       ctx.beginPath(); ctx.roundRect(mmX - 3, mmY - 3, mmW + 6, mmH + 6, 5); ctx.fill();
@@ -8625,12 +11204,12 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     const dateStr = cs.meta.date || new Date().toISOString().slice(0, 10);
     const cycle = cs.meta.cycle || "≤ 2.5 s / 件";
     const fixture = cs.meta.fixture || "免定制工装，直接平放载物玻璃";
-    const uiStyle = cs.meta.uiStyle === "industrial" ? "industrial" : "glass";
+    const uiStyle = (cs.meta.uiStyle === "industrial" || cs.meta.uiStyle === "glass") ? cs.meta.uiStyle : "minimal";
     const isInd = uiStyle === "industrial";
 
     const bpSrc = await toDataUrl(cs.left.src);
     const bpImg = await loadHtmlImageAsync(bpSrc);
-    const bpBase = bpImg ? createRotatedBaseForPdf(bpImg, { rot: 0, flipX: false, bg: "#ffffff", maxSide: 1500 }) : null;
+    const bpBase = bpImg ? createRotatedBaseForPdf(bpImg, { rot: cs.left.rot || 0, flipX: !!cs.left.flipX, bg: "#ffffff", maxSide: 1500 }) : null;
     const heroPosterSrc = await loadModelAssetDataUrlAsync(modelInfo.img || "scc100-hero.webp");
 
     // 整理全部测量面与编号后的检测项，并将每个面的图纸、实测图及逐项局部放大图静态烘焙
@@ -8695,8 +11274,12 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       const bakedLeft = bpBase
         ? await bakeAnnotatedImageForPdf({ baseObj: bpBase, pins: leftPins, bg: "#ffffff" })
         : "";
+      const realCamShotPdf = v.jx?.isStageCoords
+        ? (v.shots || []).find(s => s.src && !/^二次元全视野矢量图_/.test(s.name || ""))
+        : null;
+      const realCamPdfUrl = realCamShotPdf ? await toDataUrl(realCamShotPdf.src) : "";
       const bakedRight = rightBase
-        ? await bakeAnnotatedImageForPdf({ baseObj: rightBase, pins: rightPins, bg: "#0f172a" })
+        ? await bakeAnnotatedImageForPdf({ baseObj: rightBase, pins: rightPins, jx: v.jx || null, bg: "#0f172a", autoCropSmall: true, insetShotSrc: realCamPdfUrl, insetLabel: "二次元镜头实拍" })
         : "";
       faceThumbMap[v.id] = bakedRight || bakedLeft || "";
 
@@ -10154,6 +12737,134 @@ ${boundaryPageHtml}
     }
   }
 
+  function renderSingleItemSpcChartDataUrl(it) {
+    try {
+      const trials = (it?.trials || []).map(Number).filter(Number.isFinite);
+      if (trials.length < 2) return "";
+      const W = 740, H = 264;
+      const cv = document.createElement("canvas");
+      cv.width = W; cv.height = H;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(1, 1, W - 2, H - 2);
+
+      const hasTol = it.lsl != null && it.usl != null && it.usl > it.lsl;
+      let minIdx = 0, maxIdx = 0;
+      for (let i = 1; i < trials.length; i++) {
+        if (trials[i] < trials[minIdx]) minIdx = i;
+        if (trials[i] > trials[maxIdx]) maxIdx = i;
+      }
+      const dMin = trials[minIdx], dMax = trials[maxIdx];
+      const meanV = it.mean != null ? it.mean : (trials.reduce((s, v) => s + v, 0) / trials.length);
+
+      ctx.fillStyle = "#0f172a";
+      ctx.font = '700 16px "Microsoft YaHei",sans-serif';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(`连续 ${trials.length} 次实测波动趋势 (SPC)`, 18, 12);
+
+      // 右上角极值图例（清晰标示 Max / Min / 均值）
+      ctx.font = '700 13px "Consolas","Microsoft YaHei",sans-serif';
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#475569";
+      ctx.fillText(`▲ Max #${maxIdx + 1}: ${dMax.toFixed(4)}   ▼ Min #${minIdx + 1}: ${dMin.toFixed(4)}`, W - 18, 14);
+
+      let lo = hasTol ? Math.min(dMin, it.lsl) : dMin;
+      let hi = hasTol ? Math.max(dMax, it.usl) : dMax;
+      const span = Math.max(1e-5, hi - lo);
+      lo -= span * 0.18; hi += span * 0.18;
+
+      const gx0 = 92, gy0 = 44, gx1 = W - 22, gy1 = H - 36;
+      const gw = gx1 - gx0, gh = gy1 - gy0;
+      const mapX = i => gx0 + (trials.length > 1 ? (i / (trials.length - 1)) * gw : gw / 2);
+      const mapY = v => gy1 - ((v - lo) / (hi - lo)) * gh;
+
+      // 网格与公差绿带
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(gx0, gy0, gw, gh);
+      if (hasTol) {
+        const yU = mapY(it.usl), yL = mapY(it.lsl);
+        ctx.fillStyle = "rgba(16, 185, 129, 0.11)";
+        ctx.fillRect(gx0, yU, gw, Math.max(2, yL - yU));
+        ctx.save();
+        ctx.strokeStyle = "#dc2626";
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([6, 4]);
+        [yU, yL].forEach(yy => { ctx.beginPath(); ctx.moveTo(gx0, yy); ctx.lineTo(gx1, yy); ctx.stroke(); });
+        ctx.restore();
+        ctx.fillStyle = "#dc2626";
+        ctx.font = '700 13px "Consolas",sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(it.usl.toFixed(4), gx0 - 8, yU);
+        ctx.fillText(it.lsl.toFixed(4), gx0 - 8, yL);
+      } else {
+        ctx.fillStyle = "#64748b";
+        ctx.font = '700 13px "Consolas",sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(dMax.toFixed(4), gx0 - 8, mapY(dMax));
+        ctx.fillText(dMin.toFixed(4), gx0 - 8, mapY(dMin));
+      }
+
+      // 均值虚线
+      const yM = mapY(meanV);
+      ctx.save();
+      ctx.strokeStyle = "#1b56b5";
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(gx0, yM); ctx.lineTo(gx1, yM); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = "#1b56b5";
+      ctx.font = '700 13px "Consolas",sans-serif';
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      if (!hasTol || (Math.abs(yM - mapY(it.usl)) > 15 && Math.abs(yM - mapY(it.lsl)) > 15)) {
+        ctx.fillText(meanV.toFixed(4), gx0 - 8, yM);
+      }
+
+      // 边框
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(gx0, gy0, gw, gh);
+
+      // 折线与数据点（高亮 Max / Min 极值点）
+      ctx.beginPath();
+      trials.forEach((v, i) => {
+        const px = mapX(i), py = mapY(v);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.strokeStyle = "#1b56b5";
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+
+      trials.forEach((v, i) => {
+        const px = mapX(i), py = mapY(v);
+        const isOut = hasTol && (v > it.usl + 1e-9 || v < it.lsl - 1e-9);
+        const isExt = i === maxIdx || i === minIdx;
+        ctx.beginPath();
+        ctx.arc(px, py, isOut ? 5.5 : (isExt ? 5.2 : 3.4), 0, Math.PI * 2);
+        ctx.fillStyle = isOut ? "#dc2626" : (i === maxIdx ? "#d97706" : (i === minIdx ? "#0ea5e9" : "#1b56b5"));
+        ctx.fill();
+        if (isOut || isExt) { ctx.lineWidth = 1.8; ctx.strokeStyle = "#ffffff"; ctx.stroke(); }
+      });
+
+      ctx.fillStyle = "#475569";
+      ctx.font = '700 13px "Consolas","Microsoft YaHei",sans-serif';
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left"; ctx.fillText("#1", gx0, gy1 + 9);
+      const sigPart = it.stdText && it.stdText !== "—" ? ` · σ ${it.stdText}` : "";
+      ctx.textAlign = "center"; ctx.fillText(`均值 ${meanV.toFixed(4)} · Max ${dMax.toFixed(4)} · Min ${dMin.toFixed(4)} · R ${it.rangeText || "—"}${sigPart}`, gx0 + gw / 2, gy1 + 9);
+      ctx.textAlign = "right"; ctx.fillText(`#${trials.length}`, gx1, gy1 + 9);
+      return cv.toDataURL("image/png");
+    } catch {
+      return "";
+    }
+  }
+
   function buildLabModelSpecPayload(modelInfo, series, sensorOption, fixture, cycle, summary) {
     const serMeta = MODEL_SERIES[series] || MODEL_SERIES.sc;
     const rawSpecs = Array.isArray(modelInfo?.specs) ? modelInfo.specs : [];
@@ -10271,7 +12982,7 @@ ${boundaryPageHtml}
 
     const bpSrc = await toDataUrl(cs.left.src);
     const bpImg = await loadHtmlImageAsync(bpSrc);
-    const bpBase = bpImg ? createRotatedBaseForPdf(bpImg, { rot: 0, flipX: false, bg: "#ffffff", maxSide: 1400 }) : null;
+    const bpBase = bpImg ? createRotatedBaseForPdf(bpImg, { rot: cs.left.rot || 0, flipX: !!cs.left.flipX, bg: "#ffffff", maxSide: 1400 }) : null;
 
     const faces = [];
     const allItemsFlat = [];
@@ -10282,7 +12993,7 @@ ${boundaryPageHtml}
       const shotRaw = await toDataUrl(v.right?.src || (v.shots?.[0]?.src || ""));
       const shotImg = await loadHtmlImageAsync(shotRaw);
       const rightBase = shotImg
-        ? createRotatedBaseForPdf(shotImg, { rot: v.right?.rot || 0, flipX: !!v.right?.flipX, jx: v.jx || null, bg: "#0f172a", maxSide: 1400 })
+        ? createRotatedBaseForPdf(shotImg, { rot: v.right?.rot || 0, flipX: !!v.right?.flipX, jx: v.jx || null, bg: "#0f172a", maxSide: 2200 })
         : null;
 
       // 预缓存本面其他截图（若个别测项绑定了其他 shotId）
@@ -10318,6 +13029,11 @@ ${boundaryPageHtml}
         const minTxt = cap.min != null && Number.isFinite(cap.min) ? cap.min.toFixed(4) : "—";
         const maxTxt = cap.max != null && Number.isFinite(cap.max) ? cap.max.toFixed(4) : "—";
         const minMaxTxt = hasRep && minTxt !== "—" && maxTxt !== "—" ? `${minTxt}~${maxTxt}` : "—";
+        const stdTxt = cap.std != null && Number.isFinite(cap.std) ? cap.std.toFixed(4) : "—";
+        const sixSigmaTxt = cap.sigma6 != null && Number.isFinite(cap.sigma6) ? cap.sigma6.toFixed(4) : "—";
+        const cpTxt = cap.cpStr || "—";
+        const lslTxt = cap.lsl != null && Number.isFinite(cap.lsl) ? cap.lsl.toFixed(4) : "—";
+        const uslTxt = cap.usl != null && Number.isFinite(cap.usl) ? cap.usl.toFixed(4) : "—";
         const devTxt = cap.dev != null && Number.isFinite(cap.dev) ? `${cap.dev >= 0 ? "+" : ""}${cap.dev.toFixed(4)}` : "—";
         const tolUsagePct = (tolBandWidth && rngNum != null)
           ? (rngNum / tolBandWidth) * 100
@@ -10356,10 +13072,13 @@ ${boundaryPageHtml}
         }
         const dualCrop = !!(bpBase && it.leftPin && itemShotBase && it.rightPin);
         const leftCropDataUrl = (bpBase && it.leftPin)
-          ? bakeItemLocationCropForPdf({ baseObj: bpBase, pin: it.leftPin, index: gIdx, status: st, outW: dualCrop ? 410 : 720, outH: 224, bg: "#ffffff" })
+          ? bakeItemLocationCropForPdf({ baseObj: bpBase, pin: it.leftPin, index: gIdx, status: st, outW: dualCrop ? 520 : 960, outH: 620, bg: "#ffffff" })
           : "";
         const rightCropDataUrl = (itemShotBase && it.rightPin)
-          ? bakeItemLocationCropForPdf({ baseObj: itemShotBase, pin: it.rightPin, index: gIdx, status: st, outW: dualCrop ? 410 : 720, outH: 224, bg: "#0f172a" })
+          ? bakeItemLocationCropForPdf({ baseObj: itemShotBase, pin: it.rightPin, index: gIdx, status: st, outW: dualCrop ? 520 : 960, outH: 620, bg: "#0f172a" })
+          : "";
+        const itemChartDataUrl = hasRep
+          ? renderSingleItemSpcChartDataUrl({ trials: trialsClean, lsl: cap.lsl, usl: cap.usl, mean: cap.mean, rangeText: rngTxt, stdText: stdTxt, unit })
           : "";
 
         const rec = {
@@ -10376,6 +13095,11 @@ ${boundaryPageHtml}
           minText: minTxt,
           maxText: maxTxt,
           minMaxText: minMaxTxt,
+          stdText: stdTxt,
+          sixSigmaText: sixSigmaTxt,
+          cpText: cpTxt,
+          lslText: lslTxt,
+          uslText: uslTxt,
           rangeText: rngTxt,
           tolUsagePct,
           tolUsageText: tolUsageTxt,
@@ -10397,7 +13121,8 @@ ${boundaryPageHtml}
           leftPin: it.leftPin || null,
           rightPin: it.rightPin || null,
           leftCropDataUrl,
-          rightCropDataUrl
+          rightCropDataUrl,
+          itemChartDataUrl
         };
         rec.conclusionLine = buildLabItemConclusionLine(rec, series);
         faceItems.push(rec);
@@ -10407,8 +13132,12 @@ ${boundaryPageHtml}
       const leftPins = faceItems.filter(x => x.leftPin).map(x => ({ index: x.index, status: x.status, pin: x.leftPin }));
       const rightPins = faceItems.filter(x => x.rightPin).map(x => ({ index: x.index, status: x.status, pin: x.rightPin }));
 
+      const realCamShotLab = v.jx?.isStageCoords
+        ? (v.shots || []).find(s => s.src && !/^二次元全视野矢量图_/.test(s.name || ""))
+        : null;
+      const realCamLabUrl = realCamShotLab ? await toDataUrl(realCamShotLab.src) : "";
       const bakedBp = bpBase ? await bakeAnnotatedImageForPdf({ baseObj: bpBase, pins: leftPins, bg: "#ffffff" }) : "";
-      const bakedShot = rightBase ? await bakeAnnotatedImageForPdf({ baseObj: rightBase, pins: rightPins, bg: "#0f172a" }) : "";
+      const bakedShot = rightBase ? await bakeAnnotatedImageForPdf({ baseObj: rightBase, pins: rightPins, jx: v.jx || null, bg: "#0f172a", autoCropSmall: true, insetShotSrc: realCamLabUrl, insetLabel: "二次元镜头实拍" }) : "";
       const samplePhoto = v.samplePhoto ? await resizeDataUrlForPptxAsync(v.samplePhoto, 960, 0.88) : "";
 
       const faceMaxTrials = v.maxTrials || faceItems.reduce((m, x) => Math.max(m, (x.trials || []).length), 0);
@@ -10480,6 +13209,11 @@ ${boundaryPageHtml}
           minText: x.minText,
           maxText: x.maxText,
           minMaxText: x.minMaxText,
+          stdText: x.stdText,
+          sixSigmaText: x.sixSigmaText,
+          cpText: x.cpText,
+          lslText: x.lslText,
+          uslText: x.uslText,
           rangeText: x.rangeText,
           tolUsageText: x.tolUsageText,
           cpkText: x.cpkText,
@@ -10492,6 +13226,7 @@ ${boundaryPageHtml}
           note: x.note,
           leftCropDataUrl: x.leftCropDataUrl,
           rightCropDataUrl: x.rightCropDataUrl,
+          itemChartDataUrl: x.itemChartDataUrl || "",
           trials: x.trials,
           lsl: x.lsl,
           usl: x.usl
@@ -10637,9 +13372,10 @@ ${boundaryPageHtml}
 
     let pageNo = 0;
     const slides = [];
-    const chrome = (kicker, title, bodyHtml) => {
+    const chrome = (kicker, title, bodyHtml, opts = {}) => {
       pageNo++;
-      return `<section class="slide std">
+      const idAttr = opts.id ? ` id="${esc(opts.id)}"` : "";
+      return `<section class="slide std"${idAttr}>
         <div class="top-cyan"></div>
         <div class="std-hd">
           <div>
@@ -10647,15 +13383,16 @@ ${boundaryPageHtml}
             <h2 class="stitle">${esc(title)}</h2>
             <div class="cyan-bar"></div>
           </div>
-          ${logoB ? `<img class="hd-logo" src="${logoB}" alt="JONVIS"/>` : ""}
+          <div class="hd-r">${logoB ? `<img class="hd-logo" src="${logoB}" alt="JONVIS"/>` : ""}</div>
         </div>
         <div class="std-body">${bodyHtml}</div>
         <div class="std-ft"><span>浙江匠选科技有限公司｜专注自动化领域16年</span><span>${String(pageNo).padStart(2, "0")}</span></div>
       </section>`;
     };
-    const divider = (no, titleHtml, en, sub, photo) => {
+    const divider = (no, titleHtml, en, sub, photo, id = "") => {
       pageNo++;
-      return `<section class="slide div-slide">
+      const idAttr = id ? ` id="${esc(id)}"` : "";
+      return `<section class="slide div-slide"${idAttr}>
         <div class="div-l">
           <div class="div-vline"></div>
           <div class="div-cnt">
@@ -10673,7 +13410,7 @@ ${boundaryPageHtml}
 
     // 1. 封面
     pageNo++;
-    slides.push(`<section class="slide cover-slide">
+    slides.push(`<section class="slide cover-slide" id="slide-cover">
       ${coverBg ? `<img class="cover-bg" src="${coverBg}" alt=""/>` : ""}
       <div class="cover-cnt">
         ${logoW ? `<img class="cover-logo" src="${logoW}" alt="JONVIS"/>` : ""}
@@ -10689,44 +13426,15 @@ ${boundaryPageHtml}
       </div>
     </section>`);
 
-    // 2. 方案目录 + 综合检测结论总览 KPI（0 增页先亮核心结论）
-    const hasIssues = (sum.ngCount || 0) > 0 || (sum.riskCount || 0) > 0;
-    const passCls = sum.ngCount > 0 ? "c-red" : (sum.riskCount > 0 ? "c-amb" : "c-ok");
-    const avgCpkCls = String(sum.avgCpkText || "").includes("不足") ? "c-red" : (String(sum.avgCpkText || "").includes("临界") ? "c-amb" : (sum.avgCpkText === "—" ? "c-blue" : "c-ok"));
-    const minCpkSubCls = String(sum.minCpkText || "").includes("不足") ? "c-red bld" : (String(sum.minCpkText || "").includes("临界") ? "c-amb bld" : "");
-    const passSub = (sum.okCount + sum.riskCount + sum.ngCount) > 0
-      ? `合格 ${sum.okCount} · 风险 ${sum.riskCount} · 超差 ${sum.ngCount}`
-      : "未提供图纸公差（输出实测）";
-    slides.push(chrome("CONTENTS & EXECUTIVE SUMMARY", "方案目录与综合评估总览", `
-      <div class="toc-grid compact">
-        ${[
-          ["01", "客户样品与<br/>检测需求", "SAMPLE & REQUIREMENT"],
-          ["02", "实测数据、分析<br/>与机型选型", "SOLUTION & CONCLUSION"],
-          ["03", "系统安装与<br/>交付保障", "INSTALLATION & SERVICE"],
-          ["04", "原始明细与<br/>修改记录", "RAW DATA & RECORD"]
-        ].map(([n, t, e]) => `<div class="toc-card"><div class="toc-no">${n}</div><div class="toc-bar"></div><div class="toc-t">${t}</div><div class="toc-en">${e}</div></div>`).join("")}
-      </div>
-      <div class="kpi-sec">
-        <div class="kpi-shd">
-          <b>本次实验室打样综合评估总览</b>
-          <span class="kpi-pill">推荐机型：${esc(p.modelCode)}</span>
-        </div>
-        <div class="kpi-row">
-          <div class="wcard kpi-card"><div class="kpi-bar b-blue"></div><div class="kpi-k">检测规模</div><div class="kpi-v c-blue">${sum.totalFaces} 面 · ${sum.totalItems} 项</div><div class="kpi-s">${sum.maxTrials >= 2 ? `连续 ${sum.maxTrials} 次重复性实测` : "实验室单次精密实测"}</div></div>
-          <div class="wcard kpi-card"><div class="kpi-bar ${passCls.replace("c-", "b-")}"></div><div class="kpi-k">综合判定</div><div class="kpi-v ${passCls}">${esc(trunc(sum.passRateText, 14))}</div><div class="kpi-s">${esc(passSub)}</div></div>
-          <div class="wcard kpi-card"><div class="kpi-bar b-blue"></div><div class="kpi-k">最大重复性极差</div><div class="kpi-v c-blue">${esc(sum.maxRangeText)}</div><div class="kpi-s">${sum.avgRangeText !== "—" ? `线性均值极差 ${esc(sum.avgRangeText)}` : "重复稳定性评估"}</div></div>
-          <div class="wcard kpi-card"><div class="kpi-bar ${avgCpkCls.replace("c-", "b-")}"></div><div class="kpi-k">制程能力 Cpk</div><div class="kpi-v ${avgCpkCls}">${esc(sum.avgCpkText)}</div><div class="kpi-s ${minCpkSubCls}">${sum.minCpkText !== "—" ? `最低 Cpk ${esc(sum.minCpkText)}` : `最严公差 ${esc(sum.tightestTolText)}`}</div></div>
-          <div class="wcard kpi-card"><div class="kpi-bar b-cyan"></div><div class="kpi-k">实测节拍 / 工装</div><div class="kpi-v c-cyan">${esc(p.cycle)}</div><div class="kpi-s">${esc(trunc(p.fixture, 16))}</div></div>
-        </div>
-        <div class="wcard kpi-verdict ${hasIssues ? "is-warn" : ""}">
-          <div class="kv-h">综合实验结论与工艺建议</div>
-          <div class="kv-m">${esc(sum.overallHeadline)}</div>
-          <div class="kv-s ${hasIssues ? "c-amb" : ""}">${esc(sum.riskRecommendation)}</div>
-        </div>
-      </div>`));
+    // 2. 方案总目录占位（全部章节页码确定后再精准回填跳转链接与页码！）
+    const tocSlideIdx = slides.length;
+    pageNo++;
+    const tocPageNo = pageNo;
+    slides.push("");
 
     // 3. Divider 01
-    slides.push(divider("01", "客户样品图片和<br/>客户检测需求", "SAMPLE & REQUIREMENT", "客户样品、图纸与重点检测尺寸", div1));
+    const sec01PageNo = pageNo + 1;
+    slides.push(divider("01", "客户样品图片和<br/>客户检测需求", "SAMPLE & REQUIREMENT", "客户样品、图纸与重点检测尺寸", div1, "slide-sec01"));
 
     // 4. 每面样品与检测需求（填实右侧概况与重点测项清单）
     for (const f of faces) {
@@ -10772,62 +13480,68 @@ ${boundaryPageHtml}
     }
 
     // 5. Divider 02
-    slides.push(divider("02", "检测方案与结论", "SOLUTION & CONCLUSION", "软件检测效果、精度分析、测点对照与设备选型", div2));
+    const sec02PageNo = pageNo + 1;
+    slides.push(divider("02", "检测方案与结论", "SOLUTION & CONCLUSION", "软件检测效果、精度分析、逐项测点详解与设备选型", div2, "slide-sec02"));
 
-    // 6. 每面软件检测效果（8列完整表+底部3格精度卡）+ 测量数据与重复性/SPC双图
+    // 6. 每面软件检测效果（每页最多 6~7 行大字精简表，点击特征直达单项详情页）+ 测量数据与重复性/SPC双图
     for (const f of faces) {
       const items = f.items || [];
-      const tblChunks = chunkArr(items, 12);
+      const rowsPerTbl = items.length <= 7 ? Math.max(1, items.length) : 6;
+      const tblChunks = chunkArr(items, rowsPerTbl);
       const hasRep = f.maxTrials >= 2 || items.some(x => x.rangeText && x.rangeText !== "—");
       const hasNom = items.some(x => x.hasNominal);
 
       tblChunks.forEach((ck, ci) => {
-        const hdrs = hasRep && hasNom ? ["编号 / 特征", "标准值", "公差(±)", "实测均值", "Min ~ Max", "极差 R", "Cpk / 占比", "判定"]
-          : (hasRep ? ["编号 / 特征", "实测均值", "最小值", "最大值", "极差 R", "单位"]
-            : (hasNom ? ["编号 / 特征", "标准值", "公差(±)", "实测值", "偏差", "判定"] : ["序号", "测量特征", "实测值", "单位"]));
+        const hdrs = hasRep && hasNom ? ["编号 / 特征", "标准与公差", "均值", "最小值", "最大值", "极差 R", "判定 / Cpk"]
+          : (hasRep ? ["编号 / 特征", "实测均值", "最小值", "最大值", "极差 R"]
+            : (hasNom ? ["编号 / 特征", "标准与公差", "实测值", "偏差", "判定"] : ["序号", "测量特征", "实测值", "单位"]));
         const rowsHtml = ck.map(it => {
+          const itemLink = `<a class="tbl-jump-link" href="#slide-item-${it.index}" title="点击查看 #${it.index} 独立高清详情页">${esc(trunc(`#${it.index} ${it.name}`, 10))} →</a>`;
           if (hasRep && hasNom) {
-            const cpkCol = it.cpkText && it.cpkText !== "—" ? `${it.cpkText} (${it.tolUsageText})` : it.tolUsageText;
-            return `<tr><td class="tl">${esc(trunc(`#${it.index} ${it.name}`, 12))}</td><td class="tr mono">${esc(it.nomText)}</td><td class="tc mono">${esc(it.tolText)}</td><td class="tr mono bld">${esc(it.actualText)}</td><td class="tc mono">${esc(it.minMaxText)}</td><td class="tr mono">${esc(it.rangeText)}</td><td class="tc mono">${esc(cpkCol)}</td><td class="tc ${stCls(it.status)}">${esc(it.statusLabel)}</td></tr>`;
+            const verdictCol = it.cpkText && it.cpkText !== "—" ? `${it.statusLabel} · ${it.cpkText}` : it.statusLabel;
+            return `<tr><td class="tl bld">${itemLink}</td><td class="tc mono sm-nom">${esc(it.nomText)}<br/><span>${esc(it.tolText)}</span></td><td class="tr mono bld">${esc(it.actualText)}</td><td class="tr mono">${esc(it.minText || "—")}</td><td class="tr mono">${esc(it.maxText || "—")}</td><td class="tr mono c-blue bld">${esc(it.rangeText)}</td><td class="tc ${stCls(it.status)}">${esc(verdictCol)}</td></tr>`;
           }
           if (hasRep) {
-            return `<tr><td class="tl">${esc(trunc(`#${it.index} ${it.name}`, 15))}</td><td class="tr mono bld">${esc(it.actualText)}</td><td class="tr mono">${esc(it.minText)}</td><td class="tr mono">${esc(it.maxText)}</td><td class="tr mono">${esc(it.rangeText)}</td><td class="tc">${esc(it.unit)}</td></tr>`;
+            return `<tr><td class="tl bld">${itemLink}</td><td class="tr mono bld">${esc(it.actualText)}</td><td class="tr mono">${esc(it.minText || "—")}</td><td class="tr mono">${esc(it.maxText || "—")}</td><td class="tr mono c-blue bld">${esc(it.rangeText)}</td></tr>`;
           }
           if (hasNom) {
-            return `<tr><td class="tl">${esc(trunc(`#${it.index} ${it.name}`, 14))}</td><td class="tr mono">${esc(it.nomText)}</td><td class="tc mono">${esc(it.tolText)}</td><td class="tr mono bld">${esc(it.actualText)}</td><td class="tr mono">${esc(it.devText)}</td><td class="tc ${stCls(it.status)}">${esc(it.statusLabel)}</td></tr>`;
+            return `<tr><td class="tl bld">${itemLink}</td><td class="tc mono" style="color:#64748b;">${esc(it.nomText)} ${esc(it.tolText)}</td><td class="tr mono bld">${esc(it.actualText)}</td><td class="tr mono">${esc(it.devText)}</td><td class="tc ${stCls(it.status)}">${esc(it.statusLabel)}</td></tr>`;
           }
-          return `<tr><td class="tc">${it.index}</td><td class="tl">${esc(trunc(it.name, 18))}</td><td class="tr mono bld">${esc(it.actualText)}</td><td class="tc">${esc(it.unit)}</td></tr>`;
+          return `<tr><td class="tc">${it.index}</td><td class="tl bld">${itemLink}</td><td class="tr mono bld">${esc(it.actualText)}</td><td class="tc">${esc(it.unit)}</td></tr>`;
         }).join("");
         const shot = f.annotatedShotDataUrl || f.annotatedBlueprintDataUrl || "";
-        const showSumCards = ck.length <= 8;
-        slides.push(chrome("02  SOLUTION & CONCLUSION", "软件检测效果与实测数据", `
+        const fWarn = (f.ngCount || 0) > 0 || (f.riskCount || 0) > 0;
+        const effTitle = tblChunks.length > 1 ? `软件检测效果与实测数据 (${ci + 1}/${tblChunks.length})` : "软件检测效果与实测数据";
+        slides.push(chrome("02  SOLUTION & CONCLUSION", effTitle, `
           <div class="eff-grid">
             <div class="wcard eff-l">
               <div class="eff-hd">
                 <b>${faces.length > 1 ? `${esc(f.name)}  软件界面` : "软件实测界面"}</b>
-                <span class="mini-pill">本面 ${esc(f.passRateText || "—")} · R≤${esc(f.maxRangeText || "—")}</span>
+                <span class="mini-pill">${esc(f.passRateText || "—")}${f.maxRangeText && f.maxRangeText !== "—" ? ` · R≤${esc(f.maxRangeText)}` : " · 单次实测"}</span>
               </div>
               <div class="img-stage dark">${shot ? `<img src="${shot}" alt=""/>` : `<span class="empty-ph">暂无软件截图</span>`}</div>
-              <div class="eff-cap">注：图中标号与右侧实测数据表 #编号一一对应，实测边缘由视觉算法自动提取。</div>
+              <div class="eff-cap">图中 #编号与右侧表一一对应；点击右侧任意测项可直达独立详解页</div>
             </div>
             <div class="wcard eff-r">
               <div class="eff-hd">
-                <b>${tblChunks.length > 1 ? `完整测试数据 (${ci + 1}/${tblChunks.length})` : "完整测试数据"}</b>
-                <span class="eff-sub">${hasRep ? `连续 ${Math.max(2, f.maxTrials)} 次重复 · 单位 mm / °` : "实验室实测数据 · 单位 mm / °"}</span>
+                <b>${tblChunks.length > 1 ? `实测数据总表 (${ci + 1}/${tblChunks.length})` : "实测数据总表"}</b>
+                <span class="eff-sub">${hasRep ? `连续 ${Math.max(2, f.maxTrials)} 次重复 · 单位 mm / °` : "实验室实测 · 单位 mm / °"}</span>
               </div>
-              ${ck.length ? `<table class="jv-tbl ${hdrs.length >= 8 ? "wide8" : ""} ${ck.length > 9 ? "dense" : ""}"><thead><tr>${hdrs.map((h, i) => `<th class="${i === 0 ? "tl" : "tc"}">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rowsHtml}</tbody></table>` : `<div class="empty-ph">暂无测试数据</div>`}
-              ${showSumCards ? `<div class="eff-sum-row">
-                <div class="eff-sc ${f.ngCount > 0 ? "b-l-red" : (f.riskCount > 0 ? "b-l-amb" : "b-l-ok")}"><span>本面判定统计</span><b>${esc(f.passRateText || "—")}</b><small>合格 ${f.okCount || 0} · 风险 ${f.riskCount || 0} · NG ${f.ngCount || 0}</small></div>
-                <div class="eff-sc b-l-blue"><span>重复性极差上限</span><b>${esc(f.maxRangeText || "—")}</b><small>${f.maxTrials >= 2 ? `${f.maxTrials} 次重复全项极差上限` : "单次精密实测"}</small></div>
-                <div class="eff-sc b-l-navy"><span>能力与公差边界</span><b>${f.minCpkText && f.minCpkText !== "—" ? `最低 Cpk ${esc(f.minCpkText)}` : esc(f.tightestTolText || "—")}</b><small>最严公差带 ${esc(f.tightestTolText || "—")}</small></div>
-              </div>` : ""}
-              <div class="tbl-foot">${hasRep ? `注：连续重复测试 ${Math.max(2, f.maxTrials)} 次，Cpk ≥ 1.33 表示过程能力充足。` : (hasNom ? "注：单位默认 mm（角度为 °）。" : "注：未提供图纸公差真值，表中为实验室实测值。")}</div>
+              ${ck.length ? `<table class="jv-tbl v2-core-tbl"><thead><tr>${hdrs.map((h, i) => `<th class="${i === 0 ? "tl" : "tc"}">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rowsHtml}</tbody></table>` : `<div class="empty-ph">暂无测试数据</div>`}
+              <div class="eff-sum-strip ${f.ngCount > 0 ? "is-red" : (fWarn ? "is-amb" : "is-ok")}">
+                <b>${fWarn ? "⚠" : "✓"} ${esc(f.name)} ${esc(f.passRateText || "—")}${f.maxRangeText && f.maxRangeText !== "—" ? ` · 最大极差 ${esc(f.maxRangeText)}` : " · 单次全尺寸实测"}</b>
+                <span class="mono">${f.minCpkText && f.minCpkText !== "—" ? `最低 Cpk ${esc(f.minCpkText)}` : `公差 ${esc(f.tightestTolText || "—")}`}</span>
+              </div>
+              <div class="tbl-foot">${hasRep ? `注：点击左侧蓝字测项直达「一页一项」高清详页；连续测试 ${Math.max(2, f.maxTrials)} 次，Cpk ≥ 1.33 表示过程能力充足。` : "注：点击左侧蓝字测项直达「一页一项」高清详页；单位默认 mm（角度为 °）。"}</div>
             </div>
           </div>`));
       });
 
       const hasChart = !!f.chartImageDataUrl;
-      const concChunks = chunkArr(items, hasChart ? 7 : 10);
+      const topHighlights = [...items]
+        .sort((a, b) => (a.status === "NG" ? 0 : (a.status === "RISK" ? 1 : (a.status === "UNMEAS" ? 2 : 3))) - (b.status === "NG" ? 0 : (b.status === "RISK" ? 1 : (b.status === "UNMEAS" ? 2 : 3))))
+        .slice(0, hasChart ? 4 : 6);
+      const concChunks = [topHighlights];
       concChunks.forEach((ck, ci) => {
         const diag = f.annotatedBlueprintDataUrl || f.annotatedShotDataUrl || "";
         const showChartHere = hasChart && ci === 0;
@@ -10861,51 +13575,122 @@ ${boundaryPageHtml}
               </div>
               ${!hasNom && ck.length ? `<div class="dp-notruth">未提供真值，实际误差需自行判断。</div>` : ""}
               ${p.labNote ? `<div class="dp-labnote">现场补充：${esc(p.labNote)}</div>` : ""}
+              ${items.length > ck.length ? `<div class="dp-labnote"><a class="tbl-jump-link" href="#slide-item-toc">→ 共 ${items.length} 项完整图文详解，点击直达「逐项测点快速跳转目录」</a></div>` : ""}
               ${showChartHere ? `<div class="dp-chart-box"><img src="${f.chartImageDataUrl}" alt="重复性与SPC趋势图"/></div>` : ""}
             </div>
           </div>`));
       });
     }
 
-    // 7. 逐项测点局部高清放大对照（2×2 卡片网格，仅对有标点的特征生成）
-    const pinnedItems = faces.flatMap(f => (f.items || []).filter(it => it.leftCropDataUrl || it.rightCropDataUrl));
-    if (pinnedItems.length) {
-      const zChunks = chunkArr(pinnedItems, 4);
-      zChunks.forEach((ck, zi) => {
-        const zTitle = zChunks.length > 1 ? `逐项测点局部高清放大对照（${zi + 1}/${zChunks.length}）` : "逐项测点局部高清放大对照";
-        slides.push(chrome("02  SOLUTION & CONCLUSION", zTitle, `
-          <div class="zoom-grid">
-            ${ck.map(it => {
-              const dual = !!(it.leftCropDataUrl && it.rightCropDataUrl);
-              const badgeTxt = it.cpkText && it.cpkText !== "—" ? `${it.statusLabel} · Cpk ${it.cpkText}` : it.statusLabel;
-              const metricLine = it.hasNominal
-                ? (it.rangeText && it.rangeText !== "—"
-                  ? `标称 ${it.nomText} (${it.tolText}) | 均值 ${it.actualText}${it.unit} | 极差 ${it.rangeText}${it.unit} (${it.tolUsageText})`
-                  : `标称 ${it.nomText} (${it.tolText}) | 实测值 ${it.actualText}${it.unit} | 偏差 ${it.devText}${it.unit}`)
-                : (it.rangeText && it.rangeText !== "—"
-                  ? `实测均值 ${it.actualText}${it.unit} | 范围 ${it.minMaxText} | 极差 ${it.rangeText}${it.unit}`
-                  : `实测值 ${it.actualText}${it.unit} | 定位：${it.locShort || "实景已定位"}（未提供图纸公差真值）`);
-              const actLine = it.actionShort || it.conclusionLine || "";
-              return `<div class="wcard z-card">
-                <div class="z-hd ${stCls(it.status).replace("st-", "zl-")}">
-                  <div class="z-t"><b>#${it.index} ${esc(trunc(it.name, 16))}</b>${it.faceName ? `<span>· ${esc(it.faceName)}</span>` : ""}</div>
-                  <span class="z-badge ${stCls(it.status)}">${esc(badgeTxt)}</span>
+    // 7. 逐项测点快速跳转目录 + 一页一项大字高清详情页
+    const detailItems = faces.flatMap(f => (f.items || []).map(it => ({ it, face: f })));
+    let itemTocPageNo = 0;
+    if (detailItems.length) {
+      itemTocPageNo = pageNo + 1;
+      const tocChunks = chunkArr(detailItems, 12);
+      const firstItemPageNo = pageNo + tocChunks.length + 1;
+      const itemPageMap = new Map();
+      detailItems.forEach(({ it }, idx) => itemPageMap.set(it.index, firstItemPageNo + idx));
+
+      tocChunks.forEach((ck, ti) => {
+        const tTitle = tocChunks.length > 1 ? `逐项测点快速跳转目录（${ti + 1}/${tocChunks.length}）` : "逐项测点快速跳转目录";
+        slides.push(chrome("02  ITEM INDEX", tTitle, `
+          <div class="idx-hint">点击任意测项卡片即可直达该项「一页一图」高清实测详解；每页底部可一键返回目录或切换上下项。</div>
+          <div class="idx-grid">
+            ${ck.map(({ it }) => {
+              const stTxt = it.cpkText && it.cpkText !== "—" ? `${it.statusLabel} · ${it.cpkText}` : it.statusLabel;
+              const pg = itemPageMap.get(it.index) || 0;
+              return `<a class="idx-card ${stCls(it.status).replace("st-", "il-")}" href="#slide-item-${it.index}">
+                <div class="idx-top">
+                  <b>#${it.index} ${esc(trunc(it.name, 12))}</b>
+                  <span class="idx-badge ${stCls(it.status)}">${esc(stTxt)}</span>
                 </div>
-                <div class="z-imgs ${dual ? "dual" : "single"}">
-                  ${it.leftCropDataUrl ? `<div class="z-pane light"><img src="${it.leftCropDataUrl}" alt=""/><em class="z-tag dark">图纸标注位置</em></div>` : ""}
-                  ${it.rightCropDataUrl ? `<div class="z-pane dark"><img src="${it.rightCropDataUrl}" alt=""/><em class="z-tag blue">实测边缘抓拍</em></div>` : ""}
+                <div class="idx-bot">
+                  <span class="mono">${(it.minText && it.minText !== "—" && it.maxText && it.maxText !== "—" && it.trials && it.trials.length >= 2) ? `均值 ${esc(it.actualText)} · ${esc(it.minText)}~${esc(it.maxText)}` : `实测 ${esc(it.actualText)} ${esc(it.unit)}${it.devText && it.devText !== "—" ? ` · 偏差 ${esc(it.devText)}` : ""}`}</span>
+                  <em>P.${String(pg).padStart(2, "0")} →</em>
                 </div>
-                <div class="z-foot">
-                  <div class="z-m mono">${esc(metricLine)}</div>
-                  <div class="z-a ${(it.status === "NG" || it.status === "RISK") ? stCls(it.status).replace("st-", "c-") : ""}">说明：${esc(trunc(actLine, 48))}</div>
-                </div>
-              </div>`;
+              </a>`;
             }).join("")}
-          </div>`));
+          </div>
+          ${tocChunks.length > 1 ? `<div class="sp-nav-bar">
+            ${ti > 0 ? `<a class="sp-nav-btn soft" href="#slide-item-toc-${ti - 1}">← 上一页目录</a>` : `<span class="sp-nav-gap"></span>`}
+            <span></span>
+            ${ti + 1 < tocChunks.length ? `<a class="sp-nav-btn pri" href="#slide-item-toc-${ti + 1}">下一页目录 →</a>` : `<span class="sp-nav-gap"></span>`}
+          </div>` : ""}`, { id: ti === 0 ? "slide-item-toc" : `slide-item-toc-${ti}` }));
+      });
+
+      detailItems.forEach(({ it, face }, ii) => {
+        const dual = !!(it.leftCropDataUrl && it.rightCropDataUrl);
+        const shotImg = it.rightCropDataUrl || it.leftCropDataUrl || face.annotatedShotDataUrl || "";
+        const badgeTxt = it.cpkText && it.cpkText !== "—" ? `${it.statusLabel} · Cpk ${it.cpkText}` : it.statusLabel;
+        const valLbl = (it.trials && it.trials.length >= 2) ? `实测均值（连续 ${it.trials.length} 次）` : "实验室实测值";
+        const limFrag = (it.lslText && it.lslText !== "—" && it.uslText && it.uslText !== "—") ? ` &nbsp;|&nbsp; 限值 ${esc(it.lslText)}~${esc(it.uslText)}` : "";
+        const specStr = it.hasNominal
+          ? `标称 ${esc(it.nomText)} &nbsp; 公差 ${esc(it.tolText)} ${esc(it.unit)}${limFrag}`
+          : "未提供图纸名义公差（仅输出实测参考值）";
+        const prevBtn = ii > 0
+          ? `<a class="sp-nav-btn soft" href="#slide-item-${detailItems[ii - 1].it.index}">← 上一项</a>`
+          : `<span class="sp-nav-gap"></span>`;
+        const nextBtn = ii + 1 < detailItems.length
+          ? `<a class="sp-nav-btn pri" href="#slide-item-${detailItems[ii + 1].it.index}">下一项 →</a>`
+          : `<span class="sp-nav-gap"></span>`;
+        const faceSuffix = it.faceName ? `（${it.faceName}）` : "";
+        const cpkLbl = it.cpkText && it.cpkText !== "—" ? "制程能力 Cpk" : (it.tolUsageText && it.tolUsageText !== "—" ? "公差占比" : "公差判定");
+        const cpkVal = it.cpkText && it.cpkText !== "—" ? it.cpkText : (it.tolUsageText && it.tolUsageText !== "—" ? it.tolUsageText : it.statusLabel);
+
+        slides.push(chrome(`02  ITEM DETAIL  ·  第 ${ii + 1} / ${detailItems.length} 项`, `#${it.index}  ${it.name}${faceSuffix}`, `
+          <div class="spot-grid">
+            <div class="wcard spot-left">
+              ${dual ? `<div class="spot-dual">
+                <div class="spot-pane light"><img src="${it.leftCropDataUrl}" alt=""/><em class="z-tag dark">图纸标注位置</em></div>
+                <div class="spot-pane dark"><img src="${it.rightCropDataUrl}" alt=""/><em class="z-tag blue">实测边缘抓拍</em></div>
+              </div>` : `<div class="spot-pane ${it.rightCropDataUrl || !it.leftCropDataUrl ? "dark" : "light"}">
+                ${shotImg ? `<img src="${shotImg}" alt=""/>` : `<span class="empty-ph">本项暂无局部定位截图</span>`}
+                <em class="z-tag blue">${it.rightCropDataUrl ? "实测边缘局部高清抓拍" : "图纸测点局部放大"}</em>
+              </div>`}
+            </div>
+            <div class="spot-right">
+              <div class="spot-hero ${stCls(it.status).replace("st-", "sh-")}">
+                <div class="sh-top">
+                  <span>${esc(valLbl)}</span>
+                  <b class="sh-pill ${stCls(it.status).replace("st-", "shp-")}">${esc(badgeTxt)}</b>
+                </div>
+                <div class="sh-val mono">${esc(it.actualText)} <small>${esc(it.unit)}</small></div>
+                <div class="sh-spec">${specStr}</div>
+              </div>
+              ${it.itemChartDataUrl ? `
+                <div class="spot-kpis6">
+                  <div class="sk-card"><span>最大值 Max</span><b class="mono">${esc(it.maxText || "—")}</b></div>
+                  <div class="sk-card"><span>最小值 Min</span><b class="mono">${esc(it.minText || "—")}</b></div>
+                  <div class="sk-card bg-info"><span>极差 R</span><b class="mono c-blue">${esc(it.rangeText || "—")}</b></div>
+                  <div class="sk-card"><span>实测偏差</span><b class="mono ${it.status === "NG" || it.status === "RISK" ? stCls(it.status).replace("st-", "c-") : ""}">${esc(it.devText || "—")}</b></div>
+                  <div class="sk-card"><span>标准差 σ</span><b class="mono">${esc(it.stdText || "—")}</b></div>
+                  <div class="sk-card ${stCls(it.status).replace("st-", "bg-")}"><span>${esc(cpkLbl)}</span><b class="mono ${stCls(it.status).replace("st-", "c-")}">${esc(cpkVal)}</b></div>
+                </div>
+                <div class="spot-spc"><img src="${it.itemChartDataUrl}" alt="单项 SPC 趋势"/></div>
+              ` : `
+                <div class="spot-kpis2-3">
+                  <div class="sk-card big"><span>图纸标称值</span><b class="mono">${it.hasNominal ? `${esc(it.nomText)} ${esc(it.unit)}` : "未提供"}</b></div>
+                  <div class="sk-card big"><span>实测偏差</span><b class="mono ${it.status === "NG" || it.status === "RISK" ? stCls(it.status).replace("st-", "c-") : ""}">${it.devText !== "—" ? `${esc(it.devText)} ${esc(it.unit)}` : "—"}</b></div>
+                  <div class="sk-card big"><span>公差上限 USL</span><b class="mono">${it.uslText && it.uslText !== "—" ? `${esc(it.uslText)} ${esc(it.unit)}` : "—"}</b></div>
+                  <div class="sk-card big"><span>公差下限 LSL</span><b class="mono">${it.lslText && it.lslText !== "—" ? `${esc(it.lslText)} ${esc(it.unit)}` : "—"}</b></div>
+                  <div class="sk-card big bg-info"><span>公差带要求</span><b class="mono c-blue">${it.tolText && it.tolText !== "—" ? `${esc(it.tolText)} ${esc(it.unit)}` : "仅实测参考"}</b></div>
+                  <div class="sk-card big ${stCls(it.status).replace("st-", "bg-")}"><span>公差判定结果</span><b class="${stCls(it.status).replace("st-", "c-")}">${esc(it.statusLabel)}</b></div>
+                </div>
+              `}
+            </div>
+          </div>
+          <div class="sp-nav-bar">
+            ${prevBtn}
+            <a class="sp-nav-btn info" href="#slide-item-toc">☰ 返回测项目录</a>
+            ${nextBtn}
+          </div>`, { id: `slide-item-${it.index}` }));
       });
     }
 
-    // 8. 方案综合结论与设备选型（全项目合并 1 页，告别重复！）
+    // 8. 方案综合结论与设备选型
+    const hasIssues = (sum.ngCount || 0) > 0 || (sum.riskCount || 0) > 0;
+    const modelPageNo = pageNo + 1;
     const firstThumb = faces.map(f => f.samplePhotoDataUrl).find(Boolean) || faces[0]?.annotatedShotDataUrl || "";
     const anyNomAll = faces.some(f => (f.items || []).some(x => x.hasNominal));
     slides.push(chrome("02  SOLUTION & CONCLUSION", "方案综合结论与设备选型", `
@@ -10938,7 +13723,7 @@ ${boundaryPageHtml}
         <div class="con-r ${p.modelSeries === "spt" ? "light" : "dark"}">
           ${posterSrc ? `<img src="${posterSrc}" alt="${esc(p.modelCode)}"/>` : ""}
         </div>
-      </div>`));
+      </div>`, { id: "slide-model" }));
 
     // 9. 推荐机型核心技术参数与标准/选配清单（新增！）
     slides.push(chrome("02  SOLUTION & CONCLUSION", "推荐机型核心技术参数与配置清单", `
@@ -11063,7 +13848,8 @@ ${boundaryPageHtml}
       </div>`));
 
     // 12. Divider 03
-    slides.push(divider("03", "系统安装要求", "INSTALLATION", "运行环境、交付保障与日常维护要求", div3));
+    const sec03PageNo = pageNo + 1;
+    slides.push(divider("03", "系统安装要求", "INSTALLATION", "运行环境、交付保障与日常维护要求", div3, "slide-sec03"));
 
     // 13. 特殊说明与交付保障
     const spNotes = [
@@ -11109,13 +13895,15 @@ ${boundaryPageHtml}
         </div>
       </div>`));
 
-    // 15. 04 多次重复测试原始明细表（有重复数据时自动生成，超差标红）
+    // 15. 04 多次重复测试原始明细表（大字宽松版：每页最多 6 次 × 7 项！）
     const repeatItems = faces.flatMap(f => (f.items || []).filter(it => Array.isArray(it.trials) && it.trials.length >= 2));
+    let firstRawPageNo = 0;
     if (repeatItems.length) {
+      firstRawPageNo = pageNo + 1;
       const maxT = repeatItems.reduce((m, x) => Math.max(m, x.trials.length), 0);
-      const tPerBlk = 10;
+      const tPerBlk = 6;
       const blkCnt = Math.ceil(maxT / tPerBlk);
-      const renderRawTable = (its, sT, eT, stacked) => {
+      const renderRawTable = (its, sT, eT) => {
         const tHdrs = [];
         for (let t = sT; t < eT; t++) tHdrs.push(`#${t + 1}`);
         const body = its.map(it => {
@@ -11130,31 +13918,21 @@ ${boundaryPageHtml}
               tCells.push(`<td class="tc">—</td>`);
             }
           }
-          return `<tr><td class="tl bld">${esc(trunc(`#${it.index} ${it.name}`, 10))}</td>${tCells.join("")}<td class="tr mono bld">${esc(it.actualText)}</td><td class="tr mono">${esc(it.rangeText)}</td><td class="tc ${stCls(it.status)}">${esc(it.statusLabel)}</td></tr>`;
+          return `<tr><td class="tl bld"><a class="tbl-jump-link" href="#slide-item-${it.index}">${esc(trunc(`#${it.index} ${it.name}`, 10))}</a></td>${tCells.join("")}<td class="tr mono bld">${esc(it.actualText)}</td><td class="tr mono">${esc(it.rangeText)}</td><td class="tc ${stCls(it.status)}">${esc(it.statusLabel)}</td></tr>`;
         }).join("");
-        return `<table class="jv-tbl raw-tbl ${stacked ? "stacked" : ""}"><thead><tr><th class="tl" style="width:15%">编号 / 特征</th>${tHdrs.map(h => `<th class="tc">${h}</th>`).join("")}<th class="tc">均值</th><th class="tc">极差 R</th><th class="tc">判定</th></tr></thead><tbody>${body}</tbody></table>`;
+        return `<table class="jv-tbl v2-core-tbl raw-tbl"><thead><tr><th class="tl" style="width:17%">编号 / 特征</th>${tHdrs.map(h => `<th class="tc">${h}</th>`).join("")}<th class="tc">均值</th><th class="tc">极差 R</th><th class="tc">判定</th></tr></thead><tbody>${body}</tbody></table>`;
       };
-      if (repeatItems.length <= 6 && blkCnt === 2) {
-        const mid = Math.min(10, maxT);
-        slides.push(chrome("04  RAW DATA & RECORD", `重复性测试原始明细表（全 ${maxT} 次）`, `
-          <div class="raw-sub">第 #1–#${mid} 次原始实测值</div>
-          ${renderRawTable(repeatItems, 0, mid, true)}
-          <div class="raw-sub" style="margin-top:10px;">第 #${mid + 1}–#${maxT} 次原始实测值</div>
-          ${renderRawTable(repeatItems, mid, maxT, true)}
-          <div class="tbl-foot">注：表中为连续 ${maxT} 次重复测量逐次原始数值（单位 mm / °）；浅红高亮单元格表示该次实测超出图纸公差上下限。</div>`));
-      } else {
-        const itPages = chunkArr(repeatItems, 13);
-        const totRaw = itPages.length * blkCnt;
-        let rIdx = 0;
-        for (let bi = 0; bi < blkCnt; bi++) {
-          const sT = bi * tPerBlk, eT = Math.min(maxT, sT + tPerBlk);
-          for (const ck of itPages) {
-            rIdx++;
-            const rt = totRaw > 1 ? `重复性测试原始明细表（第 #${sT + 1}–#${eT} 次 · ${rIdx}/${totRaw}）` : `重复性测试原始明细表（共 ${maxT} 次）`;
-            slides.push(chrome("04  RAW DATA & RECORD", rt, `
-              ${renderRawTable(ck, sT, eT, false)}
-              <div class="tbl-foot">注：表中为连续 ${maxT} 次重复测量逐次原始数值（单位 mm / °）；浅红高亮单元格表示该次实测超出图纸公差上下限。</div>`));
-          }
+      const itPages = chunkArr(repeatItems, 7);
+      const totRaw = itPages.length * blkCnt;
+      let rIdx = 0;
+      for (let bi = 0; bi < blkCnt; bi++) {
+        const sT = bi * tPerBlk, eT = Math.min(maxT, sT + tPerBlk);
+        for (const ck of itPages) {
+          rIdx++;
+          const rt = totRaw > 1 ? `重复性测试原始明细表（第 #${sT + 1}–#${eT} 次 · ${rIdx}/${totRaw}）` : `重复性测试原始明细表（共 ${maxT} 次）`;
+          slides.push(chrome("04  RAW DATA & RECORD", rt, `
+            ${renderRawTable(ck, sT, eT)}
+            <div class="tbl-foot">注：表中为连续 ${maxT} 次重复测量逐次原始数值（单位 mm / °）；浅红高亮表示超出公差，点击左侧特征名可直达该项详情页。</div>`, { id: rIdx === 1 ? "slide-raw" : "" }));
         }
       }
     }
@@ -11168,6 +13946,41 @@ ${boundaryPageHtml}
           ${[2, 3, 4, 5, 6, 7, 8].map(n => `<tr><td class="tc">${n}</td><td></td><td></td><td></td><td></td></tr>`).join("")}
         </tbody>
       </table>`));
+
+    // 回填 Slide 2 实验综合结论总览（去除冗余旧总目录条）
+    const passCls = sum.ngCount > 0 ? "c-red" : (sum.riskCount > 0 ? "c-amb" : "c-ok");
+    const avgCpkCls = String(sum.avgCpkText || "").includes("不足") ? "c-red" : (String(sum.avgCpkText || "").includes("临界") ? "c-amb" : (sum.avgCpkText === "—" ? "c-blue" : "c-ok"));
+    const minCpkSubCls = String(sum.minCpkText || "").includes("不足") ? "c-red bld" : (String(sum.minCpkText || "").includes("临界") ? "c-amb bld" : "");
+    const passSub = (sum.okCount + sum.riskCount + sum.ngCount) > 0
+      ? `合格 ${sum.okCount} · 风险 ${sum.riskCount} · 超差 ${sum.ngCount}`
+      : "未提供图纸公差（输出实测）";
+    const passShort = String(sum.passRateText || "—").split(/\s*[(（]/)[0].trim();
+    const avgCpkShort = String(sum.avgCpkText || "—").split(/\s*[(（]/)[0].trim();
+    slides[tocSlideIdx] = `<section class="slide std" id="slide-toc">
+      <div class="top-cyan"></div>
+      <div class="std-hd">
+        <div>
+          <div class="kicker">00  EXECUTIVE SUMMARY</div>
+          <h2 class="stitle">实验综合结论总览</h2>
+          <div class="cyan-bar"></div>
+        </div>
+        <div class="hd-r">${logoB ? `<img class="hd-logo" src="${logoB}" alt="JONVIS"/>` : ""}</div>
+      </div>
+      <div class="std-body">
+        <div class="kpi-row v2-kpi4 v2-kpi4-tall">
+          <div class="kpi-card v2-kcard bg-soft"><div class="kpi-bar b-blue"></div><div class="kpi-k">评估规模</div><div class="kpi-v mono">${sum.totalFaces}面 · ${sum.totalItems}项</div><div class="kpi-s">${sum.maxTrials >= 2 ? `连续 ${sum.maxTrials} 次重复性实测` : "实验室单次精密实测"}</div></div>
+          <div class="kpi-card v2-kcard ${sum.ngCount > 0 ? "bg-red" : (sum.riskCount > 0 ? "bg-amb" : "bg-ok")}"><div class="kpi-bar ${passCls.replace("c-", "b-")}"></div><div class="kpi-k ${passCls}">综合合格率</div><div class="kpi-v mono ${passCls}">${esc(passShort)}</div><div class="kpi-s">${esc(passSub)}</div></div>
+          <div class="kpi-card v2-kcard ${avgCpkCls === "c-red" ? "bg-red" : (avgCpkCls === "c-amb" ? "bg-amb" : "bg-ok")}"><div class="kpi-bar ${avgCpkCls.replace("c-", "b-")}"></div><div class="kpi-k ${avgCpkCls}">平均制程能力</div><div class="kpi-v mono ${avgCpkCls}">${avgCpkShort !== "—" ? `Cpk ${esc(avgCpkShort)}` : esc(sum.maxRangeText)}</div><div class="kpi-s ${minCpkSubCls}">${sum.minCpkText !== "—" ? `最低项 Cpk ${esc(sum.minCpkText)}` : `最大极差 ${esc(sum.maxRangeText)}`}</div></div>
+          <div class="kpi-card v2-kcard bg-blue"><div class="kpi-bar b-blue"></div><div class="kpi-k c-blue">单面实测节拍</div><div class="kpi-v mono c-blue">${esc(trunc(p.cycle, 12))}</div><div class="kpi-s">推荐 ${esc(p.modelCode)}</div></div>
+        </div>
+        <div class="kpi-verdict-dark ${hasIssues ? "is-warn" : ""}">
+          <div class="kvd-h">核心结论与工艺建议</div>
+          <div class="kvd-m">${esc(sum.overallHeadline)}</div>
+          <div class="kvd-s">${esc(sum.riskRecommendation)}</div>
+        </div>
+      </div>
+      <div class="std-ft"><span>浙江匠选科技有限公司｜专注自动化领域16年</span><span>${String(tocPageNo).padStart(2, "0")}</span></div>
+    </section>`;
 
     // 17. 官方 9 页企业简介与核心产品矩阵附录
     appendixImgs.forEach(src => {
@@ -11185,25 +13998,25 @@ ${boundaryPageHtml}
   html, body { background: #e2e8f0; font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; color: #1e293b; }
   .slide {
     width: 1280px; height: 720px; position: relative; overflow: hidden;
-    background: #f7f9fc; page-break-after: always; break-after: page;
+    background: #ffffff; page-break-after: always; break-after: page;
   }
   .slide:last-of-type { page-break-after: auto; break-after: auto; }
-  .mono { font-family: "Consolas", "SFMono-Regular", monospace; }
-  .bld { font-weight: 700; color: #132b4f; }
+  .mono { font-family: "Consolas", "SFMono-Regular", monospace; font-variant-numeric: tabular-nums; }
+  .bld { font-weight: 800; color: #0f172a; }
   .tl { text-align: left !important; }
   .tc { text-align: center !important; }
   .tr { text-align: right !important; }
-  .c-ok { color: #15803d !important; }
+  .c-ok { color: #0d7a43 !important; }
   .c-amb, .c-risk { color: #b45309 !important; }
-  .c-red, .c-ng { color: #d93025 !important; }
+  .c-red, .c-ng { color: #c81e1e !important; }
   .c-blue { color: #1b56b5 !important; }
-  .c-cyan { color: #0284c7 !important; }
-  .st-ok { background: #dcfce7 !important; color: #15803d !important; font-weight: 700; }
-  .st-risk { background: #fef3c7 !important; color: #b45309 !important; font-weight: 700; }
-  .st-ng { background: #fee2e2 !important; color: #d93025 !important; font-weight: 700; }
-  .st-info { background: #e8f1fd !important; color: #1b56b5 !important; font-weight: 700; }
-  .st-gray { background: #f1f6fc !important; color: #132b4f !important; font-weight: 700; }
-  .oot-cell { background: #fee2e2 !important; color: #d93025 !important; font-weight: 700; }
+  .c-cyan { color: #0ea5e9 !important; }
+  .st-ok { background: #e9f7ef !important; color: #0d7a43 !important; font-weight: 800; }
+  .st-risk { background: #fef5e6 !important; color: #b45309 !important; font-weight: 800; }
+  .st-ng { background: #fdecec !important; color: #c81e1e !important; font-weight: 800; }
+  .st-info { background: #ebf2fc !important; color: #1b56b5 !important; font-weight: 800; }
+  .st-gray { background: #f5f7fa !important; color: #0f172a !important; font-weight: 800; }
+  .oot-cell { background: #fdecec !important; color: #c81e1e !important; font-weight: 800; }
 
   /* 封面 */
   .cover-slide { background: #10294e; color: #fff; }
@@ -11229,12 +14042,18 @@ ${boundaryPageHtml}
   .kicker { font-size: 20px; color: #1b56b5; letter-spacing: 0.4px; line-height: 1.15; }
   .stitle { font-size: 28px; font-weight: 800; color: #132b4f; margin: 4px 0 8px; line-height: 1.15; }
   .cyan-bar { width: 88px; height: 5px; background: #1da1db; }
+  .hd-r { display: flex; align-items: center; gap: 16px; }
+  .hd-back-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 7px 16px; border-radius: 9px; background: #ebf2fc; border: 1.5px solid #1b56b5;
+    color: #1b56b5; font-size: 13.5px; font-weight: 800; text-decoration: none; white-space: nowrap;
+  }
   .hd-logo { height: 50px; object-fit: contain; margin-top: 2px; }
   .std-body { flex: 1; padding: 10px 50px 16px; min-height: 0; display: flex; flex-direction: column; }
   .std-ft {
     height: 31px; background: #1b56b5; color: #fff; flex: none;
     padding: 0 50px; display: flex; align-items: center; justify-content: space-between;
-    font-size: 11.5px; letter-spacing: 0.3px;
+    font-size: 13px; letter-spacing: 0.3px;
   }
 
   /* 通用卡 */
@@ -11248,29 +14067,37 @@ ${boundaryPageHtml}
   .empty-ph { color: #94a3b8; font-size: 14px; }
   .mini-pill { padding: 3px 10px; border-radius: 99px; background: #e8f1fd; border: 1px solid #bfd7f8; color: #1b56b5; font-size: 11px; font-weight: 700; white-space: nowrap; }
 
-  /* 目录 + KPI 总览 */
-  .toc-grid.compact { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; height: 178px; flex: none; }
-  .toc-card { background: #fff; border: 1px solid #dce4f0; padding: 18px 20px; display: flex; flex-direction: column; }
-  .toc-no { font-size: 30px; color: #1b56b5; line-height: 1; }
-  .toc-bar { width: 44px; height: 4px; background: #1da1db; margin: 10px 0 12px; }
-  .toc-t { font-size: 19px; font-weight: 800; color: #132b4f; line-height: 1.25; margin-bottom: auto; }
-  .toc-en { font-size: 10px; color: #5a6b82; letter-spacing: 0.4px; }
-  .kpi-sec { flex: 1; display: flex; flex-direction: column; gap: 12px; margin-top: 16px; min-height: 0; }
-  .kpi-shd { display: flex; align-items: center; justify-content: space-between; }
-  .kpi-shd b { font-size: 18px; color: #132b4f; }
-  .kpi-pill { padding: 4px 14px; border-radius: 99px; background: #e8f1fd; border: 1px solid #1b56b5; color: #1b56b5; font-size: 12px; font-weight: 700; }
-  .kpi-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
-  .kpi-card { position: relative; padding: 14px 14px 12px; overflow: hidden; }
+  /* 可点击目录卡片 + 4 格大字 KPI + 深墨结论条 */
+  .toc-pills { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-bottom: 10px; }
+  .toc-pill {
+    background: #ebf2fc; border: 1.5px solid #1b56b5; border-left: 7px solid #1b56b5;
+    border-radius: 9px; padding: 12px 16px; display: flex; align-items: center; gap: 12px;
+    text-decoration: none; color: inherit;
+  }
+  .toc-pill b { font-size: 22px; color: #1b56b5; font-weight: 800; flex: none; }
+  .toc-pill .tp-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .toc-pill span { font-size: 15.5px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .toc-pill em { font-style: normal; font-size: 12.5px; font-weight: 800; color: #1b56b5; }
+  .toc-tip { font-size: 12.5px; color: #64748b; margin-bottom: 16px; }
+  .kpi-row.v2-kpi4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 24px; }
+  .kpi-row.v2-kpi4-tall { margin-top: 18px; margin-bottom: 28px; }
+  .kpi-row.v2-kpi4-tall .v2-kcard { padding: 30px 24px 28px; min-height: 222px; display: flex; flex-direction: column; justify-content: space-between; }
+  .kpi-row.v2-kpi4-tall .kpi-v { font-size: 34px; }
+  .v2-kcard { position: relative; border-radius: 10px; border: 1px solid #e2e8f0; padding: 24px 22px 22px; overflow: hidden; }
+  .v2-kcard.bg-soft { background: #f5f7fa; } .v2-kcard.bg-ok { background: #e9f7ef; } .v2-kcard.bg-amb { background: #fef5e6; } .v2-kcard.bg-red { background: #fdecec; } .v2-kcard.bg-blue { background: #ebf2fc; }
+  .v2-kcard .kpi-k { font-size: 14px; font-weight: 800; color: #64748b; margin-bottom: 10px; }
+  .v2-kcard .kpi-v { font-size: 30px; font-weight: 800; color: #0f172a; line-height: 1.15; margin-bottom: 10px; white-space: nowrap; }
+  .v2-kcard .kpi-s { font-size: 13px; color: #334155; font-weight: 600; }
+  .kpi-verdict-dark {
+    margin-top: auto; background: #0f172a; color: #fff; border-radius: 10px; border-left: 8px solid #0ea5e9;
+    padding: 24px 28px; display: flex; flex-direction: column; justify-content: center; gap: 8px; min-height: 148px;
+  }
+  .kpi-verdict-dark.is-warn { border-left-color: #b45309; }
+  .kvd-h { font-size: 13px; font-weight: 800; color: #7dd3fc; }
+  .kvd-m { font-size: 19px; font-weight: 800; color: #fff; line-height: 1.38; }
+  .kvd-s { font-size: 14px; color: #cbd5e1; line-height: 1.45; }
   .kpi-bar { position: absolute; top: 0; left: 0; right: 0; height: 5px; }
-  .b-blue { background: #1b56b5; } .b-cyan { background: #1da1db; } .b-ok { background: #15803d; } .b-amb { background: #b45309; } .b-red { background: #d93025; }
-  .kpi-k { font-size: 12px; font-weight: 700; color: #5a6b82; margin-bottom: 6px; }
-  .kpi-v { font-size: 20px; font-weight: 800; line-height: 1.2; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .kpi-s { font-size: 11px; color: #5a6b82; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .kpi-verdict { flex: 1; border-left: 8px solid #1b56b5; padding: 12px 18px; justify-content: center; gap: 4px; }
-  .kpi-verdict.is-warn { border-left-color: #b45309; }
-  .kv-h { font-size: 13.5px; font-weight: 800; color: #1b56b5; }
-  .kv-m { font-size: 13.5px; font-weight: 700; color: #132b4f; line-height: 1.4; }
-  .kv-s { font-size: 12.5px; color: #5a6b82; line-height: 1.4; }
+  .b-blue { background: #1b56b5; } .b-cyan { background: #0ea5e9; } .b-ok { background: #0d7a43; } .b-amb { background: #b45309; } .b-red { background: #c81e1e; }
 
   /* 分隔页 */
   .div-slide { display: grid; grid-template-columns: 418px 1fr; background: #0f172a; }
@@ -11305,22 +14132,30 @@ ${boundaryPageHtml}
   .eff-grid { flex: 1; display: grid; grid-template-columns: 496px 1fr; gap: 16px; min-height: 0; }
   .eff-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex: none; }
   .eff-hd b { font-size: 19px; color: #132b4f; }
-  .eff-sub { font-size: 11px; color: #5a6b82; }
-  .eff-cap { padding-top: 6px; text-align: center; font-size: 10.5px; color: #5a6b82; }
-  .jv-tbl { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-  .jv-tbl.wide8 { font-size: 10.2px; }
-  .jv-tbl.dense { font-size: 9.8px; }
-  .jv-tbl th { background: #143a6e; color: #fff; font-weight: 700; padding: 6px 5px; border: 1px solid #cfdceb; white-space: nowrap; }
-  .jv-tbl td { padding: 5px 5px; border: 1px solid #cfdceb; color: #1e293b; background: #fff; }
-  .jv-tbl.dense th, .jv-tbl.dense td { padding: 3.5px 4px; }
+  .eff-sub { font-size: 13px; color: #5a6b82; }
+  .eff-cap { padding-top: 8px; text-align: center; font-size: 12.5px; color: #5a6b82; }
+  .tbl-jump-link { color: #1b56b5; font-weight: 800; text-decoration: none; }
+  .jv-tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .jv-tbl.wide8 { font-size: 11.5px; }
+  .jv-tbl.dense { font-size: 11px; }
+  .jv-tbl th { background: #143a6e; color: #fff; font-weight: 700; padding: 8px 6px; border: 1px solid #cfdceb; white-space: nowrap; }
+  .jv-tbl td { padding: 7px 6px; border: 1px solid #cfdceb; color: #1e293b; background: #fff; }
+  .jv-tbl.dense th, .jv-tbl.dense td { padding: 5px 5px; }
   .jv-tbl tbody tr:nth-child(even) td { background: #f2f6fc; }
-  .eff-sum-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: auto; padding-top: 12px; }
-  .eff-sc { background: #f1f6fc; border: 1px solid #dce4f0; border-radius: 6px; padding: 9px 11px; display: flex; flex-direction: column; gap: 3px; border-left: 5px solid #1b56b5; }
-  .eff-sc.b-l-ok { border-left-color: #15803d; } .eff-sc.b-l-amb { border-left-color: #b45309; } .eff-sc.b-l-red { border-left-color: #d93025; } .eff-sc.b-l-navy { border-left-color: #132b4f; }
-  .eff-sc span { font-size: 10.5px; font-weight: 700; color: #5a6b82; }
-  .eff-sc b { font-size: 15px; color: #132b4f; }
-  .eff-sc small { font-size: 10px; color: #5a6b82; }
-  .tbl-foot { margin-top: 8px; font-size: 10px; color: #5a6b82; flex: none; }
+  .jv-tbl.v2-core-tbl { font-size: 14.5px; }
+  .jv-tbl.v2-core-tbl th { background: #f8fafc; color: #334155; font-weight: 800; padding: 11px 7px; border: none; border-bottom: 2px solid #0f172a; }
+  .jv-tbl.v2-core-tbl td { padding: 10px 7px; border: none; border-bottom: 1px solid #e2e8f0; background: #fff !important; color: #0f172a; }
+  .jv-tbl.v2-core-tbl td.sm-nom { font-size: 12.5px; line-height: 1.25; color: #475569; }
+  .jv-tbl.v2-core-tbl td.sm-nom span { color: #64748b; }
+  .eff-sum-strip {
+    margin-top: auto; padding: 12px 16px; border-radius: 8px; border-left: 5px solid #0d7a43;
+    background: #e9f7ef; color: #0d7a43; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    font-size: 14.5px;
+  }
+  .eff-sum-strip.is-amb { background: #fef5e6; border-left-color: #b45309; color: #b45309; }
+  .eff-sum-strip.is-red { background: #fdecec; border-left-color: #c81e1e; color: #c81e1e; }
+  .eff-sum-strip span { font-weight: 800; white-space: nowrap; flex: none; }
+  .tbl-foot { margin-top: 8px; font-size: 12.5px; color: #5a6b82; flex: none; }
 
   /* 02 测量数据、原理与 SPC 图 */
   .dp-grid { flex: 1; display: grid; grid-template-columns: 496px 1fr; gap: 16px; min-height: 0; }
@@ -11346,26 +14181,61 @@ ${boundaryPageHtml}
   .dp-chart-box { margin-top: auto; height: 212px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   .dp-chart-box img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
 
-  /* 02 逐项局部高清放大对照 (2x2) */
-  .zoom-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px 16px; min-height: 0; }
-  .z-card { padding: 0; overflow: hidden; }
-  .z-hd { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; background: #f1f6fc; border-left: 5px solid #1b56b5; flex: none; }
-  .z-hd.zl-ok { border-left-color: #15803d; } .z-hd.zl-risk { border-left-color: #b45309; } .z-hd.zl-ng { border-left-color: #d93025; }
-  .z-t { display: flex; align-items: baseline; gap: 8px; }
-  .z-t b { font-size: 13.5px; color: #132b4f; }
-  .z-t span { font-size: 11px; color: #5a6b82; }
-  .z-badge { padding: 2px 9px; border-radius: 99px; font-size: 10.5px; }
-  .z-imgs { flex: 1; min-height: 0; display: grid; gap: 8px; padding: 7px 10px 5px; }
-  .z-imgs.dual { grid-template-columns: 1fr 1fr; }
-  .z-imgs.single { grid-template-columns: 1fr; }
-  .z-pane { position: relative; border: 1px solid #dce4f0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-  .z-pane.light { background: #fff; } .z-pane.dark { background: #0f172a; }
-  .z-pane img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
-  .z-tag { position: absolute; top: 5px; left: 5px; font-style: normal; padding: 2px 7px; border-radius: 99px; font-size: 9.5px; font-weight: 700; color: #fff; }
-  .z-tag.dark { background: rgba(19,43,79,.82); } .z-tag.blue { background: rgba(27,86,181,.86); }
-  .z-foot { padding: 4px 12px 7px; flex: none; }
-  .z-m { font-size: 10.8px; font-weight: 700; color: #132b4f; }
-  .z-a { font-size: 10.5px; color: #5a6b82; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* 02 逐项测点快速跳转目录 & 一页一项独立详解页 */
+  .idx-hint { font-size: 13.5px; color: #64748b; margin-bottom: 12px; }
+  .idx-grid { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 94px; gap: 14px 18px; align-content: start; }
+  .idx-card {
+    display: flex; flex-direction: column; justify-content: space-between; padding: 12px 16px;
+    background: #fff; border: 1.2px solid #dce4f0; border-left: 7px solid #1b56b5; border-radius: 9px;
+    text-decoration: none; color: inherit;
+  }
+  .idx-card.il-ok { border-left-color: #0d7a43; } .idx-card.il-risk { border-left-color: #b45309; } .idx-card.il-ng { border-left-color: #c81e1e; }
+  .idx-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .idx-top b { font-size: 16.5px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .idx-badge { padding: 3px 10px; border-radius: 99px; font-size: 12.5px; white-space: nowrap; }
+  .idx-bot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; color: #334155; }
+  .idx-bot em { font-style: normal; font-weight: 800; color: #1b56b5; white-space: nowrap; }
+
+  .spot-grid { flex: 1; display: grid; grid-template-columns: 696px 1fr; gap: 18px; min-height: 0; }
+  .spot-left { padding: 10px; }
+  .spot-dual { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
+  .spot-pane { position: relative; flex: 1; min-height: 0; border: 1px solid #dce4f0; border-radius: 6px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .spot-pane.light { background: #fff; } .spot-pane.dark { background: #0f172a; }
+  .spot-pane img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .z-tag { position: absolute; top: 10px; left: 10px; font-style: normal; padding: 4px 12px; border-radius: 99px; font-size: 12.5px; font-weight: 700; color: #fff; }
+  .z-tag.dark { background: rgba(19,43,79,.86); } .z-tag.blue { background: rgba(27,86,181,.90); }
+  .spot-right { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .spot-hero { padding: 14px 18px; border-radius: 9px; border: 1.2px solid #dce4f0; border-left: 7px solid #0d7a43; background: #e9f7ef; }
+  .spot-hero.sh-risk { background: #fef5e6; border-left-color: #b45309; }
+  .spot-hero.sh-ng { background: #fdecec; border-left-color: #c81e1e; }
+  .spot-hero.sh-info { background: #ebf2fc; border-left-color: #1b56b5; }
+  .sh-top { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 800; color: #0d7a43; margin-bottom: 4px; }
+  .spot-hero.sh-risk .sh-top { color: #b45309; } .spot-hero.sh-ng .sh-top { color: #c81e1e; } .spot-hero.sh-info .sh-top { color: #1b56b5; }
+  .sh-pill { padding: 3px 12px; border-radius: 99px; font-size: 13px; color: #fff; background: #0d7a43; }
+  .sh-pill.shp-risk { background: #b45309; } .sh-pill.shp-ng { background: #c81e1e; } .sh-pill.shp-info { background: #1b56b5; }
+  .sh-val { font-size: 36px; font-weight: 800; color: #0f172a; line-height: 1.15; }
+  .sh-val small { font-size: 20px; font-weight: 700; color: #334155; }
+  .sh-spec { font-size: 14px; color: #1e293b; margin-top: 4px; }
+  .spot-kpis6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+  .spot-kpis2-3 { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 11px; align-content: stretch; }
+  .sk-card { background: #f5f7fa; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 11px; display: flex; flex-direction: column; gap: 3px; }
+  .sk-card.bg-info { background: #ebf2fc; } .sk-card.bg-ok { background: #e9f7ef; } .sk-card.bg-risk { background: #fef5e6; } .sk-card.bg-ng { background: #fdecec; }
+  .sk-card span { font-size: 12px; font-weight: 700; color: #64748b; }
+  .sk-card b { font-size: 18px; font-weight: 800; color: #0f172a; white-space: nowrap; }
+  .sk-card.big { padding: 14px 16px; gap: 6px; justify-content: center; }
+  .sk-card.big span { font-size: 13.5px; }
+  .sk-card.big b { font-size: 22px; }
+  .spot-spc { flex: 1; min-height: 158px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 5px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .spot-spc img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .sp-nav-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; flex: none; }
+  .sp-nav-gap { width: 170px; flex: none; }
+  .sp-nav-btn {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 170px; height: 38px; padding: 0 18px;
+    border-radius: 8px; font-size: 14px; font-weight: 800; text-decoration: none; white-space: nowrap;
+  }
+  .sp-nav-btn.soft { background: #f5f7fa; border: 1.2px solid #cbd5e1; color: #0f172a; }
+  .sp-nav-btn.info { background: #ebf2fc; border: 1.2px solid #1b56b5; color: #1b56b5; }
+  .sp-nav-btn.pri { background: #1b56b5; color: #ffffff; }
 
   /* 02 综合结论与设备选型 */
   .con-grid { flex: 1; display: grid; grid-template-columns: 396px 404px 1fr; gap: 0; min-height: 0; }
@@ -11491,13 +14361,11 @@ ${boundaryPageHtml}
   .env-scrim li::before { content: "●  "; color: #63c7f7; }
 
   /* 04 原始重复明细表 & 修改记录 */
-  .raw-sub { font-size: 12.5px; font-weight: 800; color: #1b56b5; margin-bottom: 4px; }
-  .raw-tbl { font-size: 9.8px; }
-  .raw-tbl th, .raw-tbl td { padding: 4.5px 4px; }
-  .raw-tbl.stacked { font-size: 9.2px; }
-  .raw-tbl.stacked th, .raw-tbl.stacked td { padding: 3px 3px; }
-  .rev-tbl { margin-top: 12px; font-size: 13.5px; }
-  .rev-tbl th, .rev-tbl td { height: 42px; }
+  .raw-sub { font-size: 14px; font-weight: 800; color: #1b56b5; margin-bottom: 6px; }
+  .raw-tbl { font-size: 14.5px !important; }
+  .raw-tbl th, .raw-tbl td { padding: 12px 8px !important; }
+  .rev-tbl { margin-top: 12px; font-size: 14.5px; }
+  .rev-tbl th, .rev-tbl td { height: 46px; }
 
   /* 附录企业彩页 */
   .app-slide { background: #fff; }
@@ -11592,9 +14460,12 @@ ${slides.join("\n")}
   }
 
   function schedulePreviewRefresh() {
-    if (cs.subTab !== "preview") return;
+    if (cs.edStep !== 3) return;
+    if (metaExportMode !== "h5") { renderStep3Preview(); return; }
     clearTimeout(previewTimer);
-    previewTimer = setTimeout(async () => { $("previewFrame").srcdoc = await buildStandaloneReportHtmlAsync({ isPreview: true }); }, 180);
+    previewTimer = setTimeout(async () => {
+      if ($("previewFrame")) $("previewFrame").srcdoc = await buildStandaloneReportHtmlAsync({ isPreview: true });
+    }, 180);
   }
 
   /* ========================================================================
@@ -11603,24 +14474,27 @@ ${slides.join("\n")}
   function serializeState() {
     return {
       v: 2, title: cs.title, meta: cs.meta,
-      left: { src: cs.left.src, name: cs.left.name, w: cs.left.w, h: cs.left.h, pdfPages: cs.left.pdfPages, pdfPage: cs.left.pdfPage },
+      left: { src: cs.left.src, name: cs.left.name, w: cs.left.w, h: cs.left.h, pdfPages: cs.left.pdfPages, pdfPage: cs.left.pdfPage, rot: cs.left.rot || 0, flipX: !!cs.left.flipX },
       activeViewId: cs.activeViewId,
       views: cs.views.map(v => ({
         id: v.id, name: v.name, shots: v.shots, activeShotId: v.activeShotId,
         right: { src: v.right.src, name: v.right.name, w: v.right.w, h: v.right.h, rot: v.right.rot, flipX: v.right.flipX },
         align: v.align, tableName: v.tableName, rawTableText: v.rawTableText, maxTrials: v.maxTrials, items: v.items,
         jx: v.jx || null,
-        samplePhoto: v.samplePhoto || ""
+        samplePhoto: v.samplePhoto || "",
+        samplePhotoName: v.samplePhotoName || ""
       })),
-      syncView: cs.syncView
+      syncView: cs.syncView,
+      folderScan: cs.folderScan || null
     };
   }
 
   function restoreState(d, id) {
     cs.projectId = id || "";
     cs.title = d.title || "未命名检测报告";
+    cs.folderScan = d.folderScan ? { path: d.folderScan.path || "", name: d.folderScan.name || "", matchedCount: Number(d.folderScan.matchedCount) || 0, ignoredFiles: Array.isArray(d.folderScan.ignoredFiles) ? d.folderScan.ignoredFiles : [], multiFace: !!d.folderScan.multiFace } : { path: "", name: "", matchedCount: 0, ignoredFiles: [], multiFace: false };
     cs.meta = { ...cs.meta, ...(d.meta || {}) };
-    cs.left = { ...cs.left, ...(d.left || {}), tx: 0, ty: 0, scale: 1, rot: 0, flipX: false, diskPath: "", _pdfB64: "" };
+    cs.left = { ...cs.left, ...(d.left || {}), tx: 0, ty: 0, scale: 1, rot: Number(d.left?.rot) || 0, flipX: !!d.left?.flipX, diskPath: "", _pdfB64: "" };
     if (Array.isArray(d.views) && d.views.length) {
       cs.views = d.views.map(v => ({
         ...createView(v.name, v.id), ...v,
@@ -11642,6 +14516,8 @@ ${slides.join("\n")}
     }
     cs.pendingPin = null; cs.ghostPin = null; cs.selectedJxId = null; cs.hoverJxId = null;
     $("tablePaste").value = activeView().rawTableText || "";
+    const hasContent = !!(activeView().right.src || activeView().items.length || cs.left.src);
+    cs.edStep = hasContent ? 2 : 1;
     renderAll();
     resetUndoHistory(`打开项目：${cs.title}`);
     requestAnimationFrame(() => { if (cs.left.w) fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
@@ -11722,7 +14598,7 @@ ${slides.join("\n")}
   async function refreshHistoryCountOnly() {
     await fetchHistoryItems();
     if ($("projMenuPop")?.classList.contains("on")) renderHistoryModalList();
-    if ($("rightEmpty") && $("rightEmpty").style.display !== "none") renderRecentPanel(cachedHistoryItems);
+    renderRecentPanel(cachedHistoryItems);
   }
 
   async function refreshRecentProjects() {
@@ -11828,7 +14704,8 @@ ${slides.join("\n")}
     ].filter(Boolean);
 
     row.innerHTML = `
-      <div class="ri-thumb">${p.thumb ? `<img src="${esc(p.thumb)}" alt=""/>` : `<span class="ph">${p.hasBlueprint ? "双屏" : "单图"}</span>`}</div>
+      <span class="ri-code">R-00</span>
+      <div class="ri-thumb">${p.thumb ? `<img src="${esc(p.thumb)}" alt=""/>` : `<span class="ph">${p.hasBlueprint ? "DUAL" : "SOLO"}</span>`}</div>
       <div class="ri-body">
         <div class="ri-name-row">
           <span class="ri-name">${esc(p.name || "未命名检测报告")}</span>
@@ -11842,12 +14719,12 @@ ${slides.join("\n")}
         </div>
       </div>
       <div class="ri-acts">
-        <button type="button" class="btn btn-primary btn-sm" data-act="open">${isCur ? "当前编辑" : "继续编辑"}</button>
+        <button type="button" class="btn btn-primary btn-sm" data-act="open">${isCur ? "继续编辑" : "打开编辑"}</button>
         <div class="ri-more">
-          <button type="button" class="btn btn-outline btn-sm" data-act="report"${p.hasReport ? "" : " disabled"} title="${p.hasReport ? "直接打开已导出的离线 H5 报告" : "尚未导出过 H5 报告"}">打开报告</button>
-          ${compact ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-act="dup" title="复制为新项目副本">复制</button>`}
-          ${bridge ? `<button type="button" class="btn btn-ghost btn-sm" data-act="reveal" title="在资源管理器中打开项目目录">位置</button>` : ""}
-          <button type="button" class="btn btn-ghost btn-sm" data-act="del" title="删除此历史记录">删除</button>
+          <button type="button" class="btn btn-outline btn-sm" data-act="report"${p.hasReport ? "" : " disabled"} title="${p.hasReport ? "直接打开已导出的离线 H5 报告" : "尚未导出过 H5 报告"}">报告</button>
+          ${compact ? "" : `<button type="button" class="ri-ico-btn" data-act="dup" title="复制为新项目副本">⧉</button>`}
+          ${bridge ? `<button type="button" class="ri-ico-btn" data-act="reveal" title="在资源管理器中打开项目目录">📁</button>` : ""}
+          <button type="button" class="ri-ico-btn is-danger" data-act="del" title="删除此历史记录">🗑</button>
         </div>
       </div>`;
 
@@ -11869,10 +14746,18 @@ ${slides.join("\n")}
   function renderRecentPanel(items) {
     const wrap = $("recentWrap"), list = $("recentList");
     if (!wrap || !list) return;
-    if (!items || !items.length) { wrap.style.display = "none"; return; }
-    wrap.style.display = "block";
+    wrap.style.display = "flex";
     list.innerHTML = "";
-    items.slice(0, 5).forEach(p => list.appendChild(buildProjectCardEl(p, true)));
+    if (!items || !items.length) {
+      list.innerHTML = `<div class="recent-empty">暂无历史检测记录 · 选择素材文件夹后将自动保存</div>`;
+      return;
+    }
+    items.slice(0, 6).forEach((p, i) => {
+      const el = buildProjectCardEl(p, true);
+      const code = el.querySelector(".ri-code");
+      if (code) code.textContent = `R-${String(items.length - i).padStart(2, "0")}`;
+      list.appendChild(el);
+    });
   }
 
   function renderHistoryModalList() {
@@ -12053,20 +14938,141 @@ ${slides.join("\n")}
   }
 
   function wireAll() {
+    // 3 步流程切换 + 更多菜单 + 全局字号缩放 + 常驻大字引导条交互
+    $("edStepTabs")?.addEventListener("click", e => {
+      const b = e.target.closest(".ed-step[data-step]");
+      if (b) setEdStep(Number(b.dataset.step));
+    });
+    $("btnMoreMenu")?.addEventListener("click", e => {
+      e.stopPropagation();
+      const pop = $("moreMenuPop"); if (!pop) return;
+      const wasOn = pop.classList.contains("on");
+      closeAllPopovers(false);
+      if (wasOn) return;
+      pop.classList.add("on");
+      $("btnMoreMenu").classList.add("on");
+      const r = e.currentTarget.getBoundingClientRect();
+      const pw = pop.offsetWidth || 320;
+      pop.style.left = Math.round(Math.max(12, Math.min(window.innerWidth - pw - 12, r.right - pw))) + "px";
+      pop.style.top = Math.round(r.bottom + 6) + "px";
+    });
+    $("uiScaleSeg")?.addEventListener("click", e => {
+      const b = e.target.closest("button[data-sc]");
+      if (b) setUiScale(b.dataset.sc);
+    });
+    $("btnMoreDemo")?.addEventListener("click", () => { closeAllPopovers(false); loadTwoFaceDemo(); });
+    $("v2GuideBanner")?.addEventListener("click", e => {
+      const stepBtn = e.target.closest("[data-gb-step]");
+      if (stepBtn) { setEdStep(Number(stepBtn.dataset.gbStep)); return; }
+      const fixBtn = e.target.closest("[data-gb-fix]");
+      if (fixBtn) { triggerMissingFix(cs.activeViewId, fixBtn.dataset.gbFix); return; }
+      const focBtn = e.target.closest("[data-gb-focus]");
+      if (focBtn) { $(focBtn.dataset.gbFocus)?.focus(); return; }
+      const actBtn = e.target.closest("[data-gb-act]");
+      if (actBtn) {
+        if (actBtn.dataset.gbAct === "bindLeftOnly") $("btnBindLeftOnly")?.click();
+        else if (actBtn.dataset.gbAct === "cancelPending") closeAllPopovers(true);
+        return;
+      }
+      if (e.target.closest("[data-gb-export]")) {
+        const targetId = metaExportMode === "lab" ? "metaExportPptx" : (metaExportMode === "pdf" ? "metaExportPdf" : "metaExportConfirm");
+        $(targetId)?.click();
+      }
+    });
+
+    // Step 1 文件夹一键选择 / 重新扫描 / 打开目录 & 快捷按钮
+    $("btnPickFolder")?.addEventListener("click", pickMaterialFolder);
+    $("btnRescanFolder")?.addEventListener("click", rescanMaterialFolder);
+    $("btnOpenFolder")?.addEventListener("click", revealMaterialFolder);
+    $("inFolder")?.addEventListener("change", async e => {
+      const files = [...(e.target.files || [])];
+      e.target.value = "";
+      if (!files.length) return;
+      const firstRel = String(files[0].webkitRelativePath || "");
+      const rootName = firstRel.includes("/") ? firstRel.split("/")[0] : "素材文件夹";
+      const entries = files.map(f => {
+        const rp = String(f.webkitRelativePath || f.name);
+        const rel = rp.startsWith(rootName + "/") ? rp.slice(rootName.length + 1) : f.name;
+        return { file: f, relPath: rel };
+      });
+      const payload = await scanBrowserEntriesToPayload(entries, rootName);
+      await applyScannedFolderPayload(payload);
+    });
+    $("btnS1Ocr")?.addEventListener("click", runLocalOcr);
+    $("btnS1JxGen")?.addEventListener("click", () => generateItemsFromJx(activeView()));
+    $("btnS1SamplePhoto")?.addEventListener("click", () => { samplePhotoPickViewId = cs.activeViewId; $("inSamplePhoto")?.click(); });
+    $("btnS2JxBind")?.addEventListener("click", () => triggerMissingFix(cs.activeViewId, "jxBind"));
+    $("btnS2OpenShot")?.addEventListener("click", e => { e.stopPropagation(); openShotMenu(e.currentTarget); });
+    $("btnS2BackStep1")?.addEventListener("click", () => setEdStep(1));
+    $("btnS2QuickPick")?.addEventListener("click", () => $("inShot")?.click());
+    $("btnToggleTableBox")?.addEventListener("click", () => {
+      cs.drawerTableOpen = !cs.drawerTableOpen;
+      renderDrawer();
+      if (cs.drawerTableOpen) setTimeout(() => $("tablePaste")?.focus(), 40);
+    });
+    $("btnDrawerSortUnbound")?.addEventListener("click", () => {
+      cs.drawerSortUnbound = !cs.drawerSortUnbound;
+      renderControls(); renderDrawer();
+    });
+
+    // Step 3 实时预看页切签 & 刷新 & 常用话术胶囊 & 打字联想补全
+    $("labPrevTabs")?.addEventListener("click", e => {
+      const b = e.target.closest("button[data-lslide]");
+      if (!b) return;
+      cs.labPrevSlide = Number(b.dataset.lslide) || 0;
+      renderStep3Preview();
+    });
+    $("btnS3RefreshPrev")?.addEventListener("click", () => {
+      if (metaExportMode === "h5") schedulePreviewRefresh();
+      else renderStep3Preview();
+      toast("已刷新实时预看");
+    });
+    document.querySelectorAll(".pchip").forEach(c => c.addEventListener("click", () => {
+      if (c.dataset.fill) {
+        const inp = $(c.dataset.fill);
+        if (inp) { inp.value = c.dataset.val; inp.dispatchEvent(new Event("input", { bubbles: true })); toast("已一键填入常用话术"); }
+      } else if (c.dataset.append) {
+        const inp = $(c.dataset.append);
+        if (inp) { inp.value = inp.value.trim() ? (inp.value.trim() + " " + c.dataset.val) : c.dataset.val; inp.dispatchEvent(new Event("input", { bubbles: true })); toast("已追加工程话术"); }
+      }
+    }));
+    const wireAutocomplete = (inputId, menuId, dictKey) => {
+      const inp = $(inputId), menu = $(menuId);
+      if (!inp || !menu) return;
+      const list = ENG_PHRASES[dictKey] || [];
+      inp.addEventListener("input", () => {
+        const q = inp.value.trim();
+        const hits = q && q.length <= 12 ? list.filter(p => p.kw.includes(q) || p.txt.includes(q) || p.tag.includes(q)) : [];
+        if (!hits.length) { menu.classList.remove("on"); return; }
+        menu.innerHTML = hits.map(h => `<button type="button" class="ac-item" data-txt="${esc(h.txt)}"><span>${esc(h.txt)}</span><small>${esc(h.tag)}</small></button>`).join("");
+        menu.classList.add("on");
+      });
+      menu.addEventListener("click", e => {
+        const it = e.target.closest(".ac-item");
+        if (!it) return;
+        inp.value = it.dataset.txt;
+        menu.classList.remove("on");
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+        toast("已通过打字联想填入工程话术");
+      });
+    };
+    wireAutocomplete("mFixture", "acFixture", "fixture");
+    wireAutocomplete("mLabNote", "acLabNote", "labNote");
+
     $("docTitleInput").addEventListener("input", e => {
       cs.title = e.target.value;
       recordHistory("修改报告名称", "doc-title");
       scheduleAutoSave();
     });
     $("btnUndo")?.addEventListener("click", () => undoAction(false));
-    $("btnRedo")?.addEventListener("click", () => redoAction(false));
+    $("btnRedo")?.addEventListener("click", () => { closeAllPopovers(false); redoAction(false); });
     $("btnEditHist")?.addEventListener("click", e => { e.stopPropagation(); toggleEditHistoryPopover(); });
     $("ehUndoBtn")?.addEventListener("click", () => undoAction(true));
     $("ehRedoBtn")?.addEventListener("click", () => redoAction(true));
     $("ehClose")?.addEventListener("click", () => closeAllPopovers(false));
-    $("cpShot").addEventListener("click", e => { e.stopPropagation(); openShotMenu($("cpShot")); });
-    $("cpBp").addEventListener("click", e => { e.stopPropagation(); openBpMenu($("cpBp")); });
-    $("cpTable").addEventListener("click", () => { cs.aiDrawerOpen = false; cs.drawerOpen = true; renderControls(); $("tablePaste").focus(); });
+    $("cpShot")?.addEventListener("click", e => { e.stopPropagation(); openShotMenu($("cpShot")); });
+    $("cpBp")?.addEventListener("click", e => { e.stopPropagation(); openBpMenu($("cpBp")); });
+    $("cpTable")?.addEventListener("click", () => { triggerMissingFix(cs.activeViewId, "tablePaste"); });
     $("cpJx")?.addEventListener("click", e => { e.stopPropagation(); openJxMenu($("cpJx")); });
     $("jmClose")?.addEventListener("click", () => closeAllPopovers(false));
     ["jmPick", "btnEmptyPickJx"].forEach(id => $(id)?.addEventListener("click", () => { closeAllPopovers(false); $("inJx")?.click(); }));
@@ -12079,55 +15085,43 @@ ${slides.join("\n")}
     $("jmShowLabels")?.addEventListener("change", e => { const v = activeView(); if (v.jx) { v.jx.showLabels = e.target.checked; updateTransforms(); recordHistory("切换 .jx 标签显隐", "jx-opt"); schedulePreviewRefresh(); scheduleAutoSave(); } });
     $("jmScaleInp")?.addEventListener("input", e => { const v = activeView(); if (v.jx) { v.jx.mmPerPx = Number(e.target.value) || 0; renderJxMenuBody(); updateTransforms(); recordHistory("调整 .jx 像素标定", "jx-scale"); schedulePreviewRefresh(); scheduleAutoSave(); } });
 
-    $("btnDrawer").addEventListener("click", () => {
+    $("btnDrawer")?.addEventListener("click", () => {
       cs.drawerOpen = !cs.drawerOpen;
       if (cs.drawerOpen) cs.aiDrawerOpen = false;
+      if (!cs.drawerOpen) $("drawer")?.classList.remove("is-overlay");
       renderControls();
+      requestAnimationFrame(updateTransforms);
     });
-    $("btnDrawerClose").addEventListener("click", () => { cs.drawerOpen = false; renderControls(); });
+    $("btnDrawerClose")?.addEventListener("click", () => {
+      cs.drawerOpen = false;
+      $("drawer")?.classList.remove("is-overlay");
+      renderControls();
+      requestAnimationFrame(updateTransforms);
+    });
     $("btnAiChat")?.addEventListener("click", () => toggleAiDrawer());
     $("btnAiClose")?.addEventListener("click", () => setAiDrawerOpen(false));
     wireAiPanelEvents();
-    $("drawerScopeSeg").addEventListener("click", e => { const b = e.target.closest("button[data-sc]"); if (!b) return; cs.drawerScope = b.dataset.sc; renderControls(); renderDrawer(); });
+    $("drawerScopeSeg")?.addEventListener("click", e => { const b = e.target.closest("button[data-sc]"); if (!b) return; cs.drawerScope = b.dataset.sc; renderControls(); renderDrawer(); });
 
-    $("metaClose").addEventListener("click", () => $("metaModal").classList.remove("on"));
-    $("metaCancelBtn")?.addEventListener("click", () => $("metaModal").classList.remove("on"));
     $("exportModeTabs")?.addEventListener("click", e => {
-      const btn = e.target.closest(".em-tab[data-em]");
+      const btn = e.target.closest(".out-card[data-em]");
       if (btn) applyExportModalMode(btn.dataset.em);
     });
-    $("metaExportPptx")?.addEventListener("click", async () => {
-      $("metaModal").classList.remove("on");
-      await exportLabPptxReport(true);
-    });
-    $("metaExportLabPdf")?.addEventListener("click", async () => {
-      $("metaModal").classList.remove("on");
-      await exportLabPdfReport(true);
-    });
-    $("metaExportPdf")?.addEventListener("click", async () => {
-      $("metaModal").classList.remove("on");
-      await exportPdfReport(true);
-    });
+    $("metaExportPptx")?.addEventListener("click", async () => { await exportLabPptxReport(true); });
+    $("metaExportLabPdf")?.addEventListener("click", async () => { await exportLabPdfReport(true); });
+    $("metaExportPdf")?.addEventListener("click", async () => { await exportPdfReport(true); });
     $("metaExportConfirm")?.addEventListener("click", async () => {
-      $("metaModal").classList.remove("on");
       schedulePreviewRefresh();
       await exportHtmlReport(false);
     });
     $("metaExportOpen")?.addEventListener("click", async () => {
-      $("metaModal").classList.remove("on");
       schedulePreviewRefresh();
       await exportHtmlReport(true);
     });
-    $("metaModal")?.addEventListener("keydown", e => {
-      if (e.key === "Enter" && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) {
-        e.preventDefault();
-        const actId = metaExportMode === "lab" ? "metaExportPptx" : (metaExportMode === "pdf" ? "metaExportPdf" : "metaExportConfirm");
-        $(actId)?.click();
-      }
-    });
     $("projLoadDemo")?.addEventListener("click", () => { closeAllPopovers(false); loadTwoFaceDemo(); });
     $("btnDemoDual")?.addEventListener("click", loadTwoFaceDemo);
-    $("btnEmptyDemo").addEventListener("click", loadTwoFaceDemo);
+    $("btnEmptyDemo")?.addEventListener("click", loadTwoFaceDemo);
+    $("btnS1GoNext")?.addEventListener("click", () => setEdStep(2));
 
     $("btnProjDrop")?.addEventListener("click", e => { e.stopPropagation(); openHistoryModal(false); });
     $("histClose").addEventListener("click", () => closeAllPopovers(false));
@@ -12192,15 +15186,15 @@ ${slides.join("\n")}
         toast(on ? "已开启后台自动悬浮（切到其它软件或最小化时自动浮出）" : "已关闭后台悬浮收集条");
       }
     });
-    $("btnTheme").addEventListener("click", () => {
+    $("btnTheme")?.addEventListener("click", () => {
       const next = document.documentElement.getAttribute("data-mode") === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-mode", next);
       if (bridge) bridgeRequest({ type: "theme", mode: next });
     });
-    $("btnExportH5").addEventListener("click", () => openExportMetaModal("h5"));
+    $("btnExportH5")?.addEventListener("click", () => openExportMetaModal("h5"));
     $("btnExportLab")?.addEventListener("click", () => openExportMetaModal("lab"));
     $("btnExportPdf")?.addEventListener("click", () => openExportMetaModal("pdf"));
-    $("btnPreviewExport").addEventListener("click", () => openExportMetaModal("h5"));
+    $("btnPreviewExport")?.addEventListener("click", () => openExportMetaModal("h5"));
     $("btnPreviewExportLab")?.addEventListener("click", () => openExportMetaModal("lab"));
     $("btnPreviewExportPdf")?.addEventListener("click", () => openExportMetaModal("pdf"));
 
@@ -12244,7 +15238,7 @@ ${slides.join("\n")}
       e.target.value = "";
     });
     $("inBp").addEventListener("change", e => { const f = e.target.files?.[0]; if (f) handleBlueprintFile(f); e.target.value = ""; });
-    ["btnEmptyPickTbl", "btnDrawerPickTbl"].forEach(id => $(id).addEventListener("click", () => $("inTable").click()));
+    ["btnEmptyPickTbl", "btnDrawerPickTbl"].forEach(id => $(id)?.addEventListener("click", () => $("inTable")?.click()));
     $("inTable").addEventListener("change", e => { const f = e.target.files?.[0]; if (f) handleTableFile(f); e.target.value = ""; });
     $("inSamplePhoto")?.addEventListener("change", async e => {
       const f = e.target.files?.[0];
@@ -12253,7 +15247,9 @@ ${slides.join("\n")}
         const target = cs.views.find(v => v.id === samplePhotoPickViewId) || activeView();
         if (target) {
           target.samplePhoto = durl;
+          target.samplePhotoName = f.name || "样品实物照";
           renderLabSampleStrip();
+          renderGuidanceUi();
           scheduleAutoSave();
           toast(`已为【${target.name}】设置样品实物图`);
         }
@@ -12369,13 +15365,12 @@ ${slides.join("\n")}
       toast(`已移除 #${f.item.globalIndex} 的画布标点（表格数据仍保留）`);
     });
 
-    // 画布工具栏（标点/拖动/圆点/线段/同步/对齐/复位均已收进画布右键液态玻璃菜单）
-    $("subTabs").addEventListener("click", e => {
+    $("subTabs")?.addEventListener("click", e => {
       const b = e.target.closest("button[data-tab]"); if (!b) return;
       cs.subTab = b.dataset.tab; closeAllPopovers(false); renderControls();
       if (cs.subTab === "preview") schedulePreviewRefresh(); else requestAnimationFrame(updateTransforms);
     });
-    $("previewDevices").addEventListener("click", e => { const b = e.target.closest("button[data-dev]"); if (!b) return; cs.previewDevice = b.dataset.dev; renderControls(); });
+    $("previewDevices")?.addEventListener("click", e => { const b = e.target.closest("button[data-dev]"); if (!b) return; cs.previewDevice = b.dataset.dev; renderControls(); });
 
     // 编辑工作台双屏中央可拖拽分隔条（左右拖动调比例 · 双击恢复 50:50）
     (() => {
@@ -12451,30 +15446,107 @@ ${slides.join("\n")}
     $("rightZoomVal").addEventListener("click", () => { fitPane("right"); updateTransforms(); });
     $("pdfPrev").addEventListener("click", () => switchPdfPage(-1));
     $("pdfNext").addEventListener("click", () => switchPdfPage(1));
+    $("btnBpRotL")?.addEventListener("click", () => setLeftRot((cs.left.rot || 0) - 90));
+    $("btnBpRotR")?.addEventListener("click", () => setLeftRot((cs.left.rot || 0) + 90));
+    $("btnBpAutoDeskew")?.addEventListener("click", () => autoDeskewBlueprintAsync(cs.left.src, { forceApply: false }));
+    $("btnAiAlignOri")?.addEventListener("click", () => alignShotToBlueprintAsync());
+
+    // 设备二级分类事件（先选闪测仪 / 二次元 / 3D平台，再选具体型号）
+    $("modelCatTabs")?.addEventListener("click", e => {
+      const b = e.target.closest(".mcat-btn[data-series]");
+      if (!b) return;
+      const nextKey = syncModelPickerUi(cs.meta.model, b.dataset.series, "all");
+      cs.meta.model = nextKey;
+      recordHistory("切换设备大类", "meta");
+      renderStep3Preview();
+      schedulePreviewRefresh();
+      scheduleAutoSave();
+    });
+    $("modelSubTabs")?.addEventListener("click", e => {
+      const b = e.target.closest(".msub-btn[data-sub]");
+      if (!b) return;
+      const nextKey = syncModelPickerUi(cs.meta.model, "sc", b.dataset.sub);
+      cs.meta.model = nextKey;
+      recordHistory("切换闪测子系列", "meta");
+      renderStep3Preview();
+      schedulePreviewRefresh();
+      scheduleAutoSave();
+    });
 
     [
       ["mCustomer", "customer"], ["mSample", "sample"], ["mModel", "model"],
       ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"],
       ["mUiStyle", "uiStyle"], ["mLabTitle", "labTitle"], ["mLabReq", "labReq"],
       ["mLabSensor", "labSensor"], ["mLabNote", "labNote"]
-    ].forEach(([id, k]) => $(id)?.addEventListener(id === "mUiStyle" || id === "mModel" ? "change" : "input", e => { cs.meta[k] = e.target.value; recordHistory("编辑报告抬头信息", "meta"); }));
+    ].forEach(([id, k]) => $(id)?.addEventListener(id === "mUiStyle" || id === "mModel" ? "change" : "input", e => {
+      cs.meta[k] = e.target.value;
+      if (id === "mModel") {
+        syncModelPickerUi(cs.meta.model, modelPickerSeries, modelPickerSub);
+        renderStep3Preview();
+      }
+      if (id === "mCustomer") {
+        $("fldCustomer")?.classList.toggle("is-missing", !e.target.value.trim());
+        renderGuidanceUi();
+        renderStep3Preview();
+      }
+      recordHistory("编辑报告抬头信息", "meta");
+      schedulePreviewRefresh();
+      scheduleAutoSave();
+    }));
     $("mEmbed3d")?.addEventListener("change", e => { cs.meta.embed3d = !!e.target.checked; recordHistory("切换第 3 页 3D 展厅嵌入", "meta"); schedulePreviewRefresh(); });
     $("mLabAppendix")?.addEventListener("change", e => { cs.meta.labIncludeAppendix = !!e.target.checked; applyExportModalMode(metaExportMode); recordHistory("切换方案企业彩页附录", "meta"); scheduleAutoSave(); });
     $("rdClose").addEventListener("click", () => $("reviewModal").classList.remove("on"));
     $("rdCancel").addEventListener("click", () => $("reviewModal").classList.remove("on"));
     $("rdApply").addEventListener("click", applyReviewModal);
 
-    // 全局拖放（支持一次拖入多个文件：.jx → 矢量程序层，CSV/XLSX → 表格，PDF → 共享图纸，图片/BMP → 截图素材库）
+    // 全局拖放（支持直接拖入整个检测素材文件夹，也支持一次拖入多个文件自动归类）
+    let dragDepth = 0;
+    document.addEventListener("dragenter", e => {
+      e.preventDefault();
+      dragDepth++;
+      $("folderHero")?.classList.add("is-drag");
+    });
+    document.addEventListener("dragleave", () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) $("folderHero")?.classList.remove("is-drag");
+    });
     document.addEventListener("dragover", e => e.preventDefault());
     document.addEventListener("drop", async e => {
       e.preventDefault();
+      dragDepth = 0;
+      $("folderHero")?.classList.remove("is-drag");
+
+      // 优先检测是否拖入了文件夹
+      const dtItems = [...(e.dataTransfer?.items || [])];
+      const dirEntries = dtItems.map(it => typeof it.webkitGetAsEntry === "function" ? it.webkitGetAsEntry() : null).filter(ent => ent && ent.isDirectory);
+      if (dirEntries.length > 0) {
+        const rootDir = dirEntries[0];
+        const items = await readDirectoryEntryFiles(rootDir, "", 0);
+        const payload = await scanBrowserEntriesToPayload(items, rootDir.name || "素材文件夹");
+        await applyScannedFolderPayload(payload);
+        return;
+      }
+
       const files = [...(e.dataTransfer?.files || [])];
       if (!files.length) return;
       for (const f of files) {
+        const stem = (f.name || "").replace(/\.[^.]+$/, "");
         if (/\.jx$/i.test(f.name)) await handleJxFile(f);
-        else if (/\.(csv|tsv|txt|xlsx)$/i.test(f.name)) await handleTableFile(f);
+        else if (/\.(csv|tsv|txt|xlsx?)$/i.test(f.name)) await handleTableFile(f);
         else if (/\.pdf$/i.test(f.name)) await handleBlueprintFile(f);
-        else if ((f.type && f.type.startsWith("image/")) || /\.(bmp|png|jpe?g|webp|tif|tiff)$/i.test(f.name)) addShotToActiveView(await readFileAsDataUrl(f), f.name);
+        else if ((f.type && f.type.startsWith("image/")) || /\.(bmp|png|jpe?g|webp|tif|tiff)$/i.test(f.name)) {
+          if (RX_SAMPLE_PHOTO.test(stem)) {
+            const v = activeView();
+            v.samplePhoto = await readFileAsDataUrl(f);
+            v.samplePhotoName = f.name;
+            renderLabSampleStrip(); renderGuidanceUi(); scheduleAutoSave();
+            toast(`已归类为【${v.name}】样品实物照：${f.name}`);
+          } else if (RX_BLUEPRINT_IMG.test(stem)) {
+            await handleBlueprintFile(f);
+          } else {
+            addShotToActiveView(await readFileAsDataUrl(f), f.name);
+          }
+        }
       }
     });
 
@@ -12501,8 +15573,8 @@ ${slides.join("\n")}
 
     // 点击空白关闭轻菜单泡；Esc 取消待绑定锚点与浮窗；按住空格临时拖拽画布
     document.addEventListener("pointerdown", e => {
-      if (!e.target.closest(".popover, #projSwitcher, #undoGroup, #cpShot, #cpBp, #cpJx, #btnPosturePop, .pin-node, .jx-elem, #ghostPin")) {
-        if ($("shotMenuPop").classList.contains("on") || $("bpMenuPop").classList.contains("on") || $("jxMenuPop")?.classList.contains("on") || $("pinEditPopover").classList.contains("on") || $("posturePop")?.classList.contains("on") || $("projMenuPop")?.classList.contains("on") || $("editHistPop")?.classList.contains("on") || $("canvasCtxMenu")?.classList.contains("on")) {
+      if (!e.target.closest(".popover, .ac-menu, #fldFixture, #fldLabNote, #projSwitcher, #undoGroup, #moreWrap, #cpShot, #cpBp, #cpJx, #btnS2OpenShot, #btnPosturePop, .pin-node, .jx-elem, #ghostPin")) {
+        if ($("shotMenuPop")?.classList.contains("on") || $("bpMenuPop")?.classList.contains("on") || $("jxMenuPop")?.classList.contains("on") || $("pinEditPopover")?.classList.contains("on") || $("posturePop")?.classList.contains("on") || $("projMenuPop")?.classList.contains("on") || $("editHistPop")?.classList.contains("on") || $("canvasCtxMenu")?.classList.contains("on") || $("moreMenuPop")?.classList.contains("on") || $("acFixture")?.classList.contains("on") || $("acLabNote")?.classList.contains("on")) {
           closeAllPopovers(false);
         }
       }
@@ -12533,8 +15605,8 @@ ${slides.join("\n")}
       }
       if (e.code === "Space" && !e.repeat) {
         const tag = (e.target?.tagName || "").toLowerCase();
-        const modalOn = ["metaModal", "reviewModal", "updateModal"].some(mid => $(mid)?.classList.contains("on")) || $("projMenuPop")?.classList.contains("on");
-        if (tag !== "input" && tag !== "textarea" && tag !== "select" && !modalOn && cs.subTab === "stage") {
+        const modalOn = ["reviewModal", "updateModal"].some(mid => $(mid)?.classList.contains("on")) || $("projMenuPop")?.classList.contains("on");
+        if (tag !== "input" && tag !== "textarea" && tag !== "select" && !modalOn && cs.edStep === 2) {
           e.preventDefault();
           spacePan = true;
           renderControls();
@@ -12566,11 +15638,13 @@ ${slides.join("\n")}
      ======================================================================== */
   const AI_LS_KEY = "inspect_studio_ai_cfg_v1";
   const AI_PRESETS = {
+    offline:     { label: "本地离线快诊", baseUrl: "local://offline",                                    model: "内置计量规则引擎",         models: ["内置计量规则引擎"], needsKey: false },
     deepseek:    { label: "DeepSeek",    baseUrl: "https://api.deepseek.com/v1",                       model: "deepseek-chat",            models: ["deepseek-chat", "deepseek-reasoner"], needsKey: true },
     qwen:        { label: "通义千问",     baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus",                models: ["qwen-plus", "qwen-max", "qwen-turbo", "qwen-vl-max", "qwq-plus"], needsKey: true },
     zhipu:       { label: "智谱 GLM",     baseUrl: "https://open.bigmodel.cn/api/paas/v4",              model: "glm-4-plus",               models: ["glm-4-plus", "glm-4-flash", "glm-4v-plus"], needsKey: true },
     kimi:        { label: "Kimi",        baseUrl: "https://api.moonshot.cn/v1",                        model: "moonshot-v1-8k",           models: ["moonshot-v1-8k", "moonshot-v1-32k", "kimi-k2-0711-preview"], needsKey: true },
     siliconflow: { label: "硅基流动",     baseUrl: "https://api.siliconflow.cn/v1",                     model: "deepseek-ai/DeepSeek-V3",  models: ["deepseek-ai/DeepSeek-V3", "deepseek-ai/DeepSeek-R1", "Qwen/Qwen2.5-72B-Instruct"], needsKey: true },
+    gemini:      { label: "Gemini",      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash",  models: ["gemini-2.5-flash", "gemini-2.5-pro"], needsKey: true },
     openai:      { label: "OpenAI",      baseUrl: "https://api.openai.com/v1",                         model: "gpt-4o-mini",              models: ["gpt-4o-mini", "gpt-4o", "o3-mini"], needsKey: true },
     ollama:      { label: "本地 Ollama",  baseUrl: "http://localhost:11434/v1",                         model: "qwen2.5:7b",               models: ["qwen2.5:7b", "deepseek-r1:8b", "llama3.2:latest"], needsKey: false },
     custom:      { label: "自定义",       baseUrl: "",                                                  model: "",                         models: [], needsKey: false }
@@ -12578,22 +15652,22 @@ ${slides.join("\n")}
 
   const AI_QUICK_PROMPTS = [
     {
-      title: "📊 诊断超差与波动原因",
+      title: "诊断超差与波动原因",
       sub: "排查 NG / 风险项与重复性极差根因",
       prompt: "请逐项分析当前检测数据中的 NG / 风险项和波动较大的尺寸，指出可能的原因（如边缘对比度、装夹姿态、光路景深、公差设定），并给出可落地的排查与改善建议。"
     },
     {
-      title: "📝 生成客户交付总结",
+      title: "生成客户交付总结",
       sub: "可直接发给客户的简明结论与建议",
       prompt: "请基于当前项目的全部测量面与实测数据，生成一份可直接发给客户的简洁中文检测总结（包含总体判定、关键风险提示、节拍与落地建议），控制在 250 字以内。"
     },
     {
-      title: "🎯 推荐检测机型与工装",
+      title: "推荐检测机型与工装",
       sub: "匹配 SC 闪测 / EC 二次元 / SPT 3D 具体型号",
       prompt: "请结合本项目的零件尺寸、公差要求与 2D 不可测项，在 WTX-SC 闪测仪（桌面标准 JX-SC19X16/SC34X29/SC100X80/SCC100X80-19X16、正光升降 40mm G系列 SC19X16G/SC34X29G/SC100X80G/SCC100X80-19X16G、立卧一体 JX-LW100X80、落地大视野 JX-SC190X127/SC186X186/SC271X203）、WTX-EC 二次元（WTX-EC2010/JX-EC3020/JX-EC4030/JX-EC5040）与 WTX-SPT 3D 平台（SPT50-40/SPT400）中给出最匹配的具体型号及工装治具建议。"
     },
     {
-      title: "✨ 精炼工装结论短句",
+      title: "精炼工装结论短句",
       sub: "生成可直接填入报告抬头的简洁文案",
       prompt: "请根据当前测量面与检测特征，帮我写一句专业、客观、28 字以内的「工装与装夹结论」（仅输出这一句话即可，便于直接填入报告抬头）。"
     }
@@ -12654,7 +15728,9 @@ ${slides.join("\n")}
   }
 
   function aiIsConfigured(cfg = aiState.config) {
-    if (!cfg || !String(cfg.baseUrl || "").trim() || !String(cfg.model || "").trim()) return false;
+    if (!cfg) return false;
+    if (cfg.provider === "offline") return true;
+    if (!String(cfg.baseUrl || "").trim() || !String(cfg.model || "").trim()) return false;
     const isLocal = /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?/i.test(String(cfg.baseUrl).trim()) || cfg.provider === "ollama";
     if (isLocal) return true;
     return !!String(cfg.apiKey || "").trim();
@@ -12699,19 +15775,26 @@ ${slides.join("\n")}
 
   function renderAiHeaderStatus() {
     const c = aiState.config;
+    const isOffline = c.provider === "offline";
     const ready = aiIsConfigured(c);
     const preset = AI_PRESETS[c.provider];
     $("btnAiChat")?.classList.toggle("is-ready", ready);
+    $("aiCfgDot")?.classList.toggle("ready", ready);
     $("aiModelPill")?.classList.toggle("is-ready", ready);
+    $("aiMpDot")?.classList.toggle("ready", ready);
     const pillTxt = $("aiModelPillTxt");
     if (pillTxt) {
-      pillTxt.textContent = ready
-        ? `${preset && c.provider !== "custom" ? preset.label + " · " : ""}${c.model}`
-        : "未配置 API · 点此填写";
+      pillTxt.textContent = isOffline
+        ? "本地离线快诊 · 免 API Key"
+        : (ready
+          ? `${preset && c.provider !== "custom" ? preset.label + " · " : ""}${c.model}`
+          : "未配置 API · 点此填写");
     }
     document.querySelectorAll("#aiPresets .ai-preset").forEach(b => {
       b.classList.toggle("on", b.dataset.p === c.provider);
     });
+    const grid = document.querySelector("#aiCfgPanel .ai-cfg-grid");
+    if (grid) grid.style.display = isOffline ? "none" : "flex";
     const ep = aiNormalizeChatEndpoint(c.baseUrl);
     const hint = $("aiEndpointHint");
     if (hint) {
@@ -12735,7 +15818,7 @@ ${slides.join("\n")}
 
   function setAiCfgOpen(open) {
     aiState.cfgOpen = !!open;
-    $("aiCfgPanel")?.classList.toggle("open", aiState.cfgOpen);
+    $("aiCfgPanel")?.classList.toggle("on", aiState.cfgOpen);
     $("btnAiCfgToggle")?.classList.toggle("on", aiState.cfgOpen);
   }
 
@@ -12787,16 +15870,18 @@ ${slides.join("\n")}
     if (cs.aiDrawerOpen) {
       cs.drawerOpen = false;
       closeAllPopovers(false);
-      await loadAiConfig();
-      if (!aiIsConfigured()) setAiCfgOpen(true);
-      renderAiMessages();
     }
     renderControls();
     if (cs.aiDrawerOpen) {
+      await loadAiConfig();
+      updateAiContextBadge();
+      if (!aiIsConfigured()) setAiCfgOpen(true);
+      renderAiHeaderStatus();
+      renderAiMessages();
       setTimeout(() => {
         if (aiState.cfgOpen && !aiIsConfigured()) $("aiApiKey")?.focus({ preventScroll: true });
         else $("aiInput")?.focus({ preventScroll: true });
-      }, 260);
+      }, 220);
     }
   }
 
@@ -13009,7 +16094,7 @@ ${slides.join("\n")}
     const sendBtn = $("aiSendBtn"), stopBtn = $("aiStopBtn"), inp = $("aiInput");
     if (sendBtn) sendBtn.style.display = aiState.streaming ? "none" : "inline-flex";
     if (stopBtn) stopBtn.style.display = aiState.streaming ? "inline-flex" : "none";
-    if (inp) inp.placeholder = aiState.streaming ? "AI 正在回复中…" : "向 AI 提问（Enter 发送 · Shift+Enter 换行）…";
+    if (inp) inp.placeholder = aiState.streaming ? "AI 正在回复中…" : "向 AI 提问或写结论（Enter 发送）…";
   }
 
   function renderAiMessages(keepScrollBottom = true) {
@@ -13017,11 +16102,13 @@ ${slides.join("\n")}
     if (!list) return;
 
     if (!aiState.messages.length) {
+      const configured = aiIsConfigured();
       list.innerHTML = `
         <div class="ai-welcome" id="aiWelcome">
           <div class="ai-welcome-hero">
-            <h4>✦ 填入你的 API，随时分析检测数据</h4>
-            <p>支持 DeepSeek、通义千问、智谱 GLM、Kimi、硅基流动、OpenAI、本地 Ollama 及任意 OpenAI 兼容接口。开启下方「携带检测数据」后，AI 会自动读取当前项目所有测量面的实测值与超差状态。</p>
+            <h4>✦ ${configured ? "AI 计量助手已就绪，点击下方卡片或直接提问" : "填入 API Key，或免 Key 启用本地离线快诊"}</h4>
+            <p>支持 DeepSeek、通义千问、智谱 GLM、Kimi、硅基流动、Gemini、OpenAI、本地 Ollama 及任意 OpenAI 兼容接口；也可免 API Key 使用内置计量规则引擎快速分析数据与选型。</p>
+            ${configured ? "" : `<button type="button" class="ai-offline-cta" data-ai-enable-offline="1">⚡ 暂不填 Key，立即启用「本地离线快诊」</button>`}
           </div>
           <div class="ai-quick-grid">
             ${AI_QUICK_PROMPTS.map((q, idx) => `
@@ -13045,7 +16132,7 @@ ${slides.join("\n")}
               ${m.withImg ? `<span class="ai-msg-tag">📷 含实测图</span>` : ""}
               <span>${esc(m.ts || "")}</span>
             </div>
-            <div class="ai-bubble">${esc(m.content)}</div>
+            <div class="ai-bubble">${esc(m.displayContent || m.content)}</div>
           </div>`;
       }
       const hasThink = !!(m.reasoning && m.reasoning.trim());
@@ -13207,14 +16294,89 @@ ${slides.join("\n")}
     }
   }
 
-  async function sendAiMessage(textOverride = null) {
+  // 内置本地离线计量分析引擎（免 API Key / 断网也能直接分析数据、推荐闪测仪/二次元、生成工装结论）
+  function buildOfflineMetrologyReply(userText) {
+    const q = String(userText || "");
+    const all = allItemsWithView();
+    const okList = all.filter(x => x.item.status === "OK");
+    const ngList = all.filter(x => x.item.status === "NG");
+    const riskList = all.filter(x => x.item.status === "RISK");
+    const unmeasList = all.filter(x => x.item.status === "UNMEAS");
+    const mKey = resolveModelKey(cs.meta.model);
+    const mObj = MODELS_DB[mKey] || MODELS_DB["JX-SCC100X80-19X16"];
+    const maxDim = all.reduce((mx, { item }) => Math.max(mx, Math.abs(Number(item.nom) || 0), Math.abs(Number(item.actual) || 0)), 0);
+    const worstRange = all
+      .filter(x => x.item.range != null && x.item.up != null && x.item.low != null && (x.item.up - x.item.low) > 0)
+      .map(x => ({ ...x, pct: (x.item.range / (x.item.up - x.item.low)) * 100 }))
+      .sort((a, b) => b.pct - a.pct);
+
+    if (/结论短句|一句话|28\s*字|仅输出这一句/.test(q) || (/工装|装夹/.test(q) && !/推荐|机型|型号|选型/.test(q))) {
+      if (cs.views.length >= 2) return "正面免工装直接平放载物玻璃，侧面配简易 L 型靠山块贴平基准一键测量。";
+      if (mObj.series === "ec") return "建议配简易限位治具固定基准面，由二次元 CNC 自动巡边全尺寸检测。";
+      return "免定制工装，工件直接平放超白载物玻璃即可一键全尺寸测量。";
+    }
+
+    if (/推荐|机型|型号|选型|闪测|二次元/.test(q)) {
+      let recCode = mKey, reason = "";
+      if (unmeasList.length > 0 && maxDim > 100) {
+        recCode = "JX-EC3020";
+        reason = `存在 ${unmeasList.length} 项 2D 不可测/高度类特征且最大尺寸约 ${maxDim.toFixed(1)} mm，建议选用 **二次元影像测量仪 JX-EC3020（可配光谱共焦）**。`;
+      } else if (maxDim > 180) {
+        recCode = "JX-SC271X203";
+        reason = `最大特征尺寸约 ${maxDim.toFixed(1)} mm 超出常规桌面视野，建议选用 **落地大视野闪测仪 JX-SC271X203** 或 **二次元 JX-EC3020 / EC4030**。`;
+      } else if (maxDim > 100) {
+        recCode = "JX-SC190X127";
+        reason = `最大特征尺寸约 ${maxDim.toFixed(1)} mm，建议选用 **大视野闪测仪 JX-SC190X127（190×127 mm）** 或 **二次元 JX-EC3020**。`;
+      } else if (maxDim > 0 && maxDim <= 18) {
+        recCode = "JX-SC19X16";
+        reason = `零件尺寸紧凑（≤ ${maxDim.toFixed(1)} mm），建议选用 **高倍微视野闪测仪 JX-SC19X16（±1.5 μm）** 或 **双视野 JX-SCC100X80-19X16**。`;
+      } else {
+        recCode = "JX-SCC100X80-19X16";
+        reason = `当前工件尺寸适中，推荐 **双视野旗舰闪测仪 JX-SCC100X80-19X16（100×80 + 19×16 mm）**，兼顾全局快检与微米级局部特征。`;
+      }
+      const rSpec = MODELS_DB[recCode] || mObj;
+      return `### 🎯 设备选型与工装建议（本地离线快诊）\n\n- **优先推荐**：\`${rSpec.code}\`（${rSpec.title}）\n- **选型依据**：${reason}\n- **关键参数**：视野/行程 ${rSpec.rangeShort} ｜ 精度 ${rSpec.accShort} ｜ 节拍 ${rSpec.cycleShort}\n- **工装建议**：${cs.views.length >= 2 ? "多面检测建议正面免工装平放、侧面配简易 L 型靠山块贴平基准。" : "单面常规轮廓免定制工装，直接平放载物玻璃即可。"}`;
+    }
+
+    if (/客户.*总结|交付总结|简明结论/.test(q) && all.length) {
+      const passRate = ((okList.length / all.length) * 100).toFixed(1);
+      return `### 📝 客户交付总结（本地离线快诊）\n\n本次针对 **${cs.meta.sample || "待测样品"}** 完成 **${cs.views.length} 个测量面、共 ${all.length} 项** 精密尺寸验证，合格率 **${passRate}%**（合格 ${okList.length} 项${ngList.length ? `、超差 ${ngList.length} 项` : ""}${riskList.length ? `、风险关注 ${riskList.length} 项` : ""}${unmeasList.length ? `、2D 不可测 ${unmeasList.length} 项` : ""}）。推荐配置 **${mObj.code}**（${mObj.rangeShort}，${mObj.accShort}），单件节拍约 **${cs.meta.cycle || mObj.cycleShort}**；${cs.meta.fixture || "免定制工装平放即可测量"}。${ngList.length || riskList.length ? "建议针对异常项重点复核倒角反光与来料基准贴平度。" : "各项重复性稳定，满足产线全检交付要求。"}`;
+    }
+
+    if (!all.length) {
+      return `### ✦ 本地离线计量助手已就绪\n\n当前项目暂未导入实测数据表。你可以：\n1. 在 **① 放素材** 中选择素材文件夹（自动识别截图与数据表）；\n2. 或点击顶部 **⚙ API设置**，切换 DeepSeek / 通义千问 / Gemini / Ollama 并填入 API Key，开启大模型自由问答。`;
+    }
+
+    const passRate = ((okList.length / all.length) * 100).toFixed(1);
+    const lines = [
+      `### 📊 实测数据诊断摘要（本地离线快诊）`,
+      `- **评估规模**：${cs.views.length} 个测量面 · 共 **${all.length}** 项（合格 **${okList.length}** / NG **${ngList.length}** / 风险 **${riskList.length}** / 不可测 **${unmeasList.length}**，合格率 **${passRate}%**）`,
+      `- **当前选型**：\`${mObj.code}\`（${mObj.rangeShort} · ${mObj.accShort}）`
+    ];
+    if (ngList.length || riskList.length) {
+      lines.push(`\n**重点关注项（超差 / 风险）**：`);
+      [...ngList, ...riskList].slice(0, 6).forEach(({ view, item }) => {
+        lines.push(`- **#${item.globalIndex} ${item.name}**（${view.name}）：实测 \`${item.actual ?? "-"}\` vs 标准 \`${item.nom ?? "-"}\`（+${item.up ?? 0}/${item.low ?? 0}），极差 R = \`${item.range ?? "-"}\` → 建议核查边缘对比度、倒角反光及来料贴平度。`);
+      });
+    } else {
+      lines.push(`\n- **总体结论**：全部 **${all.length}** 项实测尺寸均稳定落于图纸公差带内，无超差项，满足交付要求。`);
+    }
+    if (worstRange.length) {
+      const top = worstRange.slice(0, 3).map(x => `#${x.item.globalIndex} ${x.item.name}（极差占比 ${Math.round(x.pct)}%）`).join("、");
+      lines.push(`- **波动前三项**：${top}。`);
+    }
+    lines.push(`\n> 💡 当前为免 Key 本地规则分析；如需更深入开放问答，点右上角 **⚙ API设置** 填入 DeepSeek / 通义千问 / Gemini API Key 即可切换大模型流式对话。`);
+    return lines.join("\n");
+  }
+
+  async function sendAiMessage(textOverride = null, displayOverride = null) {
     if (aiState.streaming) return;
     await loadAiConfig();
     const cfg = aiSyncConfigFromInputs();
     if (!aiIsConfigured(cfg)) {
       setAiCfgOpen(true);
-      setAiCfgStatus("err", "请先填写 API 地址、API Key（本地 Ollama 可留空）与模型名称");
-      toast("请先完成 AI API 配置");
+      setAiCfgStatus("err", "请先填写 API Key（或点上方「🔒 本地离线快诊」免 Key 直接使用）");
+      toast("请先配置 API Key 或切换「本地离线快诊」");
       return;
     }
 
@@ -13227,7 +16389,7 @@ ${slides.join("\n")}
     if (inp && textOverride == null) { inp.value = ""; inp.style.height = "auto"; }
 
     const withCtx = cfg.attachContext !== false;
-    const imgDataUrl = cfg.attachImage ? await captureActiveShotForAi() : "";
+    const imgDataUrl = (cfg.provider !== "offline" && cfg.attachImage) ? await captureActiveShotForAi() : "";
     const withImg = !!imgDataUrl;
     const nowHm = new Date().toTimeString().slice(0, 5);
 
@@ -13235,6 +16397,7 @@ ${slides.join("\n")}
       id: "u_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
       role: "user",
       content: userText,
+      displayContent: displayOverride ? String(displayOverride).trim() : "",
       withCtx,
       withImg,
       ts: nowHm
@@ -13246,7 +16409,7 @@ ${slides.join("\n")}
       role: "assistant",
       content: "",
       reasoning: "",
-      model: cfg.model,
+      model: cfg.provider === "offline" ? "本地离线快诊" : cfg.model,
       streaming: true,
       stopped: false,
       error: false,
@@ -13255,6 +16418,15 @@ ${slides.join("\n")}
     aiState.streaming = true;
     aiState.activeChatId = chatId;
     renderAiMessages(true);
+
+    if (cfg.provider === "offline") {
+      const replyText = buildOfflineMetrologyReply(userText);
+      setTimeout(() => {
+        handleAiStreamDelta(chatId, replyText, "");
+        handleAiStreamDone(chatId, false);
+      }, 120);
+      return;
+    }
 
     // 组装 OpenAI messages 数组（系统提示词 + 实时检测上下文 + 最近 12 轮对话）
     const sysParts = [cfg.systemPrompt || DEFAULT_AI_SYSTEM_PROMPT];
@@ -13287,6 +16459,11 @@ ${slides.join("\n")}
 
   async function testAiConnection() {
     const cfg = aiSyncConfigFromInputs();
+    if (cfg.provider === "offline") {
+      setAiCfgStatus("ok", "✓ 本地离线计量快诊引擎已就绪（免 Key · 0 延迟）");
+      await persistAiConfig(true);
+      return;
+    }
     if (!cfg.baseUrl || !cfg.model) {
       setAiCfgStatus("err", "请先填写 API 地址与模型名称");
       return;
@@ -13308,10 +16485,14 @@ ${slides.join("\n")}
         const t0 = performance.now();
         const headers = { "Content-Type": "application/json" };
         if (cfg.apiKey) headers["Authorization"] = "Bearer " + cfg.apiKey;
+        const isReasoning = /^(o1|o3|o4)|reasoner|deepseek-r1|qwq/i.test(cfg.model || "");
+        const bodyObj = isReasoning
+          ? { model: cfg.model, messages: [{ role: "user", content: "Reply with OK" }], stream: false }
+          : { model: cfg.model, messages: [{ role: "user", content: "Reply with OK" }], max_tokens: 64, temperature: 0, stream: false };
         const resp = await fetch(ep, {
           method: "POST",
           headers,
-          body: JSON.stringify({ model: cfg.model, messages: [{ role: "user", content: "Reply with OK" }], max_tokens: 12, temperature: 0, stream: false })
+          body: JSON.stringify(bodyObj)
         });
         const ms = Math.round(performance.now() - t0);
         if (resp.ok) {
@@ -13388,8 +16569,11 @@ ${slides.join("\n")}
       }
       aiState.fetchedModels = [];
       aiApplyConfigToInputs();
-      setAiCfgStatus("", `已切换预设：${p.label}${key === "ollama" ? "（本地运行无需 Key）" : ""}`);
-      if (key !== "ollama" && !aiState.config.apiKey) $("aiApiKey")?.focus();
+      setAiCfgStatus(key === "offline" ? "ok" : "", key === "offline"
+        ? "✓ 已切换为本地离线快诊（免 Key，点保存或直接提问即可）"
+        : `已切换预设：${p.label}${key === "ollama" ? "（本地运行无需 Key）" : ""}`);
+      if (key === "offline") persistAiConfig(true);
+      else if (key !== "ollama" && !aiState.config.apiKey) $("aiApiKey")?.focus();
     });
 
     ["aiBaseUrl", "aiApiKey", "aiModel", "aiSysPrompt"].forEach(id => {
@@ -13428,10 +16612,22 @@ ${slides.join("\n")}
     });
 
     $("aiMsgList")?.addEventListener("click", e => {
+      const offBtn = e.target.closest("[data-ai-enable-offline]");
+      if (offBtn) {
+        aiState.config.provider = "offline";
+        aiState.config.baseUrl = AI_PRESETS.offline.baseUrl;
+        aiState.config.model = AI_PRESETS.offline.model;
+        aiApplyConfigToInputs();
+        setAiCfgOpen(false);
+        persistAiConfig(true);
+        renderAiMessages();
+        toast("已启用本地离线快诊（免 API Key，可直接点下方快捷提问）");
+        return;
+      }
       const qBtn = e.target.closest("[data-qidx]");
       if (qBtn) {
         const q = AI_QUICK_PROMPTS[Number(qBtn.dataset.qidx)];
-        if (q) sendAiMessage(q.prompt);
+        if (q) sendAiMessage(q.prompt, q.title);
         return;
       }
       const actBtn = e.target.closest("[data-ai-act]");
@@ -13442,12 +16638,21 @@ ${slides.join("\n")}
       if (act === "copy" && msg) {
         navigator.clipboard?.writeText(msg.content || "").then(() => toast("已复制 AI 回复")).catch(() => toast("复制失败"));
       } else if (act === "fixture" && msg) {
-        const firstLine = (msg.content || "")
-          .split(/\r?\n/)
-          .map(s => s.replace(/^[#>*\-\d.\s`"]+/, "").replace(/[`*"]/g, "").trim())
-          .find(s => s.length >= 4) || "";
-        if (!firstLine) { toast("未找到可填入的工装结论文本"); return; }
-        cs.meta.fixture = firstLine.slice(0, 64);
+        const rawLines = (msg.content || "").split(/\r?\n/);
+        let picked = "";
+        for (const rl of rawLines) {
+          const clean = rl.replace(/[`*"]/g, "").trim();
+          const m = clean.match(/工装(?:建议|与装夹结论|结论)?[：:]\s*(.+)$/);
+          if (m && m[1].trim().length >= 4) { picked = m[1].trim(); break; }
+        }
+        if (!picked) {
+          picked = rawLines
+            .filter(s => !/^\s*#+\s/.test(s))
+            .map(s => s.replace(/^[#>*\-\d.\s`"]+/, "").replace(/[`*"]/g, "").trim())
+            .find(s => s.length >= 4) || "";
+        }
+        if (!picked) { toast("未找到可填入的工装结论文本"); return; }
+        cs.meta.fixture = picked.slice(0, 64);
         if ($("mFixture")) $("mFixture").value = cs.meta.fixture;
         recordHistory("AI 写入工装结论");
         schedulePreviewRefresh();
@@ -13484,6 +16689,7 @@ ${slides.join("\n")}
   }
 
   async function boot() {
+    try { setUiScale(localStorage.getItem("is_ui_scale") || "std", true); } catch {}
     wireAll();
     setSaveStatus("idle", "就绪");
     renderAll();
@@ -13497,7 +16703,7 @@ ${slides.join("\n")}
     await loadAiConfig();
     setOcrBusy(false);
     refreshRecentProjects();
-    window.InspectStudio = { cs, loadTwoFaceDemo, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, openExportMetaModal, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
+    window.InspectStudio = { cs, setEdStep, setUiScale, setLeftRot, autoDeskewBlueprintAsync, alignShotToBlueprintAsync, focusLeftBlueprintForItem, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, openExportMetaModal, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
   }
 
   boot();
