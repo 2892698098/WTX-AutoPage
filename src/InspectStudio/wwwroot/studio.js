@@ -683,8 +683,6 @@
     drawerSortUnbound: true,  // 待标点项自动置顶
     drawerTableOpen: false,   // Step 2 已有数据时默认收起粘贴框，释放清单可视高度
     aiDrawerOpen: false,
-    ocrStatus: { available: false, bundled: false, engineLabel: "检测中…", message: "" },
-    ocrBusy: false,
     meta: {
       customer: "", sample: "", model: "JX-SCC100X80-19X16", engineer: "",
       cycle: "2.4 s / 件", fixture: "免定制工装，直接平放载物玻璃",
@@ -769,7 +767,7 @@
       const reqId = "r" + (++reqSeq);
       pendingReq[reqId] = resolve;
       bridge.postMessage({ reqId, ...msg });
-      const ms = Math.max(5000, Number(timeoutMs) || (msg.type === "parseDrawing" ? 120000 : 30000));
+      const ms = Math.max(5000, Number(timeoutMs) || (msg.type === "renderPdfPage" ? 35000 : 30000));
       setTimeout(() => {
         if (pendingReq[reqId]) { delete pendingReq[reqId]; resolve({ ok: false, message: "桌面端无响应" }); }
       }, ms);
@@ -2168,7 +2166,7 @@
       if (!hasMock && (!cfg || cfg.provider === "offline" || !aiIsConfigured(cfg))) {
         await setAiDrawerOpen(true);
         setAiCfgOpen(true);
-        setAiCfgStatus("err", "AI 自动标点需配置多模态视觉大模型（推荐通义千问 qwen-vl-max / Gemini gemini-2.5-flash / GPT-4o / 智谱 glm-4v-plus）");
+        setAiCfgStatus("err", "AI 自动标点需配置多模态视觉大模型（推荐 DeepSeek deepseek-flash (V4.1 Flash) / 通义千问 qwen-vl-max / Gemini gemini-2.5-flash / GPT-4o / 智谱 glm-4v-plus）");
         toast("图纸已摆正！请先在右侧填入视觉大模型 API Key 后再点「✦ AI 自动标点」");
         return { ok: false, reason: "need_vlm_config", rot: cs.left.rot || 0 };
       }
@@ -2268,7 +2266,7 @@
           if (/image|vision|multimodal|content.*array|unsupported/i.test(errMsg)) {
             await setAiDrawerOpen(true);
             setAiCfgOpen(true);
-            setAiCfgStatus("err", "当前模型不支持看图，请切换为 qwen-vl-max / gemini-2.5-flash / gpt-4o / glm-4v-plus");
+            setAiCfgStatus("err", "当前模型不支持看图，请切换为 DeepSeek deepseek-flash / qwen-vl-max / gemini-2.5-flash / gpt-4o / glm-4v-plus");
             toast("当前 AI 模型不支持图片识别，请在右侧切换多模态视觉模型");
           } else {
             toast(`AI 自动标点失败：${errMsg}`);
@@ -3729,9 +3727,9 @@
       } else if (v.right.src) {
         await autoAlignJxToShotAsync(v.jx, v.right.src, v);
       }
-      if (parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
+      if (!stationCfg.configured && parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
         cs.meta.model = "JX-EC3020";
-        syncModelPickerUi(cs.meta.model);
+        renderS3StationCard(cs.meta.model);
       }
       cs.selectedJxId = null;
       const autoCnt = autoMatchJxToItems(v, false);
@@ -3865,10 +3863,9 @@
       loadBlueprintImage(dataUrl, file.name);
       return;
     }
-    if (!bridge) { toast("PDF 离线渲染需在桌面应用中运行"); return; }
-    setOcrBusy(true, "渲染 PDF 图纸…");
-    const res = await bridgeRequest({ type: "parseDrawing", filename: file.name, dataBase64: dataUrl, renderOnly: true, page: 0 }, 35000);
-    setOcrBusy(false);
+    if (!bridge) { toast("PDF 渲染需在桌面应用中运行"); return; }
+    toast("正在渲染 PDF 图纸…");
+    const res = await bridgeRequest({ type: "renderPdfPage", filename: file.name, dataBase64: dataUrl, page: 0 }, 35000);
     if (!res || !res.ok) { toast("PDF 渲染失败：" + ((res && res.message) || "桌面端未响应")); return; }
     cs.left.diskPath = ""; cs.left.pdfPages = (res.source_meta && res.source_meta.pdf_pages) || 1;
     cs.left.pdfPage = 0; cs.left._pdfB64 = dataUrl;
@@ -3876,33 +3873,16 @@
     toast(`PDF 图纸已载入（共 ${cs.left.pdfPages} 页）`);
   }
 
-  async function runLocalOcr() {
-    closeAllPopovers();
-    if (!bridge) { toast("离线 RapidOCR 识别需在桌面应用中运行"); return; }
-    if (!cs.ocrStatus.available) { toast(cs.ocrStatus.message || "未检测到本地 OCR 运行时"); return; }
-    let req = null;
-    if (cs.left._pdfB64) req = { filename: cs.left.name || "drawing.pdf", dataBase64: cs.left._pdfB64, page: cs.left.pdfPage || 0 };
-    else if (cs.left.diskPath) req = { path: cs.left.diskPath, page: cs.left.pdfPage || 0 };
-    else if (cs.left.src) req = { filename: cs.left.name || "drawing.png", dataBase64: await toDataUrl(cs.left.src), page: 0 };
-    else { toast("请先选择客户图纸"); return; }
-    setOcrBusy(true, "本地离线 OCR 识别中…");
-    const res = await bridgeRequest({ type: "parseDrawing", renderOnly: false, ...req }, 120000);
-    setOcrBusy(false);
-    if (!res || !res.ok) { toast("识别失败：" + ((res && res.message) || "未知错误")); return; }
-    openReviewModal(res);
-  }
-
   async function switchPdfPage(delta) {
     if (cs.left.pdfPages <= 1 || !bridge) return;
     const next = clamp((cs.left.pdfPage || 0) + delta, 0, cs.left.pdfPages - 1);
     if (next === cs.left.pdfPage) return;
     const req = cs.left.diskPath
-      ? { path: cs.left.diskPath, page: next, renderOnly: true }
-      : (cs.left._pdfB64 ? { filename: cs.left.name, dataBase64: cs.left._pdfB64, page: next, renderOnly: true } : null);
+      ? { path: cs.left.diskPath, page: next }
+      : (cs.left._pdfB64 ? { filename: cs.left.name, dataBase64: cs.left._pdfB64, page: next } : null);
     if (!req) return;
-    setOcrBusy(true, `渲染第 ${next + 1} 页…`);
-    const res = await bridgeRequest({ type: "parseDrawing", ...req }, 35000);
-    setOcrBusy(false);
+    toast(`正在渲染第 ${next + 1} 页…`);
+    const res = await bridgeRequest({ type: "renderPdfPage", ...req }, 35000);
     if (res && res.ok && res.preview_uri) { cs.left.pdfPage = next; loadBlueprintImage(res.preview_uri, cs.left.name); }
   }
 
@@ -4156,9 +4136,9 @@
           } else if (tv.right.src) {
             await autoAlignJxToShotAsync(tv.jx, tv.right.src, tv);
           }
-          if (parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
+          if (!stationCfg.configured && parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
             cs.meta.model = "JX-EC3020";
-            syncModelPickerUi(cs.meta.model);
+            renderS3StationCard(cs.meta.model);
             if (!cs.meta.cycle || cs.meta.cycle === "2.4 s / 件") cs.meta.cycle = "自动编程扫描（约 15–30 s / 件）";
           }
         }
@@ -4296,7 +4276,7 @@
       if (/\.pdf$/i.test(pickBp.name)) {
         if (bridge) {
           const b64 = await readFileAsDataUrl(pickBp);
-          const pr = await bridgeRequest({ type: "parseDrawing", filename: pickBp.name, dataBase64: b64, renderOnly: true, page: 0 });
+          const pr = await bridgeRequest({ type: "renderPdfPage", filename: pickBp.name, dataBase64: b64, page: 0 });
           if (pr && pr.ok && pr.preview_uri) {
             blueprintObj = { ok: true, fileName: pickBp.name, src: pr.preview_uri, pdfPages: pr.source_meta?.pdf_pages || 1 };
             matchedCount++;
@@ -4377,17 +4357,6 @@
       }
     }
     return out;
-  }
-
-  function setOcrBusy(busy, label) {
-    cs.ocrBusy = busy;
-    const pill = $("ocrPill");
-    if (pill) {
-      pill.classList.toggle("busy", busy);
-      pill.classList.toggle("ok", !busy && cs.ocrStatus.available);
-      pill.textContent = busy ? (label || "识别中…") : (cs.ocrStatus.available ? (cs.ocrStatus.bundled ? "内置离线 OCR 就绪" : "本机 OCR 就绪") : "手动标点模式");
-    }
-    ["btnRunOcrTop", "bmOcr"].forEach(id => { const b = $(id); if (b) b.disabled = busy; });
   }
 
   /* ========================================================================
@@ -5384,18 +5353,88 @@
     });
   }
 
+  const STATION_LS_KEY = "inspect_studio_station_cfg_v1";
+  let stationCfg = { configured: false, defaultModel: "JX-SCC100X80-19X16", configuredAt: "" };
+  let stationModalFirstLaunch = false;
+  let stationModalDraftModel = "JX-SCC100X80-19X16";
   let modelPickerSeries = "sc";
   let modelPickerSub = "all";
 
-  // 设备二级分类选择器同步：先选「闪测仪 / 二次元 / 3D平台」，再选具体型号
+  function getStationDefaultModel() {
+    return resolveModelKey(stationCfg.defaultModel || "JX-SCC100X80-19X16");
+  }
+
+  async function loadStationConfig() {
+    let loaded = null;
+    if (bridge) {
+      const r = await bridgeRequest({ type: "stationGetConfig" }, 5000);
+      if (r && r.ok) loaded = r;
+    }
+    if (!loaded) {
+      try {
+        const raw = localStorage.getItem(STATION_LS_KEY);
+        if (raw) loaded = JSON.parse(raw);
+      } catch {}
+    }
+    if (loaded) {
+      stationCfg = {
+        configured: !!loaded.configured,
+        defaultModel: resolveModelKey(loaded.defaultModel || "JX-SCC100X80-19X16"),
+        configuredAt: loaded.configuredAt || ""
+      };
+    }
+    return stationCfg;
+  }
+
+  async function saveStationConfig(modelKey) {
+    const resolved = resolveModelKey(modelKey || stationModalDraftModel || "JX-SCC100X80-19X16");
+    const nowStr = new Date().toLocaleString("zh-CN", { hour12: false });
+    stationCfg = { configured: true, defaultModel: resolved, configuredAt: nowStr };
+    try { localStorage.setItem(STATION_LS_KEY, JSON.stringify(stationCfg)); } catch {}
+    if (bridge) {
+      const r = await bridgeRequest({ type: "stationSaveConfig", defaultModel: resolved }, 5000);
+      if (r && r.ok) stationCfg.configuredAt = r.configuredAt || nowStr;
+    }
+    return stationCfg;
+  }
+
+  function renderS3StationCard(modelKey) {
+    const key = resolveModelKey(modelKey || cs.meta.model || getStationDefaultModel());
+    const m = MODELS_DB[key] || MODELS_DB["JX-SCC100X80-19X16"];
+    const sel = $("mModel");
+    if (sel) sel.value = key;
+    const defKey = getStationDefaultModel();
+    const isFixed = stationCfg.configured && key === defKey;
+    const badgeHtml = isFixed
+      ? `<span class="pill pill-brand">本机默认</span>`
+      : (stationCfg.configured ? `<span class="pill pill-warn">本次临时</span>` : `<span class="pill pill-muted">未固定</span>`);
+    const card = $("s3StationCard");
+    if (card && m) {
+      card.innerHTML = `
+        <span class="s3-st-thumb">
+          <img src="assets/${esc(m.img || "sc-machine.webp")}" class="${m.img === "spt-machine.webp" ? "spt-crop" : ""}" alt="${esc(m.code)}"/>
+        </span>
+        <div class="s3-st-body">
+          <div class="s3-st-top"><b title="${esc(m.code)}">${esc(m.code)}</b>${badgeHtml}</div>
+          <div class="s3-st-title" title="${esc(m.title)}">${esc(m.title)}</div>
+          <div class="s3-st-specs">
+            <div><span>视野 / 行程</span><b title="${esc(m.rangeShort)}">${esc(m.rangeShort)}</b></div>
+            <div><span>示值精度</span><b title="${esc(m.accShort)}">${esc(m.accShort)}</b></div>
+          </div>
+        </div>`;
+    }
+    const metaEl = $("moreStationMeta");
+    if (metaEl) metaEl.textContent = stationCfg.configured ? defKey : "未绑定";
+  }
+
+  // 设备分类选择器同步（弹窗内编辑草稿型号，避免误改当前报告）
   function syncModelPickerUi(modelKeyOverride = null, forceSeries = null, forceSub = null) {
-    const resolved = resolveModelKey(modelKeyOverride || cs.meta.model);
+    const resolved = resolveModelKey(modelKeyOverride || stationModalDraftModel || cs.meta.model || getStationDefaultModel());
     const curSpec = MODELS_DB[resolved] || MODELS_DB["JX-SCC100X80-19X16"];
     modelPickerSeries = forceSeries || curSpec.series || "sc";
     if (forceSub != null) {
       modelPickerSub = forceSub;
     } else if (modelPickerSeries === "sc" && !forceSeries) {
-      // 若外部切换了具体机型且不在当前子分组中，回到全部以保证可见
       if (modelPickerSub !== "all" && (curSpec.subGroup || "std") !== modelPickerSub) modelPickerSub = "all";
     } else if (modelPickerSeries !== "sc") {
       modelPickerSub = "all";
@@ -5421,16 +5460,8 @@
     let activeKey = resolved;
     if (!candidates.some(([k]) => k === activeKey) && candidates.length) {
       activeKey = candidates[0][0];
-      cs.meta.model = activeKey;
     }
-
-    const sel = $("mModel");
-    if (sel) sel.value = activeKey;
-
-    const countEyebrow = $("modelCountEyebrow");
-    if (countEyebrow) {
-      countEyebrow.textContent = `${candidates.length} / ${Object.keys(MODELS_DB).length} MODELS`;
-    }
+    stationModalDraftModel = activeKey;
 
     const grid = $("modelCardGrid");
     if (grid) {
@@ -5455,10 +5486,45 @@
     return activeKey;
   }
 
+  function openStationModal({ firstLaunch = false, initialModel = "" } = {}) {
+    closeAllPopovers(false);
+    stationModalFirstLaunch = !!firstLaunch;
+    stationModalDraftModel = resolveModelKey(initialModel || cs.meta.model || getStationDefaultModel());
+    const closeBtn = $("stationCloseBtn");
+    const onceBtn = $("stationApplyOnceBtn");
+    const saveBtn = $("stationSaveDefaultBtn");
+    const eyebrow = $("stationModalEyebrow");
+    const title = $("stationModalTitle");
+    const hint = $("stationFootHint");
+    if (firstLaunch) {
+      if (closeBtn) closeBtn.style.display = "none";
+      if (onceBtn) onceBtn.style.display = "none";
+      if (eyebrow) eyebrow.textContent = "STATION SETUP / 首次初始化";
+      if (title) title.textContent = "首次打开 · 设置本机固定测试设备";
+      if (saveBtn) saveBtn.textContent = "确认设为本机固定机台并开始使用";
+      if (hint) hint.textContent = "请先选择本台仪器型号，后续新建与导出报告均默认该设备";
+    } else {
+      if (closeBtn) closeBtn.style.display = "";
+      if (onceBtn) onceBtn.style.display = "";
+      if (eyebrow) eyebrow.textContent = "STATION DEVICE / 本机测试机台";
+      if (title) title.textContent = "切换 / 修改测试机台";
+      if (saveBtn) saveBtn.textContent = "设为本机固定默认机台";
+      if (hint) hint.textContent = stationCfg.configured ? `当前固定机台：${getStationDefaultModel()}` : "尚未固定本机默认机台";
+    }
+    syncModelPickerUi(stationModalDraftModel);
+    $("stationModal")?.classList.add("on");
+  }
+
+  function closeStationModal(force = false) {
+    if (stationModalFirstLaunch && !force) return;
+    stationModalFirstLaunch = false;
+    $("stationModal")?.classList.remove("on");
+  }
+
   function renderMeta() {
     if (document.activeElement !== $("docTitleInput")) $("docTitleInput").value = cs.title || "未命名检测报告";
-    cs.meta.model = resolveModelKey(cs.meta.model);
-    syncModelPickerUi(cs.meta.model);
+    cs.meta.model = resolveModelKey(cs.meta.model || getStationDefaultModel());
+    renderS3StationCard(cs.meta.model);
     [
       ["mCustomer", "customer"], ["mSample", "sample"],
       ["mEngineer", "engineer"], ["mCycle", "cycle"], ["mFixture", "fixture"],
@@ -5566,7 +5632,7 @@
     cs.projectId = ""; cs.title = "精密连接件(正面+侧面)-检测报告";
     cs.folderScan = { path: "", name: "", matchedCount: 0, ignoredFiles: [], multiFace: false };
     cs.meta.customer = "廊坊精密五金示范客户"; cs.meta.sample = "阶梯连接件(正+侧)";
-    cs.meta.model = "JX-SCC100X80-19X16"; cs.meta.engineer = "应用工程师";
+    cs.meta.model = getStationDefaultModel(); cs.meta.engineer = "应用工程师";
     cs.meta.cycle = "2.42 s / 面"; cs.meta.fixture = "正面免工装，侧面配简易 L 型靠山块";
     cs.meta.batchCode = "20261201";
 
@@ -5637,7 +5703,7 @@
   async function resetBlankProject(saveBefore = true) {
     if (saveBefore) await saveProjectNow(true);
     cs.projectId = ""; cs.title = "未命名检测报告";
-    cs.meta = { customer: "", sample: "", model: "JX-SCC100X80-19X16", engineer: "", cycle: "2.4 s / 件", fixture: "免定制工装，直接平放载物玻璃", batchCode: "", date: new Date().toISOString().slice(0, 10), uiStyle: "minimal", embed3d: true, labTitle: "", labReq: "", labSensor: "", labNote: "", labIncludeAppendix: true };
+    cs.meta = { customer: "", sample: "", model: getStationDefaultModel(), engineer: "", cycle: "2.4 s / 件", fixture: "免定制工装，直接平放载物玻璃", batchCode: "", date: new Date().toISOString().slice(0, 10), uiStyle: "minimal", embed3d: true, labTitle: "", labReq: "", labSensor: "", labNote: "", labIncludeAppendix: true };
     cs.left = { src: "", name: "", diskPath: "", w: 0, h: 0, pdfPages: 1, pdfPage: 0, _pdfB64: "", tx: 0, ty: 0, scale: 1, rot: 0, flipX: false };
     const v1 = createView("正面", "v1");
     cs.views = [v1]; cs.activeViewId = v1.id;
@@ -14939,56 +15005,6 @@ ${slides.join("\n")}
     requestAnimationFrame(() => { if (cs.left.w) fitPane("left"); if (activeView().right.w) fitPane("right"); updateTransforms(); });
   }
 
-  function openReviewModal(res) {
-    cs.lastOcrResult = res;
-    $("rdTitle").textContent = `${res.mode_label || "图纸离线识别结果"}（${res.item_count || 0} 项 · 耗时 ${res.elapsed_sec || 0}s）`;
-    $("rdSub").textContent = `客户：${res.customer || "未识别"} · 图号：${res.drawing_no || "—"} · 将应用到【${activeView().name}】`;
-    const tb = $("rdTbody"); tb.innerHTML = "";
-    (res.items || []).forEach((it, idx) => {
-      const tr = document.createElement("tr");
-      if (it.needs_review) tr.className = "is-warn";
-      tr.innerHTML = `<td style="text-align:center;font-family:var(--mono);font-weight:700;">#${it.index || idx + 1}</td>
-        <td>${it.crop_uri ? `<img class="rd-crop" src="${it.crop_uri}" alt="切片"/>` : "—"}</td>
-        <td><input data-k="name" value="${esc(it.name || it.symbol || "")}"/></td>
-        <td><input data-k="view" value="${esc(it.view || activeView().name)}" style="width:76px;"/></td>
-        <td><input data-k="nom" value="${esc(it.nom_str ?? it.nom ?? "")}" style="width:76px;font-family:var(--mono);"/></td>
-        <td><input data-k="up" value="${esc(it.up_str ?? it.up ?? "+0.05")}" style="width:70px;font-family:var(--mono);"/></td>
-        <td><input data-k="low" value="${esc(it.low_str ?? it.low ?? "-0.05")}" style="width:70px;font-family:var(--mono);"/></td>
-        <td style="font-size:11px;color:var(--ink-2);">${it.needs_review ? "⚠️ 建议复核" : "✅ 高置信"}<div style="font-size:10px;color:var(--ink-3);">${esc(it.note || "")}</div></td>`;
-      tb.appendChild(tr);
-    });
-    $("reviewModal").classList.add("on");
-  }
-
-  function applyReviewModal() {
-    const res = cs.lastOcrResult, v = activeView();
-    if (!res) return;
-    const rows = Array.from(document.querySelectorAll("#rdTbody tr"));
-    const [pw, ph] = res.preview_size || [cs.left.w || 1000, cs.left.h || 750];
-    v.items = rows.map((tr, i) => {
-      const orig = (res.items || [])[i] || {};
-      const g = k => tr.querySelector(`input[data-k="${k}"]`)?.value ?? "";
-      const nom = toNum(g("nom")) ?? orig.nom ?? 0, up = toNum(g("up")) ?? orig.up ?? 0.05;
-      let low = toNum(g("low")) ?? orig.low ?? -0.05; if (low > 0) low = -low;
-      const item = buildMeasuredItem({ index: i + 1, name: g("name") || `尺寸 ${i + 1}`, nom, up, low, actual: null, trials: [], note: orig.note || "" });
-      if (orig.hotspot && pw > 0 && ph > 0) item.leftPin = { type: "point", u: clamp((orig.hotspot.cx || 0) / pw, 0.02, 0.98), v: clamp((orig.hotspot.cy || 0) / ph, 0.02, 0.98) };
-      return item;
-    });
-    if (res.customer && res.customer !== "客户" && !cs.meta.customer) cs.meta.customer = res.customer;
-    if (res.sample && !cs.meta.sample) cs.meta.sample = res.sample;
-    $("reviewModal").classList.remove("on");
-    if (res.preview_uri && !cs.left.src) {
-      loadBlueprintImage(res.preview_uri, res.source_file || "客户图纸", () => {
-        recordHistory(`应用离线 OCR 识别（${v.items.length} 项）`);
-      }, false);
-    } else {
-      renderAll();
-      recordHistory(`应用离线 OCR 识别（${v.items.length} 项）`);
-      scheduleAutoSave();
-    }
-    toast(`已将 ${v.items.length} 项图纸尺寸导入【${v.name}】`);
-  }
-
   /* ---- 历史项目仓库查询与操作（桌面走 C# ProjectStore，浏览器走 localStorage 兜底） ---- */
   let cachedHistoryItems = [];
   let histFilterMode = "all";
@@ -15413,7 +15429,6 @@ ${slides.join("\n")}
       const payload = await scanBrowserEntriesToPayload(entries, rootName);
       await applyScannedFolderPayload(payload);
     });
-    $("btnS1Ocr")?.addEventListener("click", runLocalOcr);
     $("btnS1JxGen")?.addEventListener("click", () => generateItemsFromJx(activeView()));
     $("btnS1SamplePhoto")?.addEventListener("click", () => { samplePhotoPickViewId = cs.activeViewId; $("inSamplePhoto")?.click(); });
     $("btnS2JxBind")?.addEventListener("click", () => triggerMissingFix(cs.activeViewId, "jxBind"));
@@ -15546,8 +15561,36 @@ ${slides.join("\n")}
       if (r) toast("已手动保存：" + r.name);
       else toast("当前尚未添加截图、图纸或表格，暂无需保存");
     });
-    ["metaModal", "reviewModal", "updateModal"].forEach(mid => {
+    ["metaModal", "updateModal"].forEach(mid => {
       $(mid)?.addEventListener("click", e => { if (e.target.id === mid) $(mid).classList.remove("on"); });
+    });
+    $("stationModal")?.addEventListener("click", e => {
+      if (e.target.id === "stationModal" && !stationModalFirstLaunch) closeStationModal();
+    });
+    $("stationCloseBtn")?.addEventListener("click", () => closeStationModal());
+    $("btnChangeStationModel")?.addEventListener("click", () => openStationModal({ firstLaunch: false, initialModel: cs.meta.model }));
+    $("btnStationCfg")?.addEventListener("click", () => openStationModal({ firstLaunch: false, initialModel: getStationDefaultModel() }));
+    $("stationApplyOnceBtn")?.addEventListener("click", () => {
+      cs.meta.model = resolveModelKey(stationModalDraftModel);
+      renderS3StationCard(cs.meta.model);
+      recordHistory("临时切换本次报告设备", "meta");
+      renderStep3Preview();
+      schedulePreviewRefresh();
+      scheduleAutoSave();
+      closeStationModal(true);
+      toast(`已仅为本次报告切换为：${MODELS_DB[cs.meta.model]?.code || cs.meta.model}`);
+    });
+    $("stationSaveDefaultBtn")?.addEventListener("click", async () => {
+      const targetKey = resolveModelKey(stationModalDraftModel);
+      await saveStationConfig(targetKey);
+      cs.meta.model = targetKey;
+      renderS3StationCard(cs.meta.model);
+      recordHistory("设置本机固定测试机台", "meta");
+      renderStep3Preview();
+      schedulePreviewRefresh();
+      scheduleAutoSave();
+      closeStationModal(true);
+      toast(`已绑定本机固定测试机台：${MODELS_DB[targetKey]?.code || targetKey}`);
     });
     $("btnUpdate")?.addEventListener("click", () => openUpdateModal());
     $("updClose")?.addEventListener("click", () => $("updateModal")?.classList.remove("on"));
@@ -15647,7 +15690,6 @@ ${slides.join("\n")}
     $("bmClose").addEventListener("click", () => closeAllPopovers(false));
     $("bmPick")?.addEventListener("click", () => { closeAllPopovers(false); $("inBp").click(); });
     $("bmCap").addEventListener("click", triggerBpCap);
-    ["btnRunOcrTop", "bmOcr"].forEach(id => $(id).addEventListener("click", runLocalOcr));
     ["btnBpClearTop", "bmClear"].forEach(id => $(id).addEventListener("click", clearBlueprint));
 
     $("inShot").addEventListener("change", async e => {
@@ -15868,36 +15910,21 @@ ${slides.join("\n")}
     $("btnBpAutoDeskew")?.addEventListener("click", () => autoDeskewBlueprintAsync(cs.left.src, { forceApply: false }));
     $("btnAiAutoPin")?.addEventListener("click", e => aiAutoPinBlueprintAsync({ overwrite: !!e.shiftKey }));
 
-    // 设备二级分类事件（先选闪测仪 / 二次元 / 3D平台，再选具体型号）
+    // 设备分类选择弹窗（仅修改草稿选中项，点保存/本次应用后才生效）
     $("modelCatTabs")?.addEventListener("click", e => {
       const b = e.target.closest(".mcat-btn[data-series]");
       if (!b) return;
-      const nextKey = syncModelPickerUi(cs.meta.model, b.dataset.series, "all");
-      cs.meta.model = nextKey;
-      recordHistory("切换设备大类", "meta");
-      renderStep3Preview();
-      schedulePreviewRefresh();
-      scheduleAutoSave();
+      syncModelPickerUi(stationModalDraftModel, b.dataset.series, "all");
     });
     $("modelSubTabs")?.addEventListener("click", e => {
       const b = e.target.closest(".msub-btn[data-sub]");
       if (!b) return;
-      const nextKey = syncModelPickerUi(cs.meta.model, "sc", b.dataset.sub);
-      cs.meta.model = nextKey;
-      recordHistory("切换闪测子系列", "meta");
-      renderStep3Preview();
-      schedulePreviewRefresh();
-      scheduleAutoSave();
+      syncModelPickerUi(stationModalDraftModel, "sc", b.dataset.sub);
     });
     $("modelCardGrid")?.addEventListener("click", e => {
       const card = e.target.closest(".mitem-card[data-model]");
       if (!card) return;
-      cs.meta.model = card.dataset.model;
-      syncModelPickerUi(cs.meta.model, modelPickerSeries, modelPickerSub);
-      recordHistory("切换推荐设备", "meta");
-      renderStep3Preview();
-      schedulePreviewRefresh();
-      scheduleAutoSave();
+      syncModelPickerUi(card.dataset.model, modelPickerSeries, modelPickerSub);
     });
 
     [
@@ -15908,7 +15935,7 @@ ${slides.join("\n")}
     ].forEach(([id, k]) => $(id)?.addEventListener(id === "mUiStyle" || id === "mModel" ? "change" : "input", e => {
       cs.meta[k] = e.target.value;
       if (id === "mModel") {
-        syncModelPickerUi(cs.meta.model, modelPickerSeries, modelPickerSub);
+        renderS3StationCard(cs.meta.model);
         renderStep3Preview();
       }
       if (id === "mCustomer") {
@@ -15922,9 +15949,6 @@ ${slides.join("\n")}
     }));
     $("mEmbed3d")?.addEventListener("change", e => { cs.meta.embed3d = !!e.target.checked; recordHistory("切换第 3 页 3D 展厅嵌入", "meta"); schedulePreviewRefresh(); });
     $("mLabAppendix")?.addEventListener("change", e => { cs.meta.labIncludeAppendix = !!e.target.checked; applyExportModalMode(metaExportMode); recordHistory("切换方案企业彩页附录", "meta"); scheduleAutoSave(); });
-    $("rdClose").addEventListener("click", () => $("reviewModal").classList.remove("on"));
-    $("rdCancel").addEventListener("click", () => $("reviewModal").classList.remove("on"));
-    $("rdApply").addEventListener("click", applyReviewModal);
 
     // 全局拖放（支持直接拖入整个检测素材文件夹，也支持一次拖入多个文件自动归类）
     let dragDepth = 0;
@@ -16016,7 +16040,8 @@ ${slides.join("\n")}
       }
       if (e.key === "Escape") {
         closeAllPopovers(true);
-        ["metaModal", "reviewModal", "updateModal"].forEach(mid => $(mid)?.classList.remove("on"));
+        ["metaModal", "updateModal"].forEach(mid => $(mid)?.classList.remove("on"));
+        if (!stationModalFirstLaunch) closeStationModal();
         if (aiState.cfgOpen) setAiCfgOpen(false);
       }
       const keyLow = e.key.toLowerCase();
@@ -16032,7 +16057,7 @@ ${slides.join("\n")}
       }
       if (e.code === "Space" && !e.repeat) {
         const tag = (e.target?.tagName || "").toLowerCase();
-        const modalOn = ["reviewModal", "updateModal"].some(mid => $(mid)?.classList.contains("on")) || $("projMenuPop")?.classList.contains("on");
+        const modalOn = ["updateModal", "stationModal"].some(mid => $(mid)?.classList.contains("on")) || $("projMenuPop")?.classList.contains("on");
         if (tag !== "input" && tag !== "textarea" && tag !== "select" && !modalOn && cs.edStep === 2) {
           e.preventDefault();
           spacePan = true;
@@ -16066,13 +16091,13 @@ ${slides.join("\n")}
   const AI_LS_KEY = "inspect_studio_ai_cfg_v1";
   const AI_PRESETS = {
     offline:     { label: "本地离线快诊", baseUrl: "local://offline",                                    model: "内置计量规则引擎",         models: ["内置计量规则引擎"], needsKey: false },
-    deepseek:    { label: "DeepSeek",    baseUrl: "https://api.deepseek.com/v1",                       model: "deepseek-chat",            models: ["deepseek-chat", "deepseek-reasoner"], needsKey: true },
-    qwen:        { label: "通义千问",     baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus",                models: ["qwen-plus", "qwen-max", "qwen-turbo", "qwen-vl-max", "qwen-vl-plus", "qwq-plus"], needsKey: true },
-    zhipu:       { label: "智谱 GLM",     baseUrl: "https://open.bigmodel.cn/api/paas/v4",              model: "glm-4-plus",               models: ["glm-4-plus", "glm-4-flash", "glm-4v-plus"], needsKey: true },
+    deepseek:    { label: "DeepSeek",    baseUrl: "https://api.deepseek.com/v1",                       model: "deepseek-flash",           models: ["deepseek-flash", "deepseek-v4.1-flash-1214", "deepseek-v4-flash", "deepseek-chat", "deepseek-reasoner"], needsKey: true },
+    qwen:        { label: "通义千问",     baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-vl-max",              models: ["qwen-vl-max", "qwen-vl-plus", "qwen-plus", "qwen-max", "qwen-turbo", "qwq-plus"], needsKey: true },
+    zhipu:       { label: "智谱 GLM",     baseUrl: "https://open.bigmodel.cn/api/paas/v4",              model: "glm-4-plus",               models: ["glm-4-plus", "glm-4-flash", "glm-4v-plus", "glm-4.1v-thinking-flash"], needsKey: true },
     kimi:        { label: "Kimi",        baseUrl: "https://api.moonshot.cn/v1",                        model: "moonshot-v1-8k",           models: ["moonshot-v1-8k", "moonshot-v1-32k", "kimi-k2-0711-preview"], needsKey: true },
     siliconflow: { label: "硅基流动",     baseUrl: "https://api.siliconflow.cn/v1",                     model: "deepseek-ai/DeepSeek-V3",  models: ["deepseek-ai/DeepSeek-V3", "deepseek-ai/DeepSeek-R1", "Qwen/Qwen2.5-72B-Instruct", "Qwen/Qwen2.5-VL-72B-Instruct"], needsKey: true },
     gemini:      { label: "Gemini",      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash",  models: ["gemini-2.5-flash", "gemini-2.5-pro"], needsKey: true },
-    openai:      { label: "OpenAI",      baseUrl: "https://api.openai.com/v1",                         model: "gpt-4o-mini",              models: ["gpt-4o-mini", "gpt-4o", "o3-mini"], needsKey: true },
+    openai:      { label: "OpenAI",      baseUrl: "https://api.openai.com/v1",                         model: "gpt-4.1-mini",             models: ["gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini", "gpt-4o", "o3-mini"], needsKey: true },
     ollama:      { label: "本地 Ollama",  baseUrl: "http://localhost:11434/v1",                         model: "qwen2.5:7b",               models: ["qwen2.5:7b", "deepseek-r1:8b", "llama3.2:latest"], needsKey: false },
     custom:      { label: "自定义",       baseUrl: "",                                                  model: "",                         models: [], needsKey: false }
   };
@@ -16115,7 +16140,7 @@ ${slides.join("\n")}
       provider: "deepseek",
       baseUrl: "https://api.deepseek.com/v1",
       apiKey: "",
-      model: "deepseek-chat",
+      model: "deepseek-flash",
       systemPrompt: "",
       temperature: 0.4,
       attachContext: true,
@@ -16192,12 +16217,46 @@ ${slides.join("\n")}
     renderAiHeaderStatus();
   }
 
+  const AI_MODEL_TAGS = {
+    "deepseek-flash": "V4.1 视觉",
+    "deepseek-v4.1-flash-1214": "V4.1 快照",
+    "deepseek-v4-flash": "V4 视觉",
+    "deepseek-reasoner": "推理",
+    "qwen-vl-max": "视觉",
+    "qwen-vl-plus": "视觉",
+    "glm-4v-plus": "视觉",
+    "glm-4.1v-thinking-flash": "视觉",
+    "gemini-2.5-flash": "视觉",
+    "gemini-2.5-pro": "视觉",
+    "gpt-4o": "视觉",
+    "gpt-4o-mini": "视觉",
+    "gpt-4.1": "视觉",
+    "gpt-4.1-mini": "视觉"
+  };
+
+  function normalizeAiModelForProvider(baseUrl, model) {
+    const m = String(model || "").trim();
+    if (!m) return m;
+    if (/api\.deepseek\.com/i.test(String(baseUrl || "")) && /^deepseek[\s_-]*(?:v?4(?:\.1)?[\s_-]*flash|flash[\s_-]*v?4(?:\.1)?)$/i.test(m)) {
+      return "deepseek-flash";
+    }
+    return m;
+  }
+
   function renderAiModelDatalist() {
     const dl = $("aiModelDatalist");
-    if (!dl) return;
     const presetModels = (AI_PRESETS[aiState.config.provider]?.models || []);
-    const all = [...new Set([...aiState.fetchedModels, ...presetModels])];
-    dl.innerHTML = all.map(m => `<option value="${esc(m)}"></option>`).join("");
+    const all = [...new Set([...presetModels, ...aiState.fetchedModels])];
+    if (dl) dl.innerHTML = all.map(m => `<option value="${esc(m)}"></option>`).join("");
+    const chips = $("aiModelChips");
+    if (chips) {
+      const cur = normalizeAiModelForProvider(aiState.config.baseUrl, aiState.config.model);
+      chips.innerHTML = all.slice(0, 12).map(m => {
+        const tag = AI_MODEL_TAGS[m.toLowerCase()] || "";
+        return `<button type="button" class="ai-mchip${m.toLowerCase() === cur.toLowerCase() ? " on" : ""}" data-m="${esc(m)}"><span>${esc(m)}</span>${tag ? `<i class="ai-mchip-tag">${esc(tag)}</i>` : ""}</button>`;
+      }).join("");
+      chips.style.display = all.length ? "flex" : "none";
+    }
   }
 
   function renderAiHeaderStatus() {
@@ -16886,6 +16945,14 @@ ${slides.join("\n")}
 
   async function testAiConnection() {
     const cfg = aiSyncConfigFromInputs();
+    const normModel = normalizeAiModelForProvider(cfg.baseUrl, cfg.model);
+    if (normModel !== cfg.model) {
+      cfg.model = normModel;
+      aiState.config.model = normModel;
+      if ($("aiModel")) $("aiModel").value = normModel;
+      renderAiModelDatalist();
+      renderAiHeaderStatus();
+    }
     if (cfg.provider === "offline") {
       setAiCfgStatus("ok", "✓ 本地离线计量快诊引擎已就绪（免 Key · 0 延迟）");
       await persistAiConfig(true);
@@ -16965,7 +17032,7 @@ ${slides.join("\n")}
         aiSyncConfigFromInputs();
         renderAiHeaderStatus();
       }
-      setAiCfgStatus("ok", `✓ 已拉取 ${models.length} 个模型（点击模型输入框下拉选择）`);
+      setAiCfgStatus("ok", `✓ 已拉取 ${models.length} 个接口模型（下方已合并内置推荐模型如 deepseek-flash，点选或手填均可）`);
     } catch (err) {
       setAiCfgStatus("err", "✕ 拉取失败：" + (err?.message || err));
     } finally {
@@ -17006,8 +17073,18 @@ ${slides.join("\n")}
     ["aiBaseUrl", "aiApiKey", "aiModel", "aiSysPrompt"].forEach(id => {
       $(id)?.addEventListener("input", () => {
         aiSyncConfigFromInputs();
+        if (id === "aiModel" || id === "aiBaseUrl") renderAiModelDatalist();
         renderAiHeaderStatus();
       });
+    });
+    $("aiModelChips")?.addEventListener("click", e => {
+      const chip = e.target.closest(".ai-mchip[data-m]");
+      if (!chip) return;
+      const m = chip.dataset.m || "";
+      if ($("aiModel")) $("aiModel").value = m;
+      aiSyncConfigFromInputs();
+      renderAiModelDatalist();
+      renderAiHeaderStatus();
     });
     $("aiTemp")?.addEventListener("input", e => {
       const val = Number(e.target.value) || 0;
@@ -17117,22 +17194,24 @@ ${slides.join("\n")}
 
   async function boot() {
     try { setUiScale(localStorage.getItem("is_ui_scale") || "std", true); } catch {}
+    await loadStationConfig();
+    cs.meta.model = getStationDefaultModel();
     wireAll();
     setSaveStatus("idle", "就绪");
     renderAll();
     resetUndoHistory("初始状态");
     if (bridge) {
-      const r = await bridgeRequest({ type: "ocrStatus" });
-      if (r && r.ok) cs.ocrStatus = { available: !!r.available, bundled: !!r.bundled, engineLabel: r.engineLabel, message: r.message };
       const ur = await bridgeRequest({ type: "updateGetState" });
       if (ur && ur.state) renderUpdateState(ur.state);
       const ws = await bridgeRequest({ type: "winGetState" });
       if (ws && ws.ok) applyWinMaximizedState(!!ws.maximized);
     }
     await loadAiConfig();
-    setOcrBusy(false);
     refreshRecentProjects();
-    window.InspectStudio = { cs, setEdStep, setUiScale, setLeftRot, autoDeskewBlueprintAsync, aiAutoPinBlueprintAsync, uprightNormToRawBlueprintUV, rawBlueprintUVToUprightNorm, renderUprightBlueprintForVlmAsync, renderAnnotatedShotForVlmAsync, focusLeftBlueprintForItem, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, exportAllDeliverablesBundleAsync, openExportMetaModal, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
+    if (!stationCfg.configured && !/[?&]skipSetup=1(?:&|$)/.test(location.search)) {
+      openStationModal({ firstLaunch: true, initialModel: getStationDefaultModel() });
+    }
+    window.InspectStudio = { cs, setEdStep, setUiScale, setLeftRot, autoDeskewBlueprintAsync, aiAutoPinBlueprintAsync, uprightNormToRawBlueprintUV, rawBlueprintUVToUprightNorm, renderUprightBlueprintForVlmAsync, renderAnnotatedShotForVlmAsync, focusLeftBlueprintForItem, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, exportAllDeliverablesBundleAsync, openExportMetaModal, openStationModal, saveStationConfig, getStationConfig: () => ({ ...stationCfg }), saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
   }
 
   boot();

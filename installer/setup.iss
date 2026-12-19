@@ -59,6 +59,9 @@ Name: "chinese"; MessagesFile: "lang\ChineseSimplified.isl"
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式（检测对照与交互报告）"; GroupDescription: "附加任务："; Flags: checkedonce
 
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\runtime"
+
 [Files]
 Source: "..\publish\win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "prereq\MicrosoftEdgeWebView2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not HasWebView2

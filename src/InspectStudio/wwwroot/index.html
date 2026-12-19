@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>检测对照与交互报告 · InspectStudio v2.0</title>
-<link rel="stylesheet" href="studio.css?v=2.0.4"/>
+<link rel="stylesheet" href="studio.css?v=2.0.5"/>
 </head>
 <body>
 <div class="app" id="app">
@@ -45,7 +45,7 @@
         <button type="button" class="top-tool-btn" id="btnUndo" title="撤销上一步操作 (Ctrl+Z)" disabled>↶ 撤销</button>
       </div>
       <div class="more-wrap" id="moreWrap">
-        <button type="button" class="top-tool-btn" id="btnMoreMenu" title="字号缩放、操作历史、OCR 状态、自动保存与检查更新">
+        <button type="button" class="top-tool-btn" id="btnMoreMenu" title="字号缩放、操作历史、本机设备、自动保存与检查更新">
           <span>更多 ⋯</span><i class="upd-dot" id="btnUpdateDot"></i>
         </button>
       </div>
@@ -206,7 +206,6 @@
                   <button type="button" class="mini-btn" id="btnBpRotR" title="图纸顺时针旋转 90°">↻</button>
                   <button type="button" class="mini-btn" id="btnBpAutoDeskew" title="自动检测竖拍/歪斜图纸并横向摆正">📐 自动摆正</button>
                   <button type="button" class="mini-btn accent" id="btnAiAutoPin" title="先自动摆正图纸，再联合实拍图与图纸识别产品并自动标点（Shift+点击可覆盖人工标点）">✦ AI 自动标点</button>
-                  <button type="button" class="mini-btn ok" id="btnRunOcrTop" title="纯本地 RapidOCR + PyMuPDF 离线识图">OCR</button>
                   <span id="pdfPager" style="display:none;align-items:center;gap:4px;">
                     <button type="button" class="mini-btn" id="pdfPrev">◀</button>
                     <span class="zoom-pill" id="pdfPageTxt">1/1</span>
@@ -221,7 +220,7 @@
               <div class="viewport" id="leftViewport">
                 <div class="empty-hint" id="leftEmpty">
                   <b>📐 拖入客户图纸（PDF / JPG / PNG）</b>
-                  <span>支持纯本地离线 RapidOCR 自动识表与红圈气泡提取</span>
+                  <span>支持 PDF / 图片图纸自动摆正与 AI 智能标点</span>
                 </div>
                 <div class="transform-layer" id="leftLayer" style="display:none;">
                   <img class="stage-img" id="leftImg" alt="客户图纸"/>
@@ -348,35 +347,14 @@
             </div>
           </div>
 
-          <!-- 2. 推荐检测机型：一级分类 + 二级子类 + 每种型号带实拍设备图卡片网格 -->
+          <!-- 2. 当前测试机台（固定设备于首次启动时设置，此处精简展示并支持按需更换） -->
           <div class="s3-block">
             <div class="s3-sec-hd">
-              <div class="s3-sec-lbl"><b>02</b><span>推荐设备</span></div>
-              <span class="eyebrow" id="modelCountEyebrow">18 MODELS</span>
+              <div class="s3-sec-lbl"><b>02</b><span>当前测试机台</span></div>
+              <button type="button" class="mini-btn" id="btnChangeStationModel" title="临时切换本次报告设备或修改本机固定默认机台">更换设备</button>
             </div>
-            <div class="model-cat-tabs" id="modelCatTabs" role="tablist" aria-label="设备大类选择">
-              <button type="button" class="mcat-btn on" data-series="sc">
-                <span class="mcat-thumb"><img src="assets/sc-machine.webp" alt="闪测仪"/></span>
-                <span class="mcat-meta"><span>闪测仪</span><em>12</em></span>
-              </button>
-              <button type="button" class="mcat-btn" data-series="ec">
-                <span class="mcat-thumb"><img src="assets/ec-machine.webp" alt="二次元"/></span>
-                <span class="mcat-meta"><span>二次元</span><em>4</em></span>
-              </button>
-              <button type="button" class="mcat-btn" data-series="spt">
-                <span class="mcat-thumb"><img src="assets/spt-machine.webp" class="spt-crop" alt="3D平台"/></span>
-                <span class="mcat-meta"><span>3D平台</span><em>2</em></span>
-              </button>
-            </div>
-            <div class="model-sub-tabs" id="modelSubTabs">
-              <button type="button" class="msub-btn on" data-sub="all">全部</button>
-              <button type="button" class="msub-btn" data-sub="std">桌面标准</button>
-              <button type="button" class="msub-btn" data-sub="g">正光升降 G</button>
-              <button type="button" class="msub-btn" data-sub="lw_floor">立卧 · 落地</button>
-            </div>
-            <div class="model-card-grid" id="modelCardGrid" role="listbox" aria-label="具体设备型号选择"></div>
             <input type="hidden" id="mModel"/>
-            <div class="model-spec-brief" id="modelSpecBrief"></div>
+            <div class="s3-station-card" id="s3StationCard"></div>
           </div>
 
           <!-- 3. 更多选填项默认折叠，同时提供方案与 H5 专属选项 -->
@@ -584,8 +562,9 @@
                 <label for="aiModel">模型名称（Model）</label>
                 <button type="button" class="ai-inline-act" id="aiFetchModelsBtn" title="从 /models 接口拉取可用模型">↻ 拉取模型列表</button>
               </div>
-              <input type="text" id="aiModel" list="aiModelDatalist" placeholder="deepseek-chat / qwen-plus / gpt-4o-mini" autocomplete="off" spellcheck="false"/>
+              <input type="text" id="aiModel" list="aiModelDatalist" placeholder="deepseek-flash / deepseek-chat / qwen-vl-max / gpt-4.1" autocomplete="off" spellcheck="false"/>
               <datalist id="aiModelDatalist"></datalist>
+              <div class="ai-model-chips" id="aiModelChips" aria-label="快捷选择模型"></div>
             </div>
 
             <details class="ai-adv" id="aiAdvDetails">
@@ -636,7 +615,7 @@
 </div>
 
 <!-- ======================================================================
-     顶栏「更多 ⋯」弹出菜单（字号缩放 + 重做 + 历史 + OCR + 自动保存 + 更新）
+     顶栏「更多 ⋯」弹出菜单（字号缩放 + 重做 + 历史 + 自动保存 + 本机设备 + 更新）
      ====================================================================== -->
 <div class="popover more-pop" id="moreMenuPop" role="menu" aria-label="更多设置与状态">
   <div class="more-scale-row">
@@ -650,9 +629,9 @@
   <button type="button" class="more-row" id="btnRedo" disabled><span>↷ 重做操作</span><span class="more-meta">Ctrl+Y</span></button>
   <button type="button" class="more-row" id="btnEditHist"><span>🕒 编辑操作历史记录</span><span class="more-meta"><span id="editHistCnt">0</span> 步</span></button>
   <button type="button" class="more-row" id="savePill"><span>💾 自动保存状态</span><span class="more-meta"><i class="save-dot" id="saveDot"></i><span id="saveState">就绪</span></span></button>
-  <div class="more-row is-static"><span>🔍 离线 OCR 引擎</span><span class="ocr-pill" id="ocrPill">检测离线 OCR…</span></div>
   <div class="more-sep"></div>
   <button type="button" class="more-row" id="btnMoreDemo"><span>⚡ 载入双面演示样例</span><span class="more-meta">示例</span></button>
+  <button type="button" class="more-row" id="btnStationCfg"><span>🖥 本机固定测试设备</span><span class="more-meta mono" id="moreStationMeta">未绑定</span></button>
   <button type="button" class="more-row" id="btnUpdate"><span><span id="btnUpdateIco">↻</span> 检查软件更新</span><span class="more-meta" id="moreUpdMeta">v2.0</span></button>
 </div>
 
@@ -735,7 +714,6 @@
   <div class="pop-foot" style="flex-wrap:wrap;">
     <button type="button" class="mini-btn accent" id="bmPick">📁 从文件夹选图纸</button>
     <button type="button" class="mini-btn" id="bmCap">📷 截屏图纸</button>
-    <button type="button" class="mini-btn ok" id="bmOcr">🔍 离线OCR识图</button>
     <button type="button" class="mini-btn" id="bmClear" style="display:none;color:var(--ng);">清空图纸</button>
   </div>
 </div>
@@ -789,27 +767,46 @@
   </div>
 </div>
 
-<!-- 离线图纸 OCR 复核弹窗 -->
-<div class="modal" id="reviewModal">
-  <div class="dialog review-dialog">
-    <div class="rd-head">
-      <div>
-        <h3 id="rdTitle" style="margin:0;">图纸离线识别复核</h3>
-        <div id="rdSub" class="rd-sub"></div>
+<!-- 首次打开 / 本机固定测试设备设置弹窗 -->
+<div class="modal" id="stationModal" role="dialog" aria-modal="true" aria-labelledby="stationModalTitle">
+  <div class="dialog station-dialog">
+    <div class="st-head">
+      <div class="st-head-l">
+        <span class="eyebrow" id="stationModalEyebrow">STATION SETUP / 首次初始化</span>
+        <h3 id="stationModalTitle">设置本机固定测试设备</h3>
+        <p id="stationModalSub">本软件安装于检测仪器电脑端，设定当前机台型号后，每次测完出方案 / PPT 将自动默认该设备（后续可在「更多 ⋯」或导出页随时调整）。</p>
       </div>
-      <button type="button" class="btn btn-ghost btn-sm" id="rdClose">✕</button>
+      <button type="button" class="ib" id="stationCloseBtn" title="关闭">✕</button>
     </div>
-    <div class="rd-body">
-      <table class="rd-table">
-        <thead><tr><th style="width:52px;">序号</th><th style="width:150px;">原图局部切片</th><th>名称/符号</th><th>视图</th><th>名义值</th><th>上公差</th><th>下公差</th><th>置信/说明</th></tr></thead>
-        <tbody id="rdTbody"></tbody>
-      </table>
+    <div class="st-body">
+      <div class="model-cat-tabs" id="modelCatTabs" role="tablist" aria-label="设备大类选择">
+        <button type="button" class="mcat-btn on" data-series="sc">
+          <span class="mcat-thumb"><img src="assets/sc-machine.webp" alt="闪测仪"/></span>
+          <span class="mcat-meta"><span>闪测仪</span><em>12</em></span>
+        </button>
+        <button type="button" class="mcat-btn" data-series="ec">
+          <span class="mcat-thumb"><img src="assets/ec-machine.webp" alt="二次元"/></span>
+          <span class="mcat-meta"><span>二次元</span><em>4</em></span>
+        </button>
+        <button type="button" class="mcat-btn" data-series="spt">
+          <span class="mcat-thumb"><img src="assets/spt-machine.webp" class="spt-crop" alt="3D平台"/></span>
+          <span class="mcat-meta"><span>3D平台</span><em>2</em></span>
+        </button>
+      </div>
+      <div class="model-sub-tabs" id="modelSubTabs">
+        <button type="button" class="msub-btn on" data-sub="all">全部</button>
+        <button type="button" class="msub-btn" data-sub="std">桌面标准</button>
+        <button type="button" class="msub-btn" data-sub="g">正光升降 G</button>
+        <button type="button" class="msub-btn" data-sub="lw_floor">立卧 · 落地</button>
+      </div>
+      <div class="model-card-grid station-grid" id="modelCardGrid" role="listbox" aria-label="具体设备型号选择"></div>
+      <div class="model-spec-brief" id="modelSpecBrief"></div>
     </div>
-    <div class="rd-foot">
-      <span class="rd-sub">纯本地 RapidOCR + PyMuPDF 离线解析 · 应用到当前测量面</span>
-      <div style="display:flex;gap:10px;">
-        <button type="button" class="btn btn-outline btn-sm" id="rdCancel">取消</button>
-        <button type="button" class="btn btn-primary btn-sm" id="rdApply">确认应用</button>
+    <div class="st-foot">
+      <span class="st-foot-hint mono" id="stationFootHint">选定后自动保存在本机，下次打开直接生效</span>
+      <div class="st-foot-acts">
+        <button type="button" class="btn btn-outline btn-sm" id="stationApplyOnceBtn" style="display:none;">仅本次报告使用</button>
+        <button type="button" class="btn btn-primary btn-sm" id="stationSaveDefaultBtn">设为本机固定测试机台</button>
       </div>
     </div>
   </div>
@@ -936,6 +933,6 @@
 <input type="file" id="inSamplePhoto" accept="image/*,.bmp,.tif,.tiff" hidden/>
 
 <div class="toast" id="toast"></div>
-<script src="studio.js?v=2.0.4"></script>
+<script src="studio.js?v=2.0.5"></script>
 </body>
 </html>

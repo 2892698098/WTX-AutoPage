@@ -9,14 +9,6 @@ using DocumentFormat.OpenXml.Spreadsheet;
 
 namespace InspectStudio.Services;
 
-public sealed record OcrRuntimeStatus(
-    bool Available,
-    bool Bundled,
-    string PythonPath,
-    string ScriptPath,
-    string EngineLabel,
-    string Message);
-
 public sealed record SpreadsheetResult(
     bool Ok,
     string FileName,
@@ -27,12 +19,48 @@ public sealed record SpreadsheetResult(
     string Message);
 
 /// <summary>
-/// 纯本地离线图纸解析（内置 Python 3.12 + PyMuPDF + OpenCV + RapidOCR-ONNXRuntime）
-/// 及零外部依赖的本地 Excel (.xlsx) / CSV / TSV 表格读取。
+/// 零外部依赖的本地图纸 PDF 渲染（Windows 原生 WinRT Windows.Data.Pdf）
+/// 及纯 C# 本地 Excel (.xlsx) / CSV / TSV 表格读取（已移除 Python/RapidOCR 运行时，大幅瘦身）。
 /// </summary>
 public static class DrawingOcrService
 {
     private static readonly Regex CellColRegex = new("^[A-Za-z]+", RegexOptions.Compiled);
+
+    private static readonly string PdfRenderScriptBase64 = Convert.ToBase64String(Encoding.Unicode.GetBytes("""
+        $ErrorActionPreference = 'Stop'
+        $pdfPath = $env:IS_PDF_IN
+        $outPng = $env:IS_PDF_OUT
+        $reqPage = 0
+        [void][int]::TryParse($env:IS_PDF_PAGE, [ref]$reqPage)
+        Add-Type -AssemblyName System.Runtime.WindowsRuntime
+        $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+        $asTaskAction  = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' })[0]
+        function AwaitOp($op, $resType) { $m = $asTaskGeneric.MakeGenericMethod($resType); $t = $m.Invoke($null, @($op)); $t.Wait(); return $t.Result }
+        function AwaitAct($act) { $t = $asTaskAction.Invoke($null, @($act)); $t.Wait() }
+        $sf = AwaitOp ([Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime]::GetFileFromPathAsync($pdfPath)) ([Windows.Storage.StorageFile])
+        $doc = AwaitOp ([Windows.Data.Pdf.PdfDocument, Windows.Data.Pdf, ContentType=WindowsRuntime]::LoadFromFileAsync($sf)) ([Windows.Data.Pdf.PdfDocument])
+        $pages = [int]$doc.PageCount
+        if ($pages -le 0) { throw 'PDF 不包含可渲染页面' }
+        $idx = [Math]::Max(0, [Math]::Min($pages - 1, $reqPage))
+        $page = $doc.GetPage([uint32]$idx)
+        try {
+            $opts = [Windows.Data.Pdf.PdfPageRenderOptions, Windows.Data.Pdf, ContentType=WindowsRuntime]::new()
+            $maxDim = [Math]::Max($page.Size.Width, $page.Size.Height)
+            $scale = if ($maxDim -gt 0) { [Math]::Min(2200.0 / $maxDim, 2.5) } else { 2.0 }
+            $dw = [uint32][Math]::Max(1, [Math]::Round($page.Size.Width * $scale))
+            $dh = [uint32][Math]::Max(1, [Math]::Round($page.Size.Height * $scale))
+            $opts.DestinationWidth = $dw
+            $opts.DestinationHeight = $dh
+            $stream = [Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType=WindowsRuntime]::new()
+            try {
+                AwaitAct ($page.RenderToStreamAsync($stream, $opts))
+                $netStream = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)
+                $fs = [System.IO.File]::Create($outPng)
+                try { $netStream.CopyTo($fs) } finally { $fs.Dispose(); $netStream.Dispose() }
+            } finally { $stream.Dispose() }
+            Write-Output "PAGES=$pages;W=$dw;H=$dh"
+        } finally { $page.Dispose() }
+        """));
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern int MultiByteToWideChar(
@@ -43,140 +71,54 @@ public static class DrawingOcrService
         [Out] char[]? lpWideCharStr,
         int cchWideChar);
 
-    public static OcrRuntimeStatus GetStatus()
-    {
-        string baseDir = AppContext.BaseDirectory;
-        string bundledDir = Path.Combine(baseDir, "runtime", "ocr-python");
-        string bundledPy = Path.Combine(bundledDir, "python.exe");
-        string bundledCli = Path.Combine(bundledDir, "ocr_cli.py");
-
-        if (File.Exists(bundledPy) && File.Exists(bundledCli))
-        {
-            return new OcrRuntimeStatus(
-                Available: true,
-                Bundled: true,
-                PythonPath: bundledPy,
-                ScriptPath: bundledCli,
-                EngineLabel: "内置离线 RapidOCR + PyMuPDF",
-                Message: "已就绪（随软件内置，100% 本地离线）");
-        }
-
-        string? script = FindFallbackScript(baseDir);
-        string? sysPy = FindSystemPython();
-        if (script != null && sysPy != null)
-        {
-            return new OcrRuntimeStatus(
-                Available: true,
-                Bundled: false,
-                PythonPath: sysPy,
-                ScriptPath: script,
-                EngineLabel: "本机 Python + RapidOCR",
-                Message: "已检测到本机离线识别环境");
-        }
-
-        return new OcrRuntimeStatus(
-            Available: false,
-            Bundled: false,
-            PythonPath: "",
-            ScriptPath: script ?? "",
-            EngineLabel: "手动标点模式",
-            Message: "未检测到内置 runtime\\ocr-python，可直接手动点选对照标注或导入实测表");
-    }
-
-    private static string? FindFallbackScript(string baseDir)
-    {
-        var candidates = new[]
-        {
-            Path.Combine(baseDir, "runtime", "ocr-python", "ocr_cli.py"),
-            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "runtime", "ocr-python", "ocr_cli.py")),
-            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "..", "src", "InspectStudio", "runtime", "ocr-python", "ocr_cli.py"))
-        };
-        return candidates.FirstOrDefault(File.Exists);
-    }
-
-    private static string? FindSystemPython()
-    {
-        string? pathEnv = Environment.GetEnvironmentVariable("PATH");
-        if (string.IsNullOrWhiteSpace(pathEnv)) return null;
-        foreach (string exe in new[] { "py.exe", "python.exe" })
-        {
-            foreach (string dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            {
-                try
-                {
-                    string full = Path.Combine(dir.Trim(), exe);
-                    if (File.Exists(full)) return full;
-                }
-                catch { }
-            }
-        }
-        return null;
-    }
-
-    public static async Task<string> ParseDrawingAsync(
+    public static async Task<string> RenderPdfPageAsync(
         string filePath,
-        bool renderOnly = false,
         int page = 0,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
-            return JsonError("找不到图纸文件：" + filePath);
+            return JsonError("找不到 PDF 图纸文件：" + filePath);
 
-        var status = GetStatus();
-        if (!status.Available)
-            return JsonError(status.Message);
-
-        string tempOut = Path.Combine(
-            Path.GetTempPath(),
-            "InspectStudio",
-            $"ocr-{Guid.NewGuid():N}.json");
-        Directory.CreateDirectory(Path.GetDirectoryName(tempOut)!);
+        string tempDir = Path.Combine(Path.GetTempPath(), "InspectStudio", "pdf-render");
+        Directory.CreateDirectory(tempDir);
+        string tempPng = Path.Combine(tempDir, $"page-{Guid.NewGuid():N}.png");
 
         try
         {
+            string psExe = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System),
+                "WindowsPowerShell", "v1.0", "powershell.exe");
+            if (!File.Exists(psExe)) psExe = "powershell.exe";
+
             var psi = new ProcessStartInfo
             {
-                FileName = status.PythonPath,
+                FileName = psExe,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
-                WorkingDirectory = Path.GetDirectoryName(status.ScriptPath) ?? AppContext.BaseDirectory
             };
-
-            bool isPyLauncher = string.Equals(Path.GetFileName(status.PythonPath), "py.exe", StringComparison.OrdinalIgnoreCase);
-            if (isPyLauncher) psi.ArgumentList.Add("-3");
-            psi.ArgumentList.Add(status.ScriptPath);
-            psi.ArgumentList.Add("--input");
-            psi.ArgumentList.Add(filePath);
-            psi.ArgumentList.Add("--mode");
-            psi.ArgumentList.Add(renderOnly ? "render" : "parse");
-            psi.ArgumentList.Add("--page");
-            psi.ArgumentList.Add(Math.Max(0, page).ToString());
-            psi.ArgumentList.Add("--out-json");
-            psi.ArgumentList.Add(tempOut);
-
-            psi.Environment["PYTHONUTF8"] = "1";
-            psi.Environment["PYTHONIOENCODING"] = "utf-8";
-            if (status.Bundled)
-            {
-                string pyHome = Path.GetDirectoryName(status.PythonPath)!;
-                psi.Environment["PYTHONHOME"] = pyHome;
-                psi.Environment["PYTHONNOUSERSITE"] = "1";
-                psi.Environment["PYTHONPATH"] = "";
-            }
+            psi.ArgumentList.Add("-NoProfile");
+            psi.ArgumentList.Add("-NonInteractive");
+            psi.ArgumentList.Add("-WindowStyle");
+            psi.ArgumentList.Add("Hidden");
+            psi.ArgumentList.Add("-EncodedCommand");
+            psi.ArgumentList.Add(PdfRenderScriptBase64);
+            psi.Environment["IS_PDF_IN"] = Path.GetFullPath(filePath);
+            psi.Environment["IS_PDF_PAGE"] = Math.Max(0, page).ToString();
+            psi.Environment["IS_PDF_OUT"] = tempPng;
 
             using var proc = Process.Start(psi);
             if (proc == null)
-                return JsonError("无法启动本地图纸识别进程");
+                return JsonError("无法启动 Windows 原生 PDF 渲染进程");
 
             var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
             var stderrTask = proc.StandardError.ReadToEndAsync(ct);
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(renderOnly ? 30_000 : 120_000);
+            timeoutCts.CancelAfter(30_000);
 
             try
             {
@@ -185,41 +127,50 @@ public static class DrawingOcrService
             catch (OperationCanceledException)
             {
                 try { proc.Kill(entireProcessTree: true); } catch { }
-                return JsonError(renderOnly ? "PDF 渲染超时（>30 秒）" : "图纸离线 OCR 超时（>120 秒），建议裁剪后重试或直接手动标点");
+                return JsonError("PDF 渲染超时（>30 秒），建议将图纸导出为 PNG/JPG 后重试");
             }
 
-            string stderr = (await stderrTask).Trim();
             string stdout = (await stdoutTask).Trim();
+            string stderr = (await stderrTask).Trim();
 
-            if (File.Exists(tempOut))
-            {
-                string json = await File.ReadAllTextAsync(tempOut, Encoding.UTF8, ct);
-                if (!string.IsNullOrWhiteSpace(json)) return json;
-            }
-
-            if (proc.ExitCode != 0)
+            if (proc.ExitCode != 0 || !File.Exists(tempPng))
             {
                 string detail = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
-                if (detail.Length > 400) detail = detail[^400..];
-                return JsonError($"本地图纸识别返回错误（exit {proc.ExitCode}）：{detail}");
+                if (detail.Length > 360) detail = detail[^360..];
+                return JsonError($"PDF 渲染失败：{detail}");
             }
 
-            return !string.IsNullOrWhiteSpace(stdout) ? stdout : JsonError("识别进程未返回结果");
+            int pages = 1, w = 0, h = 0;
+            var metaMatch = Regex.Match(stdout, @"PAGES=(\d+);W=(\d+);H=(\d+)");
+            if (metaMatch.Success)
+            {
+                int.TryParse(metaMatch.Groups[1].Value, out pages);
+                int.TryParse(metaMatch.Groups[2].Value, out w);
+                int.TryParse(metaMatch.Groups[3].Value, out h);
+            }
+
+            byte[] pngBytes = await File.ReadAllBytesAsync(tempPng, ct);
+            string dataUri = "data:image/png;base64," + Convert.ToBase64String(pngBytes);
+            return JsonSerializer.Serialize(new
+            {
+                ok = true,
+                preview_uri = dataUri,
+                source_meta = new { pdf_pages = pages, width = w, height = h }
+            });
         }
         catch (Exception ex)
         {
-            return JsonError("调用本地图纸识别失败：" + ex.Message);
+            return JsonError("调用 Windows 原生 PDF 渲染失败：" + ex.Message);
         }
         finally
         {
-            try { if (File.Exists(tempOut)) File.Delete(tempOut); } catch { }
+            try { if (File.Exists(tempPng)) File.Delete(tempPng); } catch { }
         }
     }
 
-    public static async Task<string> ParseBase64DrawingAsync(
+    public static async Task<string> RenderPdfBase64PageAsync(
         string filename,
         string dataBase64,
-        bool renderOnly = false,
         int page = 0,
         CancellationToken ct = default)
     {
@@ -233,20 +184,22 @@ public static class DrawingOcrService
         catch { return JsonError("Base64 数据解码失败"); }
 
         string ext = Path.GetExtension(filename ?? "").ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(ext)) ext = ".png";
+        if (string.IsNullOrWhiteSpace(ext)) ext = ".pdf";
+        if (ext != ".pdf")
+            return JsonError("仅 PDF 图纸需调用原生渲染，图片文件可直接载入");
 
-        string tempDir = Path.Combine(Path.GetTempPath(), "InspectStudio", "ocr-uploads");
+        string tempDir = Path.Combine(Path.GetTempPath(), "InspectStudio", "pdf-uploads");
         Directory.CreateDirectory(tempDir);
         string safeBase = string.Concat(
             Path.GetFileNameWithoutExtension(filename ?? "drawing")
                 .Split(Path.GetInvalidFileNameChars()));
         if (string.IsNullOrWhiteSpace(safeBase)) safeBase = "drawing";
-        string tempFile = Path.Combine(tempDir, $"{safeBase}_{Guid.NewGuid():N}{ext}");
+        string tempFile = Path.Combine(tempDir, $"{safeBase}_{Guid.NewGuid():N}.pdf");
 
         try
         {
             await File.WriteAllBytesAsync(tempFile, bytes, ct);
-            return await ParseDrawingAsync(tempFile, renderOnly, page, ct);
+            return await RenderPdfPageAsync(tempFile, page, ct);
         }
         finally
         {
@@ -279,7 +232,7 @@ public static class DrawingOcrService
 
             if (ext == ".xls")
                 return new SpreadsheetResult(false, fileName ?? "table.xls", "", 0, 0, "",
-                    "旧版二进制 .xls 请另存为 .xlsx 或 .csv，或在 Excel 中复制后直接点悬浮窗「粘贴表」");
+                    "旧版二进制 .xls 请另存为 .xlsx 或 .csv，或在 Excel 中复制后直接按 Ctrl+V 粘贴表格");
 
             string text = DecodeTextSmart(bytes);
             var lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);

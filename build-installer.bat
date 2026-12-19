@@ -25,7 +25,6 @@ move /y "%OUTDIR%\InspectStudio-Setup-2.0.0" release\ >nul || goto :err
 echo [3/3] verify output
 if not exist publish\win-x64\InspectStudio.exe goto :err
 if not exist publish\win-x64\wwwroot\index.html goto :err
-if not exist publish\win-x64\runtime\ocr-python\python.exe goto :err
 echo DONE: release\InspectStudio-Setup-2.0.0
 exit /b 0
 

@@ -81,7 +81,7 @@ public sealed class AiChatService : IDisposable
         public string Provider { get; set; } = "deepseek";
         public string BaseUrl { get; set; } = "https://api.deepseek.com/v1";
         public string ApiKeyEnc { get; set; } = "";
-        public string Model { get; set; } = "deepseek-chat";
+        public string Model { get; set; } = "deepseek-flash";
         public string SystemPrompt { get; set; } = "";
         public double Temperature { get; set; } = 0.4;
         public bool AttachContext { get; set; } = true;
@@ -208,9 +208,27 @@ public sealed class AiChatService : IDisposable
         return ub.Uri.ToString();
     }
 
+    private static readonly Regex DeepSeekFlashAliasRx = new(
+        @"^deepseek[\s_-]*(?:v?4(?:\.1)?[\s_-]*flash|flash[\s_-]*v?4(?:\.1)?)$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static string NormalizeModelId(string? baseUrl, string? model)
+    {
+        string m = (model ?? "").Trim();
+        if (string.IsNullOrEmpty(m)) return m;
+        if (!string.IsNullOrWhiteSpace(baseUrl) &&
+            baseUrl.Contains("api.deepseek.com", StringComparison.OrdinalIgnoreCase) &&
+            DeepSeekFlashAliasRx.IsMatch(m))
+        {
+            return "deepseek-flash";
+        }
+        return m;
+    }
+
     public async Task<AiTestResult> TestConnectionAsync(AiConfigDto? overrideCfg, CancellationToken outerCt = default)
     {
         var cfg = MergeWithSaved(overrideCfg);
+        cfg = cfg with { Model = NormalizeModelId(cfg.BaseUrl, cfg.Model) };
         if (string.Equals(cfg.Provider, "offline", StringComparison.OrdinalIgnoreCase))
             return new AiTestResult(true, 1, "local://offline", "内置计量规则引擎", "本地离线计量快诊已就绪（免 API Key）");
 
@@ -381,35 +399,57 @@ public sealed class AiChatService : IDisposable
         try
         {
             string endpoint = BuildChatEndpoint(cfg.BaseUrl);
-            if (string.IsNullOrWhiteSpace(cfg.Model))
+            string resolvedModel = NormalizeModelId(cfg.BaseUrl, cfg.Model);
+            if (string.IsNullOrWhiteSpace(resolvedModel))
             {
                 onError(chatId, "请先在「API 设置」中填写模型名称（Model）");
                 return;
             }
 
-            string reqBody;
-            using (var ms = new MemoryStream())
+            string BuildBody(bool includeTemp)
             {
+                using var ms = new MemoryStream();
                 using (var w = new Utf8JsonWriter(ms))
                 {
                     w.WriteStartObject();
-                    w.WriteString("model", cfg.Model);
-                    if (!IsReasoningModel(cfg.Model))
+                    w.WriteString("model", resolvedModel);
+                    if (includeTemp)
                         w.WriteNumber("temperature", Math.Clamp(cfg.Temperature, 0.0, 2.0));
                     w.WriteBoolean("stream", true);
                     w.WritePropertyName("messages");
                     w.WriteRawValue(string.IsNullOrWhiteSpace(messagesRawJson) ? "[]" : messagesRawJson);
                     w.WriteEndObject();
                 }
-                reqBody = Encoding.UTF8.GetString(ms.ToArray());
+                return Encoding.UTF8.GetString(ms.ToArray());
             }
 
-            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
-            ApplyAuthHeaders(req, cfg.ApiKey);
-            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-            req.Content = new StringContent(reqBody, Encoding.UTF8, "application/json");
+            bool sendTemp = !IsReasoningModel(resolvedModel);
+            async Task<HttpResponseMessage> PostStreamOnceAsync(bool includeTemp)
+            {
+                var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                ApplyAuthHeaders(req, cfg.ApiKey);
+                req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+                req.Content = new StringContent(BuildBody(includeTemp), Encoding.UTF8, "application/json");
+                return await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+            }
 
-            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+            var resp = await PostStreamOnceAsync(sendTemp);
+            if (!resp.IsSuccessStatusCode && (int)resp.StatusCode == 400 && sendTemp)
+            {
+                string errBody = await resp.Content.ReadAsStringAsync(ct);
+                if (errBody.Contains("temperature", StringComparison.OrdinalIgnoreCase))
+                {
+                    resp.Dispose();
+                    resp = await PostStreamOnceAsync(false);
+                }
+                else
+                {
+                    resp.Dispose();
+                    onError(chatId, ExtractErrorMessage(errBody, 400));
+                    return;
+                }
+            }
+            using var respGuard = resp;
             if (!resp.IsSuccessStatusCode)
             {
                 string errBody = await resp.Content.ReadAsStringAsync(ct);

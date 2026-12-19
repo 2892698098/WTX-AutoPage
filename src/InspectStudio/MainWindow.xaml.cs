@@ -252,20 +252,25 @@ public partial class MainWindow : Window
 
             switch (type)
             {
-                case "ocrStatus":
+                case "stationGetConfig":
                 {
-                    var st = DrawingOcrService.GetStatus();
-                    reply = Serialize(new { ok = true, available = st.Available, bundled = st.Bundled, engineLabel = st.EngineLabel, message = st.Message });
+                    reply = Serialize(LoadStationConfig());
+                    break;
+                }
+                case "stationSaveConfig":
+                {
+                    string model = Str(root, "defaultModel");
+                    reply = Serialize(SaveStationConfig(model));
                     break;
                 }
                 case "parseDrawing":
+                case "renderPdfPage":
                 {
                     string reqPath = Str(root, "path");
                     string reqFile = Str(root, "filename");
                     string reqB64 = Str(root, "dataBase64");
-                    bool renderOnly = Flag(root, "renderOnly");
                     int page = Num(root, "page");
-                    _ = HandleParseDrawingAsync(reqId, reqPath, reqFile, reqB64, renderOnly, page);
+                    _ = HandleRenderPdfPageAsync(reqId, reqPath, reqFile, reqB64, page);
                     return;
                 }
                 case "parseSpreadsheet":
@@ -641,32 +646,88 @@ public partial class MainWindow : Window
         return snap.Phase is "available" or "up_to_date" ? 0 : 2;
     }
 
-    private async Task HandleParseDrawingAsync(string reqId, string pathOrSrc, string filename, string dataBase64, bool renderOnly, int page)
+    private sealed class StationConfigData
+    {
+        public bool Configured { get; set; }
+        public string DefaultModel { get; set; } = "JX-SCC100X80-19X16";
+        public string ConfiguredAt { get; set; } = "";
+    }
+
+    private static string StationConfigPath => Path.Combine(App.DataDirectory, "station_config.json");
+
+    private static object LoadStationConfig()
+    {
+        try
+        {
+            if (File.Exists(StationConfigPath))
+            {
+                var raw = File.ReadAllText(StationConfigPath, Encoding.UTF8);
+                var cfg = JsonSerializer.Deserialize<StationConfigData>(raw, WebJson);
+                if (cfg != null)
+                {
+                    return new
+                    {
+                        ok = true,
+                        configured = cfg.Configured,
+                        defaultModel = string.IsNullOrWhiteSpace(cfg.DefaultModel) ? "JX-SCC100X80-19X16" : cfg.DefaultModel,
+                        configuredAt = cfg.ConfiguredAt ?? ""
+                    };
+                }
+            }
+        }
+        catch { }
+        return new { ok = true, configured = false, defaultModel = "JX-SCC100X80-19X16", configuredAt = "" };
+    }
+
+    private static object SaveStationConfig(string defaultModel)
+    {
+        string model = string.IsNullOrWhiteSpace(defaultModel) ? "JX-SCC100X80-19X16" : defaultModel.Trim();
+        var cfg = new StationConfigData
+        {
+            Configured = true,
+            DefaultModel = model,
+            ConfiguredAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
+        };
+        try
+        {
+            Directory.CreateDirectory(App.DataDirectory);
+            string tmp = StationConfigPath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(cfg, new JsonSerializerOptions(WebJson) { WriteIndented = true }), new UTF8Encoding(false));
+            File.Move(tmp, StationConfigPath, overwrite: true);
+            return new { ok = true, configured = true, defaultModel = cfg.DefaultModel, configuredAt = cfg.ConfiguredAt };
+        }
+        catch (Exception ex)
+        {
+            return new { ok = false, message = "保存机台设置失败：" + ex.Message };
+        }
+    }
+
+    private async Task HandleRenderPdfPageAsync(string reqId, string pathOrSrc, string filename, string dataBase64, int page)
     {
         string resultJson;
         try
         {
             if (!string.IsNullOrWhiteSpace(dataBase64))
             {
-                resultJson = await Task.Run(() => DrawingOcrService.ParseBase64DrawingAsync(filename, dataBase64, renderOnly, page));
+                resultJson = await Task.Run(() => DrawingOcrService.RenderPdfBase64PageAsync(filename, dataBase64, page));
             }
             else if (!string.IsNullOrWhiteSpace(pathOrSrc))
             {
                 string? diskPath = ResolveLocalPath(pathOrSrc);
                 bool allowed = diskPath != null && (_allowedPaths.Contains(Path.GetFullPath(diskPath)) || IsInInbox(diskPath));
                 if (diskPath == null || !allowed || !File.Exists(diskPath))
-                    resultJson = Serialize(new { ok = false, message = "图纸路径不可访问或文件不存在" });
+                    resultJson = Serialize(new { ok = false, message = "PDF 图纸路径不可访问或文件不存在" });
                 else
-                    resultJson = await Task.Run(() => DrawingOcrService.ParseDrawingAsync(diskPath, renderOnly, page));
+                    resultJson = await Task.Run(() => DrawingOcrService.RenderPdfPageAsync(diskPath, page));
             }
             else
             {
-                resultJson = Serialize(new { ok = false, message = "未提供图纸文件或内容" });
+                resultJson = Serialize(new { ok = false, message = "未提供 PDF 图纸文件或内容" });
             }
         }
         catch (Exception ex)
         {
-            resultJson = Serialize(new { ok = false, message = "离线图纸识别异常：" + ex.Message });
+            resultJson = Serialize(new { ok = false, message = "PDF 渲染异常：" + ex.Message });
         }
         PostWebReply(reqId, resultJson);
     }
@@ -1015,7 +1076,7 @@ public partial class MainWindow : Window
                 {
                     string fullBp = Path.GetFullPath(bpPath);
                     newlyAllowed.Add(fullBp);
-                    string pdfJson = await DrawingOcrService.ParseDrawingAsync(fullBp, renderOnly: true, page: 0);
+                    string pdfJson = await DrawingOcrService.RenderPdfPageAsync(fullBp, page: 0);
                     using var doc = JsonDocument.Parse(pdfJson);
                     var r = doc.RootElement;
                     bool ok = r.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True;
@@ -1485,9 +1546,10 @@ public partial class MainWindow : Window
         if (File.Exists(js)) Ok("工作台引擎：" + js); else Fail("缺少工作台引擎：" + js);
         if (File.Exists(pptxTpl)) Ok("实验室方案母版：" + pptxTpl); else Fail("缺少实验室方案母版：" + pptxTpl);
 
-        var ocr = DrawingOcrService.GetStatus();
-        if (ocr.Available) Ok($"离线图纸 OCR：{ocr.EngineLabel}（{(ocr.Bundled ? "内置" : "系统")}：{ocr.PythonPath}）");
-        else Warn("离线图纸 OCR：" + ocr.Message);
+        Ok("PDF 图纸渲染：Windows 原生 WinRT PDF 引擎（零外部运行时，已瘦身）");
+        string legacyOcrDir = Path.Combine(AppContext.BaseDirectory, "runtime", "ocr-python");
+        if (!Directory.Exists(legacyOcrDir)) Ok("安装包瘦身校验：已移除 Python/OCR 运行时");
+        else Warn("检测到旧版残留目录：" + legacyOcrDir);
 
         try
         {

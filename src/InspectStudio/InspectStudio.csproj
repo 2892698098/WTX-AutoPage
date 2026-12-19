@@ -31,7 +31,6 @@
 
   <ItemGroup>
     <None Include="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="runtime\**" CopyToOutputDirectory="PreserveNewest" Condition="Exists('runtime')" />
   </ItemGroup>
 
 </Project>
