@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>检测对照与交互报告 · InspectStudio v2.0</title>
-<link rel="stylesheet" href="studio.css?v=2.0.0"/>
+<link rel="stylesheet" href="studio.css?v=2.0.1"/>
 </head>
 <body>
 <div class="app" id="app">
@@ -193,7 +193,7 @@
                   <button type="button" class="mini-btn" id="btnBpRotL" title="图纸逆时针旋转 90°">↺</button>
                   <button type="button" class="mini-btn" id="btnBpRotR" title="图纸顺时针旋转 90°">↻</button>
                   <button type="button" class="mini-btn" id="btnBpAutoDeskew" title="自动检测竖拍/歪斜图纸并横向摆正">📐 自动摆正</button>
-                  <button type="button" class="mini-btn accent" id="btnAiAutoPin" title="先自动摆正图纸，再调用视觉大模型识别图纸标注并自动落点">✦ AI 自动标点</button>
+                  <button type="button" class="mini-btn accent" id="btnAiAutoPin" title="先自动摆正图纸，再联合实拍图与图纸识别产品并自动标点（Shift+点击可覆盖人工标点）">✦ AI 自动标点</button>
                   <button type="button" class="mini-btn ok" id="btnRunOcrTop" title="纯本地 RapidOCR + PyMuPDF 离线识图">OCR</button>
                   <span id="pdfPager" style="display:none;align-items:center;gap:4px;">
                     <button type="button" class="mini-btn" id="pdfPrev">◀</button>
@@ -948,6 +948,6 @@
 <input type="file" id="inSamplePhoto" accept="image/*,.bmp,.tif,.tiff" hidden/>
 
 <div class="toast" id="toast"></div>
-<script src="studio.js?v=2.0.0"></script>
+<script src="studio.js?v=2.0.1"></script>
 </body>
 </html>

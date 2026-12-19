@@ -1893,8 +1893,25 @@
     };
   }
 
-  // 渲染已摆正图纸 + 0~1000 蓝色辅助标定网格，供多模态视觉大模型精准读取标注坐标
-  async function renderUprightBlueprintForVlmAsync(maxEdge = 1600) {
+  // 正向映射：原图未旋转归一化 (u,v) -> 摆正/旋转后图纸归一化 (nx,ny)
+  function rawBlueprintUVToUprightNorm(u, v, w = cs.left.w, h = cs.left.h, rotDeg = cs.left.rot, flipX = cs.left.flipX) {
+    const iw = Math.max(1, Number(w) || 1), ih = Math.max(1, Number(h) || 1);
+    const rad = (Number(rotDeg) || 0) * Math.PI / 180;
+    const c = Math.cos(rad), s = Math.sin(rad);
+    const bw = Math.abs(iw * c) + Math.abs(ih * s);
+    const bh = Math.abs(iw * s) + Math.abs(ih * c);
+    const x0 = (Number(u) - 0.5) * iw, y0 = (Number(v) - 0.5) * ih;
+    const x1 = flipX ? -x0 : x0;
+    const rx = x1 * c - y0 * s;
+    const ry = x1 * s + y0 * c;
+    return {
+      nx: clamp(0.5 + rx / Math.max(1, bw), 0, 1),
+      ny: clamp(0.5 + ry / Math.max(1, bh), 0, 1)
+    };
+  }
+
+  // 渲染已摆正图纸 + 四边 0~1000 蓝色标定网格与 50 刻度线，供多模态视觉大模型精准读取标注坐标
+  async function renderUprightBlueprintForVlmAsync(maxEdge = 1800) {
     const im = await loadHtmlImageAsync(cs.left.src);
     const iw = im.naturalWidth || cs.left.w || 1;
     const ih = im.naturalHeight || cs.left.h || 1;
@@ -1903,8 +1920,8 @@
     const bw = Math.abs(iw * c) + Math.abs(ih * s);
     const bh = Math.abs(iw * s) + Math.abs(ih * c);
     const sc = Math.min(1, maxEdge / Math.max(1, bw, bh));
-    const cw = Math.max(200, Math.round(bw * sc));
-    const ch = Math.max(200, Math.round(bh * sc));
+    const cw = Math.max(240, Math.round(bw * sc));
+    const ch = Math.max(240, Math.round(bh * sc));
     const cv = document.createElement("canvas");
     cv.width = cw; cv.height = ch;
     const ctx = cv.getContext("2d");
@@ -1917,31 +1934,250 @@
     ctx.drawImage(im, (-iw * sc) / 2, (-ih * sc) / 2, iw * sc, ih * sc);
     ctx.restore();
 
-    // 叠加 10×10 淡蓝坐标标定网格（0..1000），显著提高视觉大模型落点精度
+    // 四边 0..1000 标定网格 + 50 单位次级刻度
     ctx.save();
     ctx.strokeStyle = "rgba(11,95,255,0.16)";
     ctx.lineWidth = 1;
     ctx.font = "bold 13px Consolas, monospace";
-    for (let k = 1; k <= 9; k++) {
-      const gx = Math.round((cw * k) / 10) + 0.5;
-      const gy = Math.round((ch * k) / 10) + 0.5;
+    for (let k = 1; k <= 19; k++) {
+      const gx = Math.round((cw * k) / 20) + 0.5;
+      const gy = Math.round((ch * k) / 20) + 0.5;
+      if (k % 2 === 1) {
+        // 50 刻度边缘短线
+        ctx.strokeStyle = "rgba(11,95,255,0.45)";
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, 8); ctx.moveTo(gx, ch - 8); ctx.lineTo(gx, ch); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(8, gy); ctx.moveTo(cw - 8, gy); ctx.lineTo(cw, gy); ctx.stroke();
+        continue;
+      }
+      ctx.strokeStyle = "rgba(11,95,255,0.15)";
       ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, ch); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(cw, gy); ctx.stroke();
-      const lbl = String(k * 100);
-      ctx.fillStyle = "rgba(255,255,255,0.82)";
+      const lbl = String(k * 50);
+      ctx.fillStyle = "rgba(255,255,255,0.88)";
       ctx.fillRect(gx - 15, 2, 30, 16);
+      ctx.fillRect(gx - 15, ch - 18, 30, 16);
       ctx.fillRect(2, gy - 8, 30, 16);
+      ctx.fillRect(cw - 32, gy - 8, 30, 16);
       ctx.fillStyle = "#0b5fff";
       ctx.textAlign = "center"; ctx.textBaseline = "top";
       ctx.fillText(lbl, gx, 3);
+      ctx.textBaseline = "bottom";
+      ctx.fillText(lbl, gx, ch - 3);
       ctx.textAlign = "left"; ctx.textBaseline = "middle";
       ctx.fillText(lbl, 4, gy);
+      ctx.textAlign = "right";
+      ctx.fillText(lbl, cw - 4, gy);
     }
     ctx.restore();
-    return cv.toDataURL("image/jpeg", 0.86);
+    return cv.toDataURL("image/jpeg", 0.90);
   }
 
-  // 先自动摆正客户图纸，再调用多模态视觉大模型识别尺寸标注并自动在图纸上落点（绝不旋转右侧实拍图）
+  // 渲染紧裁切 + 高对比度分色编号标注的实拍产品图（图 2），让视觉大模型先看懂产品与每个测点的真实几何位置
+  async function renderAnnotatedShotForVlmAsync(view, maxEdge = 1280) {
+    if (!view?.right?.src) return { dataUrl: "", geomMeta: {} };
+    try {
+      const im = await loadHtmlImageAsync(view.right.src);
+      const sw = im.naturalWidth || view.right.w || 1;
+      const sh = im.naturalHeight || view.right.h || 1;
+      const jx = view.jx && !view.jx.isStageCoords && Array.isArray(view.jx.elements) && view.jx.elements.length ? view.jx : null;
+      const jxW = Math.max(1, jx?.refW || sw), jxH = Math.max(1, jx?.refH || sh);
+
+      let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+      const addUV = (u, vv) => {
+        if (!Number.isFinite(u) || !Number.isFinite(vv)) return;
+        u = clamp(u, 0, 1); vv = clamp(vv, 0, 1);
+        if (u < u0) u0 = u; if (u > u1) u1 = u;
+        if (vv < v0) v0 = vv; if (vv > v1) v1 = vv;
+      };
+      if (jx) {
+        for (const el of jx.elements) {
+          if (/Coordinates/i.test(el.type || "")) continue;
+          for (const pt of (el.points || [])) {
+            if ((el.type === "Circle" || el.type === "CircleArc") && (el.radius || 0) > 0) {
+              addUV((pt.x - el.radius) / jxW, (pt.y - el.radius) / jxH);
+              addUV((pt.x + el.radius) / jxW, (pt.y + el.radius) / jxH);
+            } else {
+              addUV(pt.x / jxW, pt.y / jxH);
+            }
+          }
+          if (el.cx != null && el.cy != null) addUV(el.cx / jxW, el.cy / jxH);
+        }
+      }
+      for (const it of (view.items || [])) {
+        const rp = it.rightPin;
+        if (!rp) continue;
+        if (rp.type === "line" && rp.u1 != null) {
+          addUV(rp.u1, rp.v1); addUV(rp.u2, rp.v2);
+          if (rp.a1u != null) { addUV(rp.a1u, rp.a1v); addUV(rp.a2u, rp.a2v); }
+        } else if (rp.u != null) {
+          addUV(rp.u, rp.v);
+        }
+      }
+
+      // 若无矢量或标点覆盖，尝试用背光暗剪影提取工件轮廓外框
+      if (!Number.isFinite(u0) || (u1 - u0) < 0.02 || (v1 - v0) < 0.02) {
+        const dw = 240, dh = Math.max(80, Math.round(sh * (dw / sw)));
+        const tcv = document.createElement("canvas");
+        tcv.width = dw; tcv.height = dh;
+        const tctx = tcv.getContext("2d");
+        tctx.drawImage(im, 0, 0, dw, dh);
+        const rgba = tctx.getImageData(0, 0, dw, dh).data;
+        let bx0 = dw, by0 = dh, bx1 = 0, by1 = 0, dcnt = 0;
+        for (let y = 4; y < dh - 4; y++) {
+          for (let x = 4; x < dw - 4; x++) {
+            const idx = (y * dw + x) * 4;
+            const lum = 0.299 * rgba[idx] + 0.587 * rgba[idx + 1] + 0.114 * rgba[idx + 2];
+            if (lum < 95) { dcnt++; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+          }
+        }
+        const frac = dcnt / (dw * dh);
+        if (dcnt > 40 && frac < 0.60 && bx1 > bx0 && by1 > by0) {
+          u0 = bx0 / dw; u1 = bx1 / dw; v0 = by0 / dh; v1 = by1 / dh;
+        } else {
+          u0 = 0; v0 = 0; u1 = 1; v1 = 1;
+        }
+      }
+
+      // 保留紧工件框用于计算每个测点的相对位置（左端/中左/中部/中右/右端 + 上/中/下）
+      const pu0 = u0, pv0 = v0, pu1 = u1, pv1 = v1;
+      const pSpanW = Math.max(0.05, pu1 - pu0);
+      const pSpanH = Math.max(0.05, pv1 - pv0);
+
+      // 扩展裁切框确保工件占图 2 约 75%~80%，且不裁掉编号徽标与尺寸延伸线
+      let padX = Math.max(0.06, pSpanW * 0.24);
+      let padY = Math.max(0.09, pSpanH * 0.42);
+      if (pSpanW / Math.max(0.01, pSpanH) > 2.2) padY = Math.max(padY, pSpanW * 0.26);
+      const cu0 = clamp(pu0 - padX, 0, 1), cv0 = clamp(pv0 - padY, 0, 1);
+      const cu1 = clamp(pu1 + padX, 0, 1), cv1 = clamp(pv1 + padY, 0, 1);
+      const srcX = cu0 * sw, srcY = cv0 * sh;
+      const srcW = Math.max(10, (cu1 - cu0) * sw), srcH = Math.max(10, (cv1 - cv0) * sh);
+
+      const barH = 34;
+      const sc = Math.min(2.2, maxEdge / Math.max(1, srcW, srcH + barH));
+      const dw = Math.max(400, Math.round(srcW * sc));
+      const dh = Math.max(240, Math.round(srcH * sc));
+      const cv = document.createElement("canvas");
+      cv.width = dw; cv.height = dh + barH;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#0d1116";
+      ctx.fillRect(0, 0, dw, barH);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 14px sans-serif";
+      ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      ctx.fillText("图2：闪测仪实拍产品及各编号实测位置（蓝=水平  橙=竖直  绿=圆孔/点  请对照图1主视图朝向映射）", 12, barH / 2);
+      ctx.drawImage(im, srcX, srcY, srcW, srcH, 0, barH, dw, dh);
+
+      const mapX = u => ((u * sw) - srcX) * (dw / srcW);
+      const mapY = vv => barH + ((vv * sh) - srcY) * (dh / srcH);
+      const mapJxX = x => (x * (sw / jxW) - srcX) * (dw / srcW);
+      const mapJxY = y => barH + (y * (sh / jxH) - srcY) * (dh / srcH);
+
+      // 淡化背景里未绑定圆弧轮廓，让核心测量几何清晰
+      if (jx) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(16,185,129,0.55)";
+        ctx.lineWidth = 1.6;
+        for (const el of jx.elements) {
+          if ((el.type === "Circle" || el.type === "CircleArc") && el.points?.length && (el.radius || 0) > 0) {
+            const rx = mapJxX(el.points[0].x), ry = mapJxY(el.points[0].y);
+            const rr = el.radius * ((sw / jxW) * (dw / srcW) + (sh / jxH) * (dh / srcH)) / 2;
+            ctx.beginPath(); ctx.arc(rx, ry, Math.max(2, rr), 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      const geomMeta = {};
+      const placedBadges = [];
+      allItemsWithView();
+      (view.items || []).forEach((it, idx) => {
+        const no = it.globalIndex || it.index || (idx + 1);
+        const rp = it.rightPin;
+        const jxEl = jx && it.jxId ? jx.elements.find(e => e.id === it.jxId) : null;
+        const isCircle = (jxEl && /Circle/i.test(jxEl.type || "")) || /直径|孔|圆|半径|Ø|φ|\bR\d/i.test(it.name || "");
+        let cx = null, cy = null, relU = null, relV = null;
+        let dirLabel = isCircle ? "圆孔/直径 (Circle)" : "点位特征";
+        let color = "#10b981";
+
+        if (rp && rp.type === "line" && rp.u1 != null && rp.u2 != null) {
+          const x1 = mapX(rp.u1), y1 = mapY(rp.v1), x2 = mapX(rp.u2), y2 = mapY(rp.v2);
+          const dxPx = Math.abs(x2 - x1), dyPx = Math.abs(y2 - y1);
+          if (dxPx > dyPx * 1.6) { color = "#0b5fff"; dirLabel = "水平方向间距 (Horizontal X)"; }
+          else if (dyPx > dxPx * 1.6) { color = "#f59e0b"; dirLabel = "竖直方向宽/高度 (Vertical Y)"; }
+          else { color = "#8b5cf6"; dirLabel = "斜向间距 (Diagonal)"; }
+          if (isCircle) { color = "#10b981"; dirLabel = "圆孔/直径 (Circle)"; }
+
+          ctx.save();
+          if (rp.a1u != null && rp.a2u != null) {
+            ctx.strokeStyle = color; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]); ctx.globalAlpha = 0.72;
+            ctx.beginPath();
+            ctx.moveTo(mapX(rp.a1u), mapY(rp.a1v)); ctx.lineTo(x1, y1);
+            ctx.moveTo(mapX(rp.a2u), mapY(rp.a2v)); ctx.lineTo(x2, y2);
+            ctx.stroke();
+            ctx.setLineDash([]); ctx.globalAlpha = 1;
+          }
+          ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4.6;
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          ctx.strokeStyle = color; ctx.lineWidth = 2.6;
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          for (const [ex, ey] of [[x1, y1], [x2, y2]]) {
+            ctx.fillStyle = color; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.arc(ex, ey, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          }
+          ctx.restore();
+          cx = (x1 + x2) / 2; cy = (y1 + y2) / 2;
+          relU = (rp.u1 + rp.u2) / 2; relV = (rp.v1 + rp.v2) / 2;
+        } else if (rp && rp.u != null && rp.v != null) {
+          cx = mapX(rp.u); cy = mapY(rp.v);
+          relU = rp.u; relV = rp.v;
+          ctx.save();
+          ctx.strokeStyle = "#10b981"; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        } else if (jxEl && jxEl.cx != null && jxEl.cy != null) {
+          cx = mapJxX(jxEl.cx); cy = mapJxY(jxEl.cy);
+          relU = jxEl.cx / jxW; relV = jxEl.cy / jxH;
+        }
+
+        if (relU != null && relV != null) {
+          const rxNorm = (relU - pu0) / pSpanW;
+          const ryNorm = (relV - pv0) / pSpanH;
+          const hPos = rxNorm < 0.22 ? "工件左端" : (rxNorm < 0.42 ? "工件中左" : (rxNorm <= 0.58 ? "工件中部" : (rxNorm <= 0.78 ? "工件中右" : "工件右端")));
+          const vPos = ryNorm < 0.34 ? "上部" : (ryNorm > 0.66 ? "下部" : "中部");
+          geomMeta[it.id] = { dirLabel, relPosLabel: `${hPos}${vPos}` };
+        } else {
+          geomMeta[it.id] = { dirLabel, relPosLabel: "未在实拍图标注" };
+        }
+
+        if (cx != null && cy != null) {
+          let bx = clamp(cx, 16, dw - 16), by = clamp(cy, barH + 16, dh + barH - 16);
+          for (let tries = 0; tries < 8; tries++) {
+            const hit = placedBadges.some(pb => Math.hypot(pb.x - bx, pb.y - by) < 23);
+            if (!hit) break;
+            const stepY = (tries % 2 === 0 ? -1 : 1) * (Math.floor(tries / 2) + 1) * 24;
+            by = clamp(cy + stepY, barH + 16, dh + barH - 16);
+            if (placedBadges.some(pb => Math.hypot(pb.x - bx, pb.y - by) < 23)) {
+              bx = clamp(cx + (tries % 2 === 0 ? 24 : -24), 16, dw - 16);
+            }
+          }
+          placedBadges.push({ x: bx, y: by });
+          ctx.save();
+          ctx.fillStyle = color; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(bx, by, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#ffffff"; ctx.font = "bold 12px Consolas, sans-serif";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(String(no), bx, by + 0.5);
+          ctx.restore();
+        }
+      });
+
+      return { dataUrl: cv.toDataURL("image/jpeg", 0.88), geomMeta };
+    } catch {
+      return { dataUrl: "", geomMeta: {} };
+    }
+  }
+
+  // 先自动摆正客户图纸，再联合「图1 摆正图纸 + 图2 实拍产品及 .jx 几何编号图」调用视觉大模型自动标点（绝不旋转右侧实拍图）
   async function aiAutoPinBlueprintAsync(opts = {}) {
     const v = activeView();
     if (!hasBlueprint()) { toast("请先载入左侧客户图纸后再执行 AI 自动标点"); return { ok: false, reason: "no_blueprint" }; }
@@ -1951,7 +2187,7 @@
     }
     const btn = $("btnAiAutoPin");
     const prevLabel = btn ? btn.textContent : "✦ AI 自动标点";
-    if (btn) { btn.disabled = true; btn.textContent = "摆正并识别中…"; }
+    if (btn) { btn.disabled = true; btn.textContent = "识图定位中…"; }
     try {
       // 阶段 1：若当前未手动旋转，先自动摆正图纸
       if (Math.abs(cs.left.rot || 0) < 0.5 && !opts.skipDeskew) {
@@ -1970,10 +2206,15 @@
         return { ok: false, reason: "need_vlm_config", rot: cs.left.rot || 0 };
       }
 
-      // 阶段 3：筛选待标点目标并渲染带 0..1000 网格的摆正图纸
-      const unbound = v.items.filter(it => !it.leftPin);
-      const targets = (!opts.overwrite && unbound.length > 0) ? unbound : v.items;
-      const imgDataUrl = await renderUprightBlueprintForVlmAsync(1600);
+      // 阶段 3：筛选目标项（保留人工修改过的标点，仅补全空项或重算之前的 AI 标点；Shift+点击可全量覆盖）
+      const aiOrEmpty = v.items.filter(it => !it.leftPin || it.leftPin.source === "ai");
+      const targets = (!opts.overwrite && aiOrEmpty.length > 0) ? aiOrEmpty : v.items;
+      const manualAnchors = v.items.filter(it => it.leftPin && it.leftPin.source !== "ai");
+
+      const [bpDataUrl, shotPack] = await Promise.all([
+        renderUprightBlueprintForVlmAsync(1800),
+        renderAnnotatedShotForVlmAsync(v, 1280)
+      ]);
       allItemsWithView();
       const itemLines = targets.map((it, idx) => {
         const no = it.globalIndex || it.index || (idx + 1);
@@ -1981,53 +2222,80 @@
           ? `${it.nom}${it.up != null && it.low != null ? ` (+${it.up}/${it.low})` : ""}`
           : "无标称值";
         const actStr = it.actual != null ? `${it.actual} ${it.unit || "mm"}` : "—";
-        return `#${no} | ${it.name || "未命名"} | 标称 ${nomStr} | 实测 ${actStr}`;
+        const gm = shotPack.geomMeta[it.id] || {};
+        const geomPart = (gm.dirLabel || gm.relPosLabel) ? ` | 几何: ${gm.dirLabel || "—"} · 位置: ${gm.relPosLabel || "—"}` : "";
+        return `#${no} | ${it.name || "未命名"}${geomPart} | 标称 ${nomStr} | 实测 ${actStr}`;
       }).join("\n");
 
+      const anchorLines = manualAnchors.length
+        ? "\n已知人工参考锚点（图1 0~1000 坐标系，仅供方向与比例参照）：\n" + manualAnchors.slice(0, 8).map(it => {
+            const p = it.leftPin;
+            const u = p.type === "line" ? (p.u1 + p.u2) / 2 : p.u;
+            const vv = p.type === "line" ? (p.v1 + p.v2) / 2 : p.v;
+            const up = rawBlueprintUVToUprightNorm(u, vv, cs.left.w, cs.left.h, cs.left.rot, cs.left.flipX);
+            return `- #${it.globalIndex || it.index} ${it.name || ""} ≈ (${Math.round(up.nx * 1000)}, ${Math.round(up.ny * 1000)})`;
+          }).join("\n")
+        : "";
+
+      const hasDual = !!shotPack.dataUrl;
       const prompt = [
-        "你是精密工程图纸标注识别专家。图片是已横向摆正的工程图纸，四周与内部已叠加 0~1000 的淡蓝色参考坐标网格（左上角为 (0,0)，右下角为 (1000,1000)）。",
-        "请根据下方检测项清单，优先通过气泡序号、标称值+公差、或特征名称，逐项找到图纸上对应的尺寸标注文本或被测几何特征位置，并给出 0~1000 范围内的 (x, y) 坐标。",
-        "规则：",
-        "1. 仅返回能确定在图中找到的项，看不清或不确定的项请直接跳过，不要编造坐标；",
-        "2. 只输出一个合法 JSON 对象，不要包含解释文字，格式如下：",
-        '{"pins":[{"index":1,"x":520,"y":340,"confidence":0.92,"matchedText":"14.26±0.02"}]}',
-        "检测项清单：",
-        itemLines
+        hasDual
+          ? "你是精密光学计量与工程图纸识别专家。我会同时提供两张图片：\n- 【图1】：已横向摆正的工程图纸，四边及内部叠加了 0~1000 淡蓝色标定坐标网格（左上角 (0,0)，右下角 (1000,1000)）。\n- 【图2】：闪测仪实拍产品及各编号实测位置（蓝线=水平方向间距 X，橙线=竖直方向宽/高度 Y，绿圈/点=圆孔或特征点）。"
+          : "你是精密光学计量与工程图纸识别专家。图片是已横向摆正的工程图纸，四边及内部叠加了 0~1000 淡蓝色标定坐标网格（左上角 (0,0)，右下角 (1000,1000)）。",
+        "请严格按以下两步推理后输出 JSON：",
+        "第一步（先认产品与朝向）：对比图2产品外轮廓（大窗/小窗/定位耳/双孔不对称性）在图1中找到对应的主视图（忽略剖视图 A-A/B-B/D-D，除非某尺寸仅在剖视图标注），判断图2相对图1主视图是否有左右/180°镜像翻转或旋转。",
+        "第二步（几何+方向优先映射，严禁只凑数字）：",
+        "1. 必须优先匹配【几何类型 + 测量方向 + 在产品上的相对位置】！例如：图2中标注为竖直方向 (Vertical Y) 的橙线必须对应图1的竖直尺寸/宽度，绝不能误标到数值巧合相近的水平尺寸上；",
+        "2. 圆孔/直径项（如实测 ~1.29/1.30）常因倒角或加工余量与图纸标注（如 2-Ø1.53）有偏差，请按孔位左右关系直接标在对应孔标注或孔中心上；若图2相对图1左右翻转了 180°，请同步把左端特征映射到图1右端；",
+        "3. 若某个实测项在图1上没有逐字印刷完全相同的数值（如组合间距或对称孔），请直接标在图1主视图上对应的几何特征位置（pinTarget 填 \"feature\"），不要轻易跳过；",
+        "4. 所有返回的 (x, y) 坐标必须位于【图1】的 0~1000 坐标系内！",
+        "仅输出一个合法 JSON 对象，不要包含解释文字：",
+        '{"productSummary":"带一大一小双窗及双耳孔的金属框架","orientationRelation":"图2相对图1水平翻转180°（大窗在右）","mainViewBbox":[140,210,870,760],"pins":[{"index":1,"x":512,"y":318,"confidence":0.95,"pinTarget":"dimension","matchedText":"25.90±0.02","reason":"总长对应图1主视图最外水平尺寸"}]}',
+        "待标点检测项清单：",
+        itemLines + anchorLines
       ].join("\n");
+
+      const invokeVlm = async (includeShotImg) => new Promise(resolve => {
+        const cid = "vlm_pin_" + Date.now() + "_" + (includeShotImg ? "2" : "1");
+        let buf = "", doneFlag = false;
+        const prevCb = window.__aiVisionHook;
+        const finish = (ok, txt) => {
+          if (doneFlag) return;
+          doneFlag = true;
+          window.__aiVisionHook = prevCb;
+          resolve({ ok, txt });
+        };
+        window.__aiVisionHook = { cid, onDelta: d => { buf += d; }, onDone: () => finish(true, buf), onErr: m => finish(false, m) };
+        const content = [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: bpDataUrl } }];
+        if (includeShotImg && shotPack.dataUrl) content.push({ type: "image_url", image_url: { url: shotPack.dataUrl } });
+        const msgs = [{ role: "user", content }];
+        const reqCfg = { ...cfg, temperature: 0.1 };
+        if (bridge) {
+          bridgeRequest({ type: "aiChatStart", chatId: cid, config: reqCfg, messages: msgs }, 70000).then(r => {
+            if (!r || !r.ok) finish(false, r?.message || "请求失败");
+          });
+        } else {
+          fetch(aiNormalizeChatEndpoint(cfg.baseUrl), {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...(cfg.apiKey ? { Authorization: "Bearer " + cfg.apiKey } : {}) },
+            body: JSON.stringify({ model: cfg.model, temperature: 0.1, messages: msgs, stream: false })
+          }).then(r => r.json()).then(j => {
+            if (j?.error?.message) finish(false, j.error.message);
+            else finish(true, j?.choices?.[0]?.message?.content || "");
+          }).catch(e => finish(false, e.message));
+        }
+        setTimeout(() => finish(false, "视觉模型响应超时（75s）"), 75000);
+      });
 
       let rawReply = "";
       if (hasMock) {
         rawReply = opts.mockResponseText;
       } else {
-        const aiRes = await new Promise(resolve => {
-          const cid = "vlm_pin_" + Date.now();
-          let buf = "", doneFlag = false;
-          const prevCb = window.__aiVisionHook;
-          const finish = (ok, txt) => {
-            if (doneFlag) return;
-            doneFlag = true;
-            window.__aiVisionHook = prevCb;
-            resolve({ ok, txt });
-          };
-          window.__aiVisionHook = { cid, onDelta: d => { buf += d; }, onDone: () => finish(true, buf), onErr: m => finish(false, m) };
-          const msgs = [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: imgDataUrl } }] }];
-          const reqCfg = { ...cfg, temperature: 0.1 };
-          if (bridge) {
-            bridgeRequest({ type: "aiChatStart", chatId: cid, config: reqCfg, messages: msgs }, 50000).then(r => {
-              if (!r || !r.ok) finish(false, r?.message || "请求失败");
-            });
-          } else {
-            fetch(aiNormalizeChatEndpoint(cfg.baseUrl), {
-              method: "POST",
-              headers: { "Content-Type": "application/json", ...(cfg.apiKey ? { Authorization: "Bearer " + cfg.apiKey } : {}) },
-              body: JSON.stringify({ model: cfg.model, temperature: 0.1, messages: msgs, stream: false })
-            }).then(r => r.json()).then(j => {
-              if (j?.error?.message) finish(false, j.error.message);
-              else finish(true, j?.choices?.[0]?.message?.content || "");
-            }).catch(e => finish(false, e.message));
-          }
-          setTimeout(() => finish(false, "视觉模型响应超时（55s）"), 55000);
-        });
+        let aiRes = await invokeVlm(hasDual);
+        // 若部分旧模型接口限制单图，自动降级为单图 + 丰富 .jx 几何语义描述重试一次
+        if (!aiRes.ok && hasDual && /only.*one.*image|max.*image|multiple.*image|too many image/i.test(String(aiRes.txt || ""))) {
+          aiRes = await invokeVlm(false);
+        }
         if (!aiRes.ok) {
           const errMsg = String(aiRes.txt || "识别失败");
           if (/image|vision|multimodal|content.*array|unsupported/i.test(errMsg)) {
@@ -2043,7 +2311,7 @@
         rawReply = aiRes.txt || "";
       }
 
-      // 阶段 4：解析 JSON、逆映射回原图归一化 UV 并写入 leftPin
+      // 阶段 4：解析 JSON、逆映射回原图归一化 UV 并标记 source: "ai"
       const cleaned = String(rawReply).replace(/```(?:json)?/gi, "").replace(/```/g, "").trim();
       let parsed = null;
       const objMatch = cleaned.match(/\{[\s\S]*\}/);
@@ -2058,28 +2326,38 @@
         return { ok: false, reason: "empty_pins", rot: cs.left.rot || 0, rawReply };
       }
 
+      const productSummary = typeof parsed?.productSummary === "string" ? parsed.productSummary.trim() : "";
+      const orientationRelation = typeof parsed?.orientationRelation === "string" ? parsed.orientationRelation.trim() : "";
+
       let applied = 0;
       let firstPinned = null;
       const mapped = [];
       for (const entry of list) {
         if (!entry || typeof entry !== "object") continue;
         const conf = entry.confidence != null ? Number(entry.confidence) : null;
-        if (conf != null && Number.isFinite(conf) && conf < 0.35) continue;
+        if (conf != null && Number.isFinite(conf) && conf < 0.30) continue;
         const rx = Number(entry.x), ry = Number(entry.y);
         if (!Number.isFinite(rx) || !Number.isFinite(ry)) continue;
         const idxNum = Number(entry.index);
         if (!Number.isFinite(idxNum)) continue;
         const item = targets.find(it => Number(it.globalIndex) === idxNum || Number(it.index) === idxNum)
-          || v.items[idxNum - 1]
+          || targets.find(it => it.id === v.items[idxNum - 1]?.id)
           || null;
         if (!item) continue;
         const nx = clamp(rx > 1.05 ? rx / 1000 : rx, 0.005, 0.995);
         const ny = clamp(ry > 1.05 ? ry / 1000 : ry, 0.005, 0.995);
         const rawUv = uprightNormToRawBlueprintUV(nx, ny, cs.left.w, cs.left.h, cs.left.rot, cs.left.flipX);
-        item.leftPin = { type: "point", u: Number(rawUv.u.toFixed(5)), v: Number(rawUv.v.toFixed(5)) };
+        item.leftPin = {
+          type: "point",
+          u: Number(rawUv.u.toFixed(5)),
+          v: Number(rawUv.v.toFixed(5)),
+          source: "ai",
+          matchedText: String(entry.matchedText || "").slice(0, 60),
+          reason: String(entry.reason || "").slice(0, 100)
+        };
         if (!firstPinned) firstPinned = item;
         applied++;
-        mapped.push({ id: item.id, index: item.globalIndex || item.index || idxNum, nx, ny, u: item.leftPin.u, v: item.leftPin.v, matchedText: entry.matchedText || "" });
+        mapped.push({ id: item.id, index: item.globalIndex || item.index || idxNum, nx, ny, u: item.leftPin.u, v: item.leftPin.v, matchedText: item.leftPin.matchedText, reason: item.leftPin.reason });
       }
 
       if (!applied) {
@@ -2097,8 +2375,10 @@
       }
       schedulePreviewRefresh();
       scheduleAutoSave();
-      toast(`✦ AI 自动标点完成：已在图纸上定位 ${applied}/${targets.length} 项（点击右侧测点可联动放大核对，或点击图纸重新落点）`);
-      return { ok: true, applied, total: targets.length, rot: cs.left.rot || 0, mapped };
+      const shortProd = productSummary ? `识别「${productSummary.slice(0, 18)}${productSummary.length > 18 ? "…" : ""}」· ` : "";
+      const oriTip = orientationRelation ? `（${orientationRelation.slice(0, 20)}${orientationRelation.length > 20 ? "…" : ""}）` : "";
+      toast(`✦ ${shortProd}已完成标点 ${applied}/${targets.length} 项${oriTip}`, 4200);
+      return { ok: true, applied, total: targets.length, rot: cs.left.rot || 0, productSummary, orientationRelation, mapped, dualImage: hasDual };
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = prevLabel; }
     }
@@ -15533,7 +15813,7 @@ ${slides.join("\n")}
     $("btnBpRotL")?.addEventListener("click", () => setLeftRot((cs.left.rot || 0) - 90));
     $("btnBpRotR")?.addEventListener("click", () => setLeftRot((cs.left.rot || 0) + 90));
     $("btnBpAutoDeskew")?.addEventListener("click", () => autoDeskewBlueprintAsync(cs.left.src, { forceApply: false }));
-    $("btnAiAutoPin")?.addEventListener("click", () => aiAutoPinBlueprintAsync());
+    $("btnAiAutoPin")?.addEventListener("click", e => aiAutoPinBlueprintAsync({ overwrite: !!e.shiftKey }));
 
     // 设备二级分类事件（先选闪测仪 / 二次元 / 3D平台，再选具体型号）
     $("modelCatTabs")?.addEventListener("click", e => {
@@ -16787,7 +17067,7 @@ ${slides.join("\n")}
     await loadAiConfig();
     setOcrBusy(false);
     refreshRecentProjects();
-    window.InspectStudio = { cs, setEdStep, setUiScale, setLeftRot, autoDeskewBlueprintAsync, aiAutoPinBlueprintAsync, uprightNormToRawBlueprintUV, focusLeftBlueprintForItem, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, openExportMetaModal, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
+    window.InspectStudio = { cs, setEdStep, setUiScale, setLeftRot, autoDeskewBlueprintAsync, aiAutoPinBlueprintAsync, uprightNormToRawBlueprintUV, rawBlueprintUVToUprightNorm, renderUprightBlueprintForVlmAsync, renderAnnotatedShotForVlmAsync, focusLeftBlueprintForItem, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, openExportMetaModal, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
   }
 
   boot();
