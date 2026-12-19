@@ -218,14 +218,25 @@ body.is-col-resizing, body.is-col-resizing * { cursor: col-resize !important; us
 
 .topbar {
   flex: none; height: 54px; background: #fff; border-bottom: 1px solid var(--line-strong);
-  padding: 0; display: grid; grid-template-columns: minmax(280px, 1fr) auto minmax(320px, 1fr);
-  align-items: stretch; z-index: 30;
+  padding: 0; display: grid; grid-template-columns: minmax(260px, 1fr) auto minmax(260px, 1fr);
+  align-items: stretch; z-index: 30; user-select: none;
+}
+body.is-desktop .topbar {
+  grid-template-columns: minmax(260px, 1fr) auto minmax(392px, 1fr);
 }
 .bar-l {
   display: flex; align-items: center; gap: 12px; min-width: 0;
   padding: 0 16px 0 20px; border-right: 1px solid var(--line);
 }
 .brand-logo { height: 20px; object-fit: contain; flex: none; }
+.top-ver-pill {
+  font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em;
+  color: var(--ink-3); padding: 2px 6px; border: 1px solid var(--line);
+  border-radius: var(--radius); background: var(--bg-canvas); flex: none;
+  white-space: nowrap; transition: all 120ms;
+}
+.top-ver-pill:hover { color: var(--ink); border-color: var(--border-strong); background: var(--bg-subtle); }
+.top-ver-pill.has-update { color: var(--brand); background: var(--brand-soft); border-color: var(--brand-line); }
 .tb-sep { width: 1px; height: 18px; background: var(--line-strong); flex: none; }
 .optical-dot {
   width: 6px; height: 6px; border-radius: 50%; background: var(--optical-red); flex: none;
@@ -310,6 +321,22 @@ body.is-col-resizing, body.is-col-resizing * { cursor: col-resize !important; us
   background: var(--optical-red); display: none;
 }
 .upd-dot.on { display: block; }
+.win-ctrls {
+  display: none; align-items: stretch; flex: none;
+  border-left: 1px solid var(--line-strong);
+}
+body.is-desktop .win-ctrls { display: inline-flex; }
+.win-btn {
+  width: 46px; height: auto; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--ink-2); background: #fff; border-left: 1px solid var(--line);
+  transition: background 110ms, color 110ms;
+}
+.win-btn:first-child { border-left: none; }
+.win-btn:hover { background: var(--bg-subtle); color: var(--ink); }
+.win-btn .ico-restore { display: none; }
+.win-btn.is-max .ico-max { display: none; }
+.win-btn.is-max .ico-restore { display: block; }
+.win-btn-close:hover { background: var(--optical-red); color: #fff; }
 
 /* 步骤②精炼 1px 引导条（仅在 Step 2 展示） */
 .v2-guide-wrap { flex: none; padding: 0; background: #fff; border-bottom: 1px solid var(--line); }

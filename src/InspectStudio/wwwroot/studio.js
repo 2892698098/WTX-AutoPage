@@ -761,7 +761,7 @@
   }
 
   /* ========================================================================
-     1. WebView2 桥接 & 悬浮进度条实时同步（多测量面）
+     1. WebView2 桥接 & 进度状态同步（多测量面）
      ======================================================================== */
   function bridgeRequest(msg, timeoutMs = 30000) {
     return new Promise(resolve => {
@@ -1043,39 +1043,7 @@
     const boundCnt = all.filter(({ item }) => item.rightPin || item.leftPin).length;
     if ($("bindProgressTxt")) $("bindProgressTxt").textContent = `${boundCnt}/${all.length}`;
 
-    const anyViewReady = cs.views.some(x => (x.right.src && x.right.w) && (x.items.length > 0 || (x.jx && x.jx.elements?.length > 0)));
     renderGuidanceUi();
-
-    // 同步桌面超薄悬浮进度条
-    if (bridge) {
-      bridgeRequest({
-        type: "collectorSync",
-        activeViewId: v.id,
-        activeViewName: v.name,
-        views: cs.views.map(x => ({
-          id: x.id,
-          name: x.name,
-          shotCount: Math.max(x.shots.length, x.right.src ? 1 : 0),
-          itemCount: x.items.length,
-          maxTrials: x.maxTrials,
-          ready: !!(x.right.src && (x.items.length > 0 || (x.jx && x.jx.elements?.length > 0)))
-        })),
-        shotReady: shotOk,
-        shotCount: sc,
-        shotInfo: shotOk ? `${v.right.name} (${v.right.w}×${v.right.h})` : "",
-        blueprintReady: bpOk,
-        blueprintInfo: bpOk ? `${cs.left.name}${cs.left.pdfPages > 1 ? ` · ${cs.left.pdfPages}页` : ""}` : "",
-        tableReady: tblOk,
-        tableInfo: tblOk ? `${v.tableName || "实测表"} (${v.items.length}项${v.maxTrials >= 2 ? `×${v.maxTrials}次` : ""})` : "",
-        itemCount: v.items.length,
-        maxTrials: v.maxTrials,
-        totalItemsAllViews: all.length,
-        anyViewReady,
-        jxReady: jxOk,
-        jxCount: jxCnt,
-        jxInfo: jxOk ? (v.jx.name || "program.jx") : ""
-      }, 5000);
-    }
   }
 
   function fmtRelTime(iso) {
@@ -1494,7 +1462,7 @@
       } else if (m.event === "clearBlueprint") {
         clearBlueprint();
       } else if (m.event === "tableImported" && m.text) {
-        applyImportedTableText(m.text, m.fileName || "悬浮条表格");
+        applyImportedTableText(m.text, m.fileName || "外部表格");
       } else if (m.event === "jxImported" && m.text) {
         applyImportedJxText(m.text, m.fileName || "program.jx");
       } else if (m.event === "clearJx") {
@@ -1505,9 +1473,8 @@
         addAndSwitchNextView();
       } else if (m.event === "triggerExportH5") {
         openExportMetaModal();
-      } else if (m.event === "floatingState") {
-        const on = m.enabled !== undefined ? !!m.enabled : !!m.visible;
-        $("btnFloating")?.classList.toggle("btn-primary", on);
+      } else if (m.event === "winState") {
+        applyWinMaximizedState(!!m.maximized);
       } else if (m.event === "updateState" && m.state) {
         renderUpdateState(m.state);
       } else if (m.event === "openUpdateModal") {
@@ -10707,6 +10674,13 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     if (!(cs.meta.customer || "").trim()) setTimeout(() => $("mCustomer")?.focus(), 80);
   }
 
+  function applyWinMaximizedState(isMax) {
+    const btn = $("btnWinMax");
+    if (!btn) return;
+    btn.classList.toggle("is-max", !!isMax);
+    btn.title = isMax ? "还原窗口" : "最大化";
+  }
+
   /* ============ GitHub Releases 自动更新弹窗 ============ */
   let lastUpdateState = null;
 
@@ -10714,20 +10688,36 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     if (!st) return;
     lastUpdateState = st;
     const phase = st.phase || "idle";
-    const curVer = st.currentVersion || "1.7.0";
+    const curVer = st.currentVersion || "2.0.0";
     const latest = st.latest || null;
     const isBusy = phase === "checking" || phase === "downloading" || phase === "verifying" || phase === "installing";
     const hasNew = phase === "available" || phase === "downloading" || phase === "verifying" || phase === "installing";
 
     const btn = $("btnUpdate");
+    const tip = phase === "available" && latest
+      ? `发现新版本 v${latest.version} · 点击立即下载并静默升级`
+      : phase === "downloading"
+        ? `正在下载新版本（${st.progress || 0}%）`
+        : `当前版本 v${curVer} · 点击检查 GitHub 自动更新`;
     if (btn) {
       btn.classList.toggle("has-update", hasNew);
       btn.classList.toggle("is-busy", isBusy);
-      btn.title = phase === "available" && latest
-        ? `发现新版本 v${latest.version} · 点击立即下载并静默升级`
+      btn.title = tip;
+    }
+    $("btnUpdateDot")?.classList.toggle("on", hasNew);
+    const meta = $("moreUpdMeta");
+    if (meta) {
+      meta.textContent = phase === "available" && latest ? `新 v${latest.version}` : `v${curVer}`;
+    }
+    const verPill = $("topVerPill");
+    if (verPill) {
+      verPill.classList.toggle("has-update", hasNew);
+      verPill.textContent = phase === "available" && latest
+        ? `⬆ v${latest.version}`
         : phase === "downloading"
-          ? `正在下载新版本（${st.progress || 0}%）`
-          : `当前版本 v${curVer} · 点击检查 GitHub 自动更新`;
+          ? `⬇ ${st.progress || 0}%`
+          : `v${curVer}`;
+      verPill.title = tip;
     }
 
     if ($("updRepoTag")) $("updRepoTag").textContent = st.repo || "2892698098/WTX-AutoPage";
@@ -10808,7 +10798,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     if (initialState) renderUpdateState(initialState);
     if (!bridge) {
       renderUpdateState({
-        currentVersion: "1.7.0",
+        currentVersion: "2.0.0",
         repo: "2892698098/WTX-AutoPage",
         mirrorPrefix: "https://gh-proxy.com/",
         autoCheck: true,
@@ -15592,13 +15582,25 @@ ${slides.join("\n")}
       const r = await bridgeRequest({ type: "updateSaveConfig", autoCheck: !!$("updAutoCheck").checked });
       if (r && r.state) renderUpdateState(r.state);
     });
-    $("btnFloating").addEventListener("click", async () => {
-      if (!bridge) { toast("后台桌面悬浮收集条需在桌面应用中运行"); return; }
-      const r = await bridgeRequest({ type: "toggleFloating" });
-      if (r && r.ok) {
-        const on = r.enabled !== undefined ? !!r.enabled : !!r.visible;
-        $("btnFloating").classList.toggle("btn-primary", on);
-        toast(on ? "已开启后台自动悬浮（切到其它软件或最小化时自动浮出）" : "已关闭后台悬浮收集条");
+    const isDesktopShell = !!bridge || /[?&]desktop=1(?:&|$)/.test(location.search);
+    document.body.classList.toggle("is-desktop", isDesktopShell);
+    $("topVerPill")?.addEventListener("click", () => openUpdateModal());
+    $("btnWinMin")?.addEventListener("click", () => { if (bridge) bridgeRequest({ type: "winMin" }); });
+    $("btnWinMax")?.addEventListener("click", async () => {
+      if (!bridge) return;
+      const r = await bridgeRequest({ type: "winMax" });
+      if (r && r.ok) applyWinMaximizedState(!!r.maximized);
+    });
+    $("btnWinClose")?.addEventListener("click", () => { if (bridge) bridgeRequest({ type: "winClose" }); });
+    const topbarEl = document.querySelector(".topbar");
+    topbarEl?.addEventListener("mousedown", e => {
+      if (e.button !== 0 || !bridge) return;
+      if (e.target.closest("button, input, select, textarea, a, .proj-switcher, .ed-steps, .win-ctrls, .undo-group, .more-wrap, #btnAiChat, #topVerPill")) return;
+      e.preventDefault();
+      if (e.detail >= 2) {
+        bridgeRequest({ type: "winMax" }).then(r => { if (r && r.ok) applyWinMaximizedState(!!r.maximized); });
+      } else {
+        bridgeRequest({ type: "winDrag" });
       }
     });
     $("btnTheme")?.addEventListener("click", () => {
@@ -17124,6 +17126,8 @@ ${slides.join("\n")}
       if (r && r.ok) cs.ocrStatus = { available: !!r.available, bundled: !!r.bundled, engineLabel: r.engineLabel, message: r.message };
       const ur = await bridgeRequest({ type: "updateGetState" });
       if (ur && ur.state) renderUpdateState(ur.state);
+      const ws = await bridgeRequest({ type: "winGetState" });
+      if (ws && ws.ok) applyWinMaximizedState(!!ws.maximized);
     }
     await loadAiConfig();
     setOcrBusy(false);

@@ -24,7 +24,7 @@ public partial class App : Application
             _singleInstance = new Mutex(true, @"Local\InspectStudio.SingleInstance", out bool created);
             if (!created)
             {
-                MessageBox.Show("检测对照与交互报告工作台已经在运行。\r\n请切换到已打开的窗口或桌面悬浮窗继续使用。",
+                MessageBox.Show("检测对照与交互报告工作台已经在运行。\r\n请切换到已打开的窗口继续使用。",
                     "检测对照与交互报告", MessageBoxButton.OK, MessageBoxImage.Information);
                 Shutdown();
                 return;

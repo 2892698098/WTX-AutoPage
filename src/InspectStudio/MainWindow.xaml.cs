@@ -18,11 +18,10 @@ namespace InspectStudio;
 
 public partial class MainWindow : Window
 {
-    private const int WM_ACTIVATE = 0x0006;
     private const int WM_GETMINMAXINFO = 0x0024;
-    private const int WM_ACTIVATEAPP = 0x001C;
+    private const int WM_NCLBUTTONDOWN = 0x00A1;
+    private const int HTCAPTION = 0x0002;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
-    private const uint GA_ROOT = 2;
 
     [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X; public int Y; }
     [StructLayout(LayoutKind.Sequential)]
@@ -36,13 +35,11 @@ public partial class MainWindow : Window
 
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Auto)] private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
-    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
-    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+    [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     private static readonly JsonSerializerOptions WebJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    private FloatingCollectorWindow? _floating;
     private readonly UpdateService _updater = new();
     private readonly AiChatService _ai = new();
     private CoreWebView2Environment? _webEnv;
@@ -50,34 +47,23 @@ public partial class MainWindow : Window
     private readonly HashSet<string> _allowedPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _allowedFolders = new(StringComparer.OrdinalIgnoreCase);
     private bool _webReady;
-    private bool _isDark;
-    private bool _floatingEnabled = true;
-    private bool _isCapturing;
-    private bool _isClosing;
     private bool _autoUpdateTriggered;
-    private DispatcherTimer? _floatSyncTimer;
-    private CollectorProgressSnapshot _lastProgress = new(
-        "v1", "正面", new List<ViewBrief>(), false, 0, "", false, "", false, "", 0, 0, 0, false);
 
     public MainWindow()
     {
         InitializeComponent();
-        TitleVerText.Text = $"· InspectStudio v{UpdateService.CurrentVersion}";
         _updater.StateChanged += OnUpdaterStateChanged;
         _updater.InstallLaunched += OnUpdaterInstallLaunched;
-        Activated += (_, _) => ScheduleSyncFloating(25);
-        Deactivated += (_, _) => ScheduleSyncFloating(95);
         StateChanged += (_, _) =>
         {
-            if (BtnMax != null) BtnMax.Content = WindowState == WindowState.Maximized ? "❐" : "□";
-            ScheduleSyncFloating(50);
+            bool isMax = WindowState == WindowState.Maximized;
+            if (RootBorder != null)
+                RootBorder.BorderThickness = isMax ? new Thickness(0) : new Thickness(1);
+            PushHostEvent(new { @event = "winState", maximized = isMax });
         };
         Loaded += async (_, _) => await InitAsync();
         Closing += (_, _) =>
         {
-            _isClosing = true;
-            try { _floatSyncTimer?.Stop(); } catch { }
-            try { _floating?.Close(); } catch { }
             try { _updater.Dispose(); } catch { }
             try { _ai.Dispose(); } catch { }
         };
@@ -92,12 +78,6 @@ public partial class MainWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WM_ACTIVATEAPP || msg == WM_ACTIVATE)
-        {
-            bool activating = msg == WM_ACTIVATEAPP ? wParam != IntPtr.Zero : ((wParam.ToInt64() & 0xFFFF) != 0);
-            ScheduleSyncFloating(activating ? 25 : 90);
-            return IntPtr.Zero;
-        }
         if (msg != WM_GETMINMAXINFO) return IntPtr.Zero;
         try
         {
@@ -122,27 +102,11 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ClickCount == 2) ToggleMaximize();
-        else if (e.LeftButton == MouseButtonState.Pressed) DragMove();
-    }
-
     private void ToggleMaximize() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-    private void TitleBarMin_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-    private void TitleBarMax_Click(object sender, RoutedEventArgs e) => ToggleMaximize();
-    private void TitleBarClose_Click(object sender, RoutedEventArgs e) => Close();
-    private void TitleBarFloat_Click(object sender, RoutedEventArgs e) => ToggleFloatingCollector();
-    private void TitleBarUpdate_Click(object sender, RoutedEventArgs e)
-    {
-        PushHostEvent(new { @event = "openUpdateModal", state = _updater.GetSnapshot() });
-    }
 
     private void OnUpdaterStateChanged(UpdateSnapshot snap)
     {
         PushHostEvent(new { @event = "updateState", state = snap });
-        if (Dispatcher.CheckAccess()) ApplyTitleUpdateBadge(snap);
-        else _ = Dispatcher.BeginInvoke(new Action(() => ApplyTitleUpdateBadge(snap)));
     }
 
     private void OnUpdaterInstallLaunched()
@@ -150,67 +114,16 @@ public partial class MainWindow : Window
         _ = Dispatcher.BeginInvoke(new Action(async () =>
         {
             await Task.Delay(450);
-            try { _floating?.Close(); } catch { }
             Application.Current.Shutdown(0);
         }));
     }
 
-    private void ApplyTitleUpdateBadge(UpdateSnapshot snap)
-    {
-        if (BtnTitleUpdate == null || TitleVerText == null) return;
-        string cur = $"v{snap.CurrentVersion}";
-        if (snap.Phase == "available" && snap.Latest != null)
-        {
-            TitleVerText.Text = $"· {cur}  ⬆ 新版本 v{snap.Latest.Version}";
-            BtnTitleUpdate.Background = new SolidColorBrush(_isDark ? Color.FromArgb(0x45, 0x02, 0x84, 0xC7) : Color.FromArgb(0x28, 0x02, 0x84, 0xC7));
-            BtnTitleUpdate.BorderBrush = new SolidColorBrush(_isDark ? Color.FromArgb(0x90, 0x38, 0xBD, 0xF8) : Color.FromArgb(0x70, 0x02, 0x84, 0xC7));
-            TitleVerText.Foreground = new SolidColorBrush(_isDark ? Color.FromRgb(0x7D, 0xD3, 0xFC) : Color.FromRgb(0x03, 0x69, 0xA1));
-            BtnTitleUpdate.ToolTip = $"发现新版本 v{snap.Latest.Version}，点击查看更新说明并一键升级";
-        }
-        else if (snap.Phase == "downloading")
-        {
-            TitleVerText.Text = $"· ⬇ 更新下载中 {snap.Progress}%";
-            BtnTitleUpdate.Background = new SolidColorBrush(_isDark ? Color.FromArgb(0x45, 0x25, 0x63, 0xEB) : Color.FromArgb(0x24, 0x25, 0x63, 0xEB));
-            BtnTitleUpdate.BorderBrush = new SolidColorBrush(_isDark ? Color.FromArgb(0x90, 0x60, 0xA5, 0xFA) : Color.FromArgb(0x70, 0x25, 0x63, 0xEB));
-            TitleVerText.Foreground = new SolidColorBrush(_isDark ? Color.FromRgb(0x93, 0xC5, 0xFD) : Color.FromRgb(0x1D, 0x4E, 0xD8));
-            BtnTitleUpdate.ToolTip = snap.Message;
-        }
-        else if (snap.Phase is "verifying" or "installing")
-        {
-            TitleVerText.Text = snap.Phase == "verifying" ? "· 校验更新包…" : "· 正在静默升级…";
-            BtnTitleUpdate.Background = new SolidColorBrush(_isDark ? Color.FromArgb(0x40, 0x10, 0xB9, 0x81) : Color.FromArgb(0x22, 0x10, 0xB9, 0x81));
-            BtnTitleUpdate.BorderBrush = new SolidColorBrush(_isDark ? Color.FromArgb(0x88, 0x34, 0xD3, 0x99) : Color.FromArgb(0x66, 0x05, 0x96, 0x69));
-            TitleVerText.Foreground = new SolidColorBrush(_isDark ? Color.FromRgb(0x6E, 0xE7, 0xB7) : Color.FromRgb(0x04, 0x78, 0x57));
-            BtnTitleUpdate.ToolTip = snap.Message;
-        }
-        else
-        {
-            TitleVerText.Text = $"· InspectStudio {cur}";
-            BtnTitleUpdate.Background = Brushes.Transparent;
-            BtnTitleUpdate.BorderBrush = Brushes.Transparent;
-            TitleVerText.Foreground = new SolidColorBrush(_isDark ? Color.FromRgb(0x94, 0xA3, 0xB8) : Color.FromRgb(0x64, 0x74, 0x8B));
-            BtnTitleUpdate.ToolTip = $"当前版本 {cur}（GitHub: {snap.Repo}）· 点击检查自动更新";
-        }
-    }
-
     private void ApplyWindowTheme(bool dark)
     {
-        _isDark = dark;
-        var bg = new SolidColorBrush(dark ? Color.FromRgb(0x0F, 0x17, 0x2A) : Color.FromRgb(0xFF, 0xFF, 0xFF));
-        var bd = new SolidColorBrush(dark ? Color.FromRgb(0x1E, 0x29, 0x3B) : Color.FromRgb(0xE2, 0xE8, 0xF0));
-        var fg = new SolidColorBrush(dark ? Color.FromRgb(0xF1, 0xF5, 0xF9) : Color.FromRgb(0x0F, 0x17, 0x2A));
-        var muted = new SolidColorBrush(dark ? Color.FromRgb(0x94, 0xA3, 0xB8) : Color.FromRgb(0x64, 0x74, 0x8B));
-        var btnFg = new SolidColorBrush(dark ? Color.FromRgb(0xCB, 0xD5, 0xE1) : Color.FromRgb(0x33, 0x41, 0x55));
+        var bg = new SolidColorBrush(dark ? Color.FromRgb(0x0F, 0x17, 0x2A) : Color.FromRgb(0xFA, 0xFA, 0xF8));
+        var bd = new SolidColorBrush(dark ? Color.FromRgb(0x1E, 0x29, 0x3B) : Color.FromRgb(0xC9, 0xC9, 0xC1));
         Background = bg;
-        TitleBar.Background = bg;
-        TitleBar.BorderBrush = bd;
-        TitleAppText.Foreground = fg;
-        TitleVerText.Foreground = muted;
-        BtnMin.Foreground = btnFg;
-        BtnMax.Foreground = btnFg;
-        BtnClose.Foreground = btnFg;
-        ApplyTitleUpdateBadge(_updater.GetSnapshot());
-        _floating?.ApplyTheme(dark);
+        if (RootBorder != null) { RootBorder.Background = bg; RootBorder.BorderBrush = bd; }
     }
 
     private async Task InitAsync()
@@ -277,10 +190,8 @@ public partial class MainWindow : Window
             {
                 _webReady = true;
                 LoadingText.Visibility = Visibility.Collapsed;
-                bool startMinimized = cli.Any(a => a.Equals("--floating", StringComparison.OrdinalIgnoreCase));
-                if (startMinimized) WindowState = WindowState.Minimized;
-                PushHostEvent(new { @event = "floatingState", enabled = _floatingEnabled, visible = _floating?.IsVisible ?? false });
-                SyncFloatingVisibility();
+                PushHostEvent(new { @event = "winState", maximized = WindowState == WindowState.Maximized });
+                PushHostEvent(new { @event = "updateState", state = _updater.GetSnapshot() });
                 if (!_autoUpdateTriggered)
                 {
                     _autoUpdateTriggered = true;
@@ -300,140 +211,9 @@ public partial class MainWindow : Window
         }
     }
 
-    /* ============ 实时素材收集进度悬浮窗（前台自动隐藏，后台/最小化自动浮出） ============ */
-    private void ScheduleSyncFloating(int delayMs = 60)
-    {
-        if (_isClosing) return;
-        if (!Dispatcher.CheckAccess()) { _ = Dispatcher.BeginInvoke(new Action(() => ScheduleSyncFloating(delayMs))); return; }
-        _floatSyncTimer ??= new DispatcherTimer();
-        _floatSyncTimer.Stop();
-        _floatSyncTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(15, delayMs));
-        _floatSyncTimer.Tick -= FloatSyncTimer_Tick;
-        _floatSyncTimer.Tick += FloatSyncTimer_Tick;
-        _floatSyncTimer.Start();
-    }
-
-    private void FloatSyncTimer_Tick(object? sender, EventArgs e)
-    {
-        _floatSyncTimer?.Stop();
-        SyncFloatingVisibility();
-    }
-
-    private bool IsMainWindowForeground()
-    {
-        if (_isClosing || !IsVisible || WindowState == WindowState.Minimized) return false;
-        IntPtr fg = GetForegroundWindow();
-        if (fg == IntPtr.Zero) return false;
-        var myHwnd = new WindowInteropHelper(this).Handle;
-        if (myHwnd == IntPtr.Zero) return false;
-
-        IntPtr root = GetAncestor(fg, GA_ROOT);
-        if (root == IntPtr.Zero) root = fg;
-        if (root == myHwnd) return true;
-
-        // 本进程弹出的原生文件/保存对话框：若悬浮窗当前未显示，说明源自前台主窗口，不误弹悬浮窗
-        GetWindowThreadProcessId(fg, out uint fgPid);
-        if (fgPid == (uint)Environment.ProcessId)
-        {
-            IntPtr floatHwnd = _floating != null ? new WindowInteropHelper(_floating).Handle : IntPtr.Zero;
-            if (floatHwnd != IntPtr.Zero && root == floatHwnd) return false;
-            return _floating == null || !_floating.IsVisible;
-        }
-        return false;
-    }
-
-    private void SyncFloatingVisibility()
-    {
-        if (_isClosing || _isCapturing) return;
-        bool shouldShow = _floatingEnabled && !IsMainWindowForeground();
-        if (shouldShow)
-        {
-            if (_floating == null || !_floating.IsVisible)
-                ShowFloatingCollector(activate: false);
-        }
-        else
-        {
-            HideFloatingCollector();
-        }
-    }
-
-    private void HideFloatingCollector()
-    {
-        if (_floating != null && _floating.IsVisible)
-        {
-            _floating.Hide();
-            PushHostEvent(new { @event = "floatingState", enabled = _floatingEnabled, visible = false });
-        }
-    }
-
-    private void ToggleFloatingCollector()
-    {
-        _floatingEnabled = !_floatingEnabled;
-        if (!_floatingEnabled)
-        {
-            HideFloatingCollector();
-        }
-        else
-        {
-            SyncFloatingVisibility();
-        }
-        PushHostEvent(new { @event = "floatingState", enabled = _floatingEnabled, visible = _floating?.IsVisible ?? false });
-    }
-
-    private void ShowFloatingCollector(bool activate = true)
-    {
-        if (_floating == null)
-        {
-            _floating = new FloatingCollectorWindow();
-            _floating.CaptureShotRequested += () => StartCaptureForSlot("shot");
-            _floating.ShotFileSelected += path => ImportImageToSlot("shot", path);
-            _floating.BlueprintFileSelected += path => _ = ImportBlueprintFileAsync(path);
-            _floating.BlueprintClearRequested += () => PushHostEvent(new { @event = "clearBlueprint" });
-            _floating.TableFileSelected += path => ImportTableFile(path);
-            _floating.TableTextPasted += txt =>
-            {
-                PushHostEvent(new { @event = "tableImported", fileName = "剪贴板表格", text = txt });
-                _floating?.FlashStatus("已粘贴表格 ✓");
-            };
-            _floating.JxFileSelected += path => ImportJxFile(path);
-            _floating.JxClearRequested += () => PushHostEvent(new { @event = "clearJx" });
-            _floating.SwitchViewRequested += vid => PushHostEvent(new { @event = "switchView", viewId = vid });
-            _floating.AddNextViewRequested += () => PushHostEvent(new { @event = "addNextView" });
-            _floating.OpenMainRequested += ShowMainWindow;
-            _floating.UserClosed += () =>
-            {
-                _floatingEnabled = false;
-                PushHostEvent(new { @event = "floatingState", enabled = false, visible = false });
-            };
-            _floating.ExportH5Requested += () =>
-            {
-                ShowMainWindow();
-                PushHostEvent(new { @event = "triggerExportH5", openAfter = false });
-            };
-        }
-        _floating.ApplyTheme(_isDark);
-        _floating.UpdateProgress(_lastProgress);
-        _floating.Show();
-        if (activate) _floating.Activate();
-        PushHostEvent(new { @event = "floatingState", enabled = _floatingEnabled, visible = true });
-    }
-
-    private void ShowMainWindow()
-    {
-        HideFloatingCollector();
-        if (!IsVisible) Show();
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-        Activate();
-        Topmost = true;
-        Topmost = false;
-        Focus();
-    }
-
+    /* ============ 屏幕截图框选 ============ */
     private void StartCaptureForSlot(string slot)
     {
-        _isCapturing = true;
-        _floating?.Hide();
-
         string prefix = slot == "blueprint" ? "图纸截图" : "软件截图";
         string guide = slot == "blueprint"
             ? "框选客户图纸区域 · 松手直接加入「② 客户图纸」 · Esc 取消"
@@ -448,152 +228,14 @@ public partial class MainWindow : Window
             if (slot == "blueprint")
             {
                 PushHostEvent(new { @event = "blueprintReady", ok = true, path = Path.GetFullPath(path), fileName, src = url, width = w, height = h, pdfPages = 1 });
-                _floating?.FlashStatus($"已收集客户图纸截图（{w}×{h}）");
             }
             else
             {
                 PushHostEvent(new { @event = "shotReady", fileName, src = url, width = w, height = h });
-                _floating?.FlashStatus($"已收集软件截图（{w}×{h}）");
             }
-        };
-        overlay.Closed += (_, _) =>
-        {
-            _isCapturing = false;
-            ScheduleSyncFloating(80);
         };
         overlay.Show();
         overlay.Activate();
-    }
-
-    private void ImportImageToSlot(string slot, string sourcePath)
-    {
-        try
-        {
-            if (!File.Exists(sourcePath)) return;
-            string ext = Path.GetExtension(sourcePath).ToLowerInvariant();
-            string baseName = Path.GetFileNameWithoutExtension(sourcePath);
-            string destName = $"{baseName}_{DateTime.Now:HHmmssfff}{ext}";
-            string destPath = Path.Combine(_inboxDir, destName);
-            int imgW = 0, imgH = 0;
-
-            // 大尺寸未压缩 BMP（如闪测仪 5472×3648 原始底图，~20MB）原分辨率无损坐标转码为高质 JPG（~1MB），确保与 .jx 像素坐标 1:1 严格对齐且秒开
-            if (ext == ".bmp" || ext == ".tif" || ext == ".tiff")
-            {
-                destName = $"{baseName}_{DateTime.Now:HHmmssfff}.jpg";
-                destPath = Path.Combine(_inboxDir, destName);
-                using var fsIn = File.OpenRead(sourcePath);
-                var dec = BitmapDecoder.Create(fsIn, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                var frame = dec.Frames[0];
-                imgW = frame.PixelWidth;
-                imgH = frame.PixelHeight;
-                var enc = new JpegBitmapEncoder { QualityLevel = 92 };
-                enc.Frames.Add(BitmapFrame.Create(frame));
-                using var fsOut = File.Create(destPath);
-                enc.Save(fsOut);
-            }
-            else
-            {
-                File.Copy(sourcePath, destPath, true);
-            }
-            _allowedPaths.Add(Path.GetFullPath(destPath));
-            string url = "https://inspectstudio.inbox/" + Uri.EscapeDataString(destName);
-
-            if (slot == "blueprint")
-            {
-                PushHostEvent(new { @event = "blueprintReady", ok = true, path = destPath, fileName = Path.GetFileName(sourcePath), src = url, width = imgW, height = imgH, pdfPages = 1 });
-                _floating?.FlashStatus("已收集客户图纸：" + Path.GetFileName(sourcePath));
-            }
-            else
-            {
-                PushHostEvent(new { @event = "shotReady", fileName = Path.GetFileName(sourcePath), src = url, width = imgW, height = imgH });
-                _floating?.FlashStatus(imgW > 0 ? $"已收集原图 {Path.GetFileName(sourcePath)}（{imgW}×{imgH}）" : ("已收集软件截图：" + Path.GetFileName(sourcePath)));
-            }
-        }
-        catch (Exception ex)
-        {
-            _floating?.FlashStatus("导入图片失败：" + ex.Message);
-        }
-    }
-
-    private async Task ImportBlueprintFileAsync(string path)
-    {
-        if (!File.Exists(path)) return;
-        string ext = Path.GetExtension(path).ToLowerInvariant();
-        if (ext != ".pdf")
-        {
-            ImportImageToSlot("blueprint", path);
-            return;
-        }
-        try
-        {
-            string full = Path.GetFullPath(path);
-            _allowedPaths.Add(full);
-            string fileName = Path.GetFileName(full);
-            _floating?.FlashStatus($"正在渲染 PDF 图纸：{fileName}…", sticky: true);
-
-            string json = await Task.Run(() => DrawingOcrService.ParseDrawingAsync(full, renderOnly: true, page: 0));
-            _ = Dispatcher.BeginInvoke(new Action(() =>
-            {
-                try
-                {
-                    using var doc = JsonDocument.Parse(json);
-                    var r = doc.RootElement;
-                    bool ok = r.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True;
-                    string previewUri = r.TryGetProperty("preview_uri", out var pu) ? (pu.GetString() ?? "") : "";
-                    int pages = 1;
-                    if (r.TryGetProperty("source_meta", out var sm) && sm.TryGetProperty("pdf_pages", out var pp))
-                        pages = pp.GetInt32();
-                    string err = r.TryGetProperty("message", out var me) ? (me.GetString() ?? "") : "";
-
-                    PushHostEvent(new { @event = "blueprintReady", ok, path = full, fileName, src = previewUri, pdfPages = pages, message = err });
-                    _floating?.FlashStatus(ok ? $"已收集 PDF 图纸：{fileName}" : ("PDF 渲染失败：" + err));
-                }
-                catch (Exception ex)
-                {
-                    _floating?.FlashStatus("PDF 解析异常：" + ex.Message);
-                }
-            }));
-        }
-        catch (Exception ex)
-        {
-            _floating?.FlashStatus("载入图纸失败：" + ex.Message);
-        }
-    }
-
-    private void ImportTableFile(string path)
-    {
-        var sr = DrawingOcrService.ReadSpreadsheetFile(path);
-        if (!sr.Ok)
-        {
-            _floating?.FlashStatus("表格读取失败：" + sr.Message);
-            return;
-        }
-        PushHostEvent(new
-        {
-            @event = "tableImported",
-            fileName = sr.FileName,
-            sheetName = sr.SheetName,
-            rowCount = sr.RowCount,
-            colCount = sr.ColCount,
-            text = sr.Text
-        });
-        _floating?.FlashStatus($"已收集数据表格：{sr.FileName}");
-    }
-
-    private void ImportJxFile(string path)
-    {
-        try
-        {
-            if (!File.Exists(path)) return;
-            string text = File.ReadAllText(path, Encoding.UTF8);
-            string fileName = Path.GetFileName(path);
-            PushHostEvent(new { @event = "jxImported", fileName, text });
-            _floating?.FlashStatus($"已收集 .jx 程序：{fileName}");
-        }
-        catch (Exception ex)
-        {
-            _floating?.FlashStatus("读取 .jx 失败：" + ex.Message);
-        }
     }
 
     /* ============ WebView2 消息桥 ============ */
@@ -708,57 +350,36 @@ public partial class MainWindow : Window
                     reply = Serialize(new { ok = true });
                     break;
                 }
-                case "toggleFloating":
-                    ToggleFloatingCollector();
-                    reply = Serialize(new { ok = true, enabled = _floatingEnabled, visible = _floating?.IsVisible ?? false });
+                case "winDrag":
+                {
+                    IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                    if (hwnd != IntPtr.Zero)
+                    {
+                        ReleaseCapture();
+                        SendMessage(hwnd, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+                    }
+                    reply = Serialize(new { ok = true });
                     break;
-                case "showFloating":
-                    _floatingEnabled = true;
-                    SyncFloatingVisibility();
-                    reply = Serialize(new { ok = true, enabled = _floatingEnabled, visible = _floating?.IsVisible ?? false });
+                }
+                case "winMin":
+                    WindowState = WindowState.Minimized;
+                    reply = Serialize(new { ok = true });
+                    break;
+                case "winMax":
+                    ToggleMaximize();
+                    reply = Serialize(new { ok = true, maximized = WindowState == WindowState.Maximized });
+                    break;
+                case "winClose":
+                    Close();
+                    reply = Serialize(new { ok = true });
+                    break;
+                case "winGetState":
+                    reply = Serialize(new { ok = true, maximized = WindowState == WindowState.Maximized, version = UpdateService.CurrentVersion });
                     break;
                 case "theme":
                     ApplyWindowTheme(Str(root, "mode") == "dark");
                     reply = Serialize(new { ok = true });
                     break;
-                case "collectorSync":
-                {
-                    var views = new List<ViewBrief>();
-                    if (root.TryGetProperty("views", out var vArr) && vArr.ValueKind == JsonValueKind.Array)
-                    {
-                        foreach (var v in vArr.EnumerateArray())
-                        {
-                            views.Add(new ViewBrief(
-                                Id: Str(v, "id"),
-                                Name: Str(v, "name", "正面"),
-                                ShotCount: Num(v, "shotCount"),
-                                ItemCount: Num(v, "itemCount"),
-                                MaxTrials: Num(v, "maxTrials"),
-                                Ready: Flag(v, "ready")));
-                        }
-                    }
-                    _lastProgress = new CollectorProgressSnapshot(
-                        ActiveViewId: Str(root, "activeViewId", "v1"),
-                        ActiveViewName: Str(root, "activeViewName", "正面"),
-                        Views: views,
-                        ShotReady: Flag(root, "shotReady"),
-                        ShotCount: Num(root, "shotCount"),
-                        ShotInfo: Str(root, "shotInfo"),
-                        BlueprintReady: Flag(root, "blueprintReady"),
-                        BlueprintInfo: Str(root, "blueprintInfo"),
-                        TableReady: Flag(root, "tableReady"),
-                        TableInfo: Str(root, "tableInfo"),
-                        ItemCount: Num(root, "itemCount"),
-                        MaxTrials: Num(root, "maxTrials"),
-                        TotalItemsAllViews: Num(root, "totalItemsAllViews"),
-                        AnyViewReady: Flag(root, "anyViewReady"),
-                        JxReady: Flag(root, "jxReady"),
-                        JxCount: Num(root, "jxCount"),
-                        JxInfo: Str(root, "jxInfo"));
-                    _floating?.UpdateProgress(_lastProgress);
-                    reply = Serialize(new { ok = true });
-                    break;
-                }
                 case "projectList":
                 {
                     var items = ProjectStore.List().Select(p => new
@@ -1526,7 +1147,6 @@ public partial class MainWindow : Window
             try { Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true }); }
             catch { }
         }
-        _floating?.FlashStatus("已导出离线 H5：" + Path.GetFileName(dlg.FileName));
         return Serialize(new { ok = true, path = dlg.FileName, opened = openAfter });
     }
 
@@ -1572,7 +1192,6 @@ public partial class MainWindow : Window
                 try { Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true }); }
                 catch { }
             }
-            _floating?.FlashStatus("已导出 PDF：" + Path.GetFileName(dlg.FileName));
             PostWebReply(reqId, Serialize(new { ok = true, path = dlg.FileName, opened = openAfter, sizeBytes }));
         }
         catch (Exception ex)
@@ -1618,7 +1237,6 @@ public partial class MainWindow : Window
                 try { Process.Start(new ProcessStartInfo(dlg.FileName) { UseShellExecute = true }); }
                 catch { }
             }
-            _floating?.FlashStatus("已导出方案 PPTX：" + Path.GetFileName(dlg.FileName));
             PostWebReply(reqId, Serialize(new { ok = true, path = dlg.FileName, opened = openAfter, sizeBytes, slideCount }));
         }
         catch (Exception ex)
@@ -1719,7 +1337,6 @@ public partial class MainWindow : Window
 
             if (files.Count > 0)
             {
-                _floating?.FlashStatus($"已导出 {files.Count} 份交付物至 {Path.GetFileName(outDir)}");
                 if (openFolder)
                 {
                     try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{outDir}\"") { UseShellExecute = true }); }

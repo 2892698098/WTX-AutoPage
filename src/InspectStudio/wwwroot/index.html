@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>检测对照与交互报告 · InspectStudio v2.0</title>
-<link rel="stylesheet" href="studio.css?v=2.0.3"/>
+<link rel="stylesheet" href="studio.css?v=2.0.4"/>
 </head>
 <body>
 <div class="app" id="app">
@@ -14,6 +14,7 @@
   <header class="topbar">
     <div class="bar-l">
       <img class="brand-logo" src="assets/jonvis/logo-blue.png" alt="JONVIS 匠选"/>
+      <button type="button" class="top-ver-pill" id="topVerPill" title="查看版本与检查 GitHub 自动更新">v2.0.0</button>
       <span class="tb-sep" aria-hidden="true"></span>
       <span class="optical-dot" aria-hidden="true"></span>
       <div class="proj-switcher" id="projSwitcher">
@@ -43,7 +44,6 @@
       <div class="undo-group" id="undoGroup">
         <button type="button" class="top-tool-btn" id="btnUndo" title="撤销上一步操作 (Ctrl+Z)" disabled>↶ 撤销</button>
       </div>
-      <button type="button" class="top-tool-btn" id="btnFloating" title="后台自动悬浮收集条：本软件在前台时自动隐藏，切出到其它软件或最小化时自动浮出">后台悬浮</button>
       <div class="more-wrap" id="moreWrap">
         <button type="button" class="top-tool-btn" id="btnMoreMenu" title="字号缩放、操作历史、OCR 状态、自动保存与检查更新">
           <span>更多 ⋯</span><i class="upd-dot" id="btnUpdateDot"></i>
@@ -52,6 +52,18 @@
       <button type="button" class="top-tool-btn ai-top-btn" id="btnAiChat" title="打开 AI 计量分析助手（支持自定义 API Key）">
         <span class="ai-spark">✦</span><span>AI 助手</span><i class="ai-dot" id="aiCfgDot"></i>
       </button>
+      <div class="win-ctrls" id="winCtrls" aria-label="窗口控制">
+        <button type="button" class="win-btn" id="btnWinMin" title="最小化" aria-label="最小化">
+          <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.25"><line x1="1" y1="6" x2="11" y2="6"/></svg>
+        </button>
+        <button type="button" class="win-btn" id="btnWinMax" title="最大化" aria-label="最大化">
+          <svg class="ico-max" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.25"><rect x="1.5" y="1.5" width="9" height="9"/></svg>
+          <svg class="ico-restore" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.25"><rect x="1.5" y="3.5" width="7" height="7"/><path d="M3.5 3.5V1.5h7v7H8.5"/></svg>
+        </button>
+        <button type="button" class="win-btn win-btn-close" id="btnWinClose" title="关闭" aria-label="关闭">
+          <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.3"><line x1="1.5" y1="1.5" x2="10.5" y2="10.5"/><line x1="10.5" y1="1.5" x2="1.5" y2="10.5"/></svg>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -924,6 +936,6 @@
 <input type="file" id="inSamplePhoto" accept="image/*,.bmp,.tif,.tiff" hidden/>
 
 <div class="toast" id="toast"></div>
-<script src="studio.js?v=2.0.3"></script>
+<script src="studio.js?v=2.0.4"></script>
 </body>
 </html>
