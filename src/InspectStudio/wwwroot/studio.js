@@ -915,6 +915,8 @@
       renderAll();
       recordHistory("自动关联 .jx 矢量层");
       scheduleAutoSave();
+    } else if (kind === "aiAutoPin") {
+      aiAutoPinBlueprintAsync();
     } else if (kind === "pin") {
       cs.interactMode = "pin";
       setEdStep(2);
@@ -1017,7 +1019,8 @@
       msg.innerHTML = activeIsBound
         ? `当前查看「#${activeIt.globalIndex} ${esc(activeIt.name)}」（已绑定）<span class="gb-sub">仍有 ${unboundHere.length} 项待标，下一项：#${target.globalIndex} ${esc(target.name)}</span>`
         : `请点击实测图，为「#${target.globalIndex} ${esc(target.name)}」落点绑定<span class="gb-sub">或右键画布切换工具</span>`;
-      acts.innerHTML = `${vr.jxOk ? `<button type="button" class="btn btn-ok btn-sm" data-gb-fix="jxBind">自动关联 .jx</button>` : ""}<button type="button" class="btn btn-primary btn-sm" data-gb-step="3">跳过并去导出 →</button>`;
+      const needLeftAiPin = bpOk && v.items.some(it => !it.leftPin);
+      acts.innerHTML = `${vr.jxOk ? `<button type="button" class="btn btn-ok btn-sm" data-gb-fix="jxBind">自动关联 .jx</button>` : ""}${needLeftAiPin ? `<button type="button" class="btn btn-outline btn-sm" data-gb-fix="aiAutoPin">✦ AI 自动标点</button>` : ""}<button type="button" class="btn btn-primary btn-sm" data-gb-step="3">跳过并去导出 →</button>`;
     } else {
       gb.className = "guide-banner is-ok";
       tag.textContent = "第 2 步 · 已标完";
@@ -1510,13 +1513,13 @@
       } else if (m.event === "openUpdateModal") {
         openUpdateModal(m.state || null);
       } else if (m.event === "aiDelta") {
-        if (window.__oriAlignHook && m.chatId === window.__oriAlignHook.cid) window.__oriAlignHook.onDelta(m.content || "");
+        if (window.__aiVisionHook && m.chatId === window.__aiVisionHook.cid) window.__aiVisionHook.onDelta(m.content || "");
         else handleAiStreamDelta(m.chatId, m.content || "", m.reasoning || "");
       } else if (m.event === "aiDone") {
-        if (window.__oriAlignHook && m.chatId === window.__oriAlignHook.cid) window.__oriAlignHook.onDone();
+        if (window.__aiVisionHook && m.chatId === window.__aiVisionHook.cid) window.__aiVisionHook.onDone();
         else handleAiStreamDone(m.chatId, !!m.stopped);
       } else if (m.event === "aiError") {
-        if (window.__oriAlignHook && m.chatId === window.__oriAlignHook.cid) window.__oriAlignHook.onErr(m.message || "AI 请求失败");
+        if (window.__aiVisionHook && m.chatId === window.__aiVisionHook.cid) window.__aiVisionHook.onErr(m.message || "AI 请求失败");
         else handleAiStreamError(m.chatId, m.message || "AI 请求失败");
       }
     });
@@ -1873,150 +1876,231 @@
     }
   }
 
-  // 离线几何特征对齐 + 可选多模态 Vision AI 方向对齐（专门应对斜放双方形/倒角歧义）
-  async function alignShotToBlueprintAsync() {
+  // 将摆正/旋转后图纸上的归一化坐标 (nx, ny ∈ [0,1]) 逆映射回原图未旋转归一化坐标 (u, v ∈ [0,1])
+  function uprightNormToRawBlueprintUV(nx, ny, w = cs.left.w, h = cs.left.h, rotDeg = cs.left.rot, flipX = cs.left.flipX) {
+    const iw = Math.max(1, Number(w) || 1), ih = Math.max(1, Number(h) || 1);
+    const rad = (Number(rotDeg) || 0) * Math.PI / 180;
+    const c = Math.cos(rad), s = Math.sin(rad);
+    const bw = Math.abs(iw * c) + Math.abs(ih * s);
+    const bh = Math.abs(iw * s) + Math.abs(ih * c);
+    const rx = (Number(nx) - 0.5) * bw;
+    const ry = (Number(ny) - 0.5) * bh;
+    const dx = rx * c + ry * s;
+    const dy = -rx * s + ry * c;
+    return {
+      u: clamp(0.5 + (flipX ? -dx : dx) / iw, 0.005, 0.995),
+      v: clamp(0.5 + dy / ih, 0.005, 0.995)
+    };
+  }
+
+  // 渲染已摆正图纸 + 0~1000 蓝色辅助标定网格，供多模态视觉大模型精准读取标注坐标
+  async function renderUprightBlueprintForVlmAsync(maxEdge = 1600) {
+    const im = await loadHtmlImageAsync(cs.left.src);
+    const iw = im.naturalWidth || cs.left.w || 1;
+    const ih = im.naturalHeight || cs.left.h || 1;
+    const rad = (Number(cs.left.rot) || 0) * Math.PI / 180;
+    const c = Math.cos(rad), s = Math.sin(rad);
+    const bw = Math.abs(iw * c) + Math.abs(ih * s);
+    const bh = Math.abs(iw * s) + Math.abs(ih * c);
+    const sc = Math.min(1, maxEdge / Math.max(1, bw, bh));
+    const cw = Math.max(200, Math.round(bw * sc));
+    const ch = Math.max(200, Math.round(bh * sc));
+    const cv = document.createElement("canvas");
+    cv.width = cw; cv.height = ch;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.save();
+    ctx.translate(cw / 2, ch / 2);
+    ctx.rotate(rad);
+    if (cs.left.flipX) ctx.scale(-1, 1);
+    ctx.drawImage(im, (-iw * sc) / 2, (-ih * sc) / 2, iw * sc, ih * sc);
+    ctx.restore();
+
+    // 叠加 10×10 淡蓝坐标标定网格（0..1000），显著提高视觉大模型落点精度
+    ctx.save();
+    ctx.strokeStyle = "rgba(11,95,255,0.16)";
+    ctx.lineWidth = 1;
+    ctx.font = "bold 13px Consolas, monospace";
+    for (let k = 1; k <= 9; k++) {
+      const gx = Math.round((cw * k) / 10) + 0.5;
+      const gy = Math.round((ch * k) / 10) + 0.5;
+      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, ch); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(cw, gy); ctx.stroke();
+      const lbl = String(k * 100);
+      ctx.fillStyle = "rgba(255,255,255,0.82)";
+      ctx.fillRect(gx - 15, 2, 30, 16);
+      ctx.fillRect(2, gy - 8, 30, 16);
+      ctx.fillStyle = "#0b5fff";
+      ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.fillText(lbl, gx, 3);
+      ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      ctx.fillText(lbl, 4, gy);
+    }
+    ctx.restore();
+    return cv.toDataURL("image/jpeg", 0.86);
+  }
+
+  // 先自动摆正客户图纸，再调用多模态视觉大模型识别尺寸标注并自动在图纸上落点（绝不旋转右侧实拍图）
+  async function aiAutoPinBlueprintAsync(opts = {}) {
     const v = activeView();
-    if (!v?.right?.src) { toast("请先在右侧载入实测截图"); return; }
-    if (!hasBlueprint()) { toast("请先载入左侧客户图纸后再执行方向对齐"); return; }
-    const btn = $("btnAiAlignOri");
-    if (btn) { btn.disabled = true; btn.textContent = "对齐分析中…"; }
+    if (!hasBlueprint()) { toast("请先载入左侧客户图纸后再执行 AI 自动标点"); return { ok: false, reason: "no_blueprint" }; }
+    if (!v || !Array.isArray(v.items) || !v.items.length) {
+      toast("请先导入检测数据表，再让 AI 按测量项在图纸上自动标点");
+      return { ok: false, reason: "no_items" };
+    }
+    const btn = $("btnAiAutoPin");
+    const prevLabel = btn ? btn.textContent : "✦ AI 自动标点";
+    if (btn) { btn.disabled = true; btn.textContent = "摆正并识别中…"; }
     try {
-      // 1. 先确保左侧图纸横向摆正
-      await autoDeskewBlueprintAsync(cs.left.src, { quiet: true, silentUndo: true });
-
-      // 2. 层 1：离线几何主轴 PCA + 内部亮孔非对称偏置分析
-      const shotImg = await loadHtmlImageAsync(v.right.src);
-      const sw = shotImg.naturalWidth || 1, sh = shotImg.naturalHeight || 1;
-      const dw = 400, dh = Math.max(80, Math.round(sh * (dw / sw)));
-      const cv = document.createElement("canvas");
-      cv.width = dw; cv.height = dh;
-      const ctx = cv.getContext("2d");
-      ctx.drawImage(shotImg, 0, 0, dw, dh);
-      const rgba = ctx.getImageData(0, 0, dw, dh).data;
-      const gray = new Uint8Array(dw * dh);
-      for (let i = 0; i < dw * dh; i++) {
-        gray[i] = Math.round(0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]);
+      // 阶段 1：若当前未手动旋转，先自动摆正图纸
+      if (Math.abs(cs.left.rot || 0) < 0.5 && !opts.skipDeskew) {
+        await autoDeskewBlueprintAsync(cs.left.src, { quiet: true, silentUndo: true });
       }
 
-      // 漫水剔除远心暗角外框，提取背光零件剪影主轴角
-      const outer = new Uint8Array(dw * dh);
-      const q = new Int32Array(dw * dh);
-      let qh = 0, qt = 0;
-      const push = idx => { if (!outer[idx] && gray[idx] < 110) { outer[idx] = 1; q[qt++] = idx; } };
-      for (let x = 0; x < dw; x++) { push(x); push((dh - 1) * dw + x); }
-      for (let y = 0; y < dh; y++) { push(y * dw); push(y * dw + dw - 1); }
-      while (qh < qt) {
-        const cur = q[qh++], x = cur % dw, y = (cur - x) / dw;
-        if (x > 0) push(cur - 1);
-        if (x + 1 < dw) push(cur + 1);
-        if (y > 0) push(cur - dw);
-        if (y + 1 < dh) push(cur + dw);
-      }
-
-      let cnt = 0, sx = 0, sy = 0;
-      const pts = [];
-      for (let y = 2; y < dh - 2; y++) {
-        for (let x = 2; x < dw - 2; x++) {
-          const i = y * dw + x;
-          if (!outer[i] && gray[i] < 105) {
-            cnt++; sx += x; sy += y;
-            if ((cnt & 1) === 0) pts.push(x, y);
-          }
-        }
-      }
-      let offDeg = 0;
-      if (cnt >= 35) {
-        const mx = sx / cnt, my = sy / cnt;
-        let xx = 0, yy = 0, xy = 0;
-        for (let i = 0; i < pts.length; i += 2) {
-          const ux = pts[i] - mx, uy = pts[i + 1] - my;
-          xx += ux * ux; yy += uy * uy; xy += ux * uy;
-        }
-        const pcaRad = 0.5 * Math.atan2(2 * xy, xx - yy);
-        const pcaDeg = pcaRad * 180 / Math.PI;
-        if (Math.abs(pcaDeg) >= 2 && Math.abs(pcaDeg) <= 88) {
-          offDeg = Number((-pcaDeg).toFixed(1));
-        }
-      }
-
-      // 3. 若用户配置了非离线多模态 AI（且有 Key），构造并排方向参考图请求 Vision AI 判别 180°/双孔方向
+      // 阶段 2：校验视觉大模型 API 配置
       await loadAiConfig();
       const cfg = aiState.config;
-      const isVisionReady = cfg && cfg.provider !== "offline" && aiIsConfigured(cfg) && /gpt-4o|gemini|vl|claude|vision/i.test(cfg.model || "");
-      if (isVisionReady && !bridge) {
-        // 浏览器兜底直接走离线结果
+      const hasMock = typeof opts.mockResponseText === "string";
+      if (!hasMock && (!cfg || cfg.provider === "offline" || !aiIsConfigured(cfg))) {
+        await setAiDrawerOpen(true);
+        setAiCfgOpen(true);
+        setAiCfgStatus("err", "AI 自动标点需配置多模态视觉大模型（推荐通义千问 qwen-vl-max / Gemini gemini-2.5-flash / GPT-4o / 智谱 glm-4v-plus）");
+        toast("图纸已摆正！请先在右侧填入视觉大模型 API Key 后再点「✦ AI 自动标点」");
+        return { ok: false, reason: "need_vlm_config", rot: cs.left.rot || 0 };
       }
-      if (isVisionReady) {
-        const bpImg = await loadHtmlImageAsync(cs.left.src);
-        const sideCv = document.createElement("canvas");
-        sideCv.width = 1120; sideCv.height = 520;
-        const sctx = sideCv.getContext("2d");
-        sctx.fillStyle = "#ffffff";
-        sctx.fillRect(0, 0, 1120, 520);
-        const drawFit = (im, x, y, w, h, rotDeg, bg) => {
-          sctx.save();
-          sctx.fillStyle = bg;
-          sctx.fillRect(x, y, w, h);
-          sctx.translate(x + w / 2, y + h / 2);
-          sctx.rotate((rotDeg || 0) * Math.PI / 180);
-          const r = (Math.abs(rotDeg || 0) * Math.PI) / 180;
-          const bw = im.naturalWidth * Math.abs(Math.cos(r)) + im.naturalHeight * Math.abs(Math.sin(r));
-          const bh = im.naturalWidth * Math.abs(Math.sin(r)) + im.naturalHeight * Math.abs(Math.cos(r));
-          const f = Math.min((w - 24) / Math.max(1, bw), (h - 24) / Math.max(1, bh));
-          sctx.drawImage(im, (-im.naturalWidth * f) / 2, (-im.naturalHeight * f) / 2, im.naturalWidth * f, im.naturalHeight * f);
-          sctx.restore();
-        };
-        drawFit(bpImg, 16, 44, 530, 456, cs.left.rot || 0, "#f8fafc");
-        drawFit(shotImg, 574, 44, 530, 456, v.right.rot || 0, "#0d1116");
-        sctx.fillStyle = "#111315"; sctx.font = "bold 16px sans-serif";
-        sctx.fillText(`LEFT: 图纸 (当前 ${cs.left.rot || 0}° · 目标正向横置)`, 20, 28);
-        sctx.fillText(`RIGHT: 实拍工件 (当前 ${v.right.rot || 0}° · 需对齐到 LEFT)`, 578, 28);
-        const pairUrl = sideCv.toDataURL("image/jpeg", 0.80);
-        const prompt = "你是精密光学计量视觉对齐助手。左图是工程图纸，右图是实拍背光工件。请重点辨认非对称孔位/大小方孔/倒角/斜放双矩形朝向，只返回一个合法 JSON 对象，字段为 {\"blueprintRotDelta\":0,\"shotRotDelta\":0,\"flipX\":false,\"confidence\":0.85,\"reason\":\"简短中文原因\"}，其中角度取值范围 -180~180（顺时针为正）。";
+
+      // 阶段 3：筛选待标点目标并渲染带 0..1000 网格的摆正图纸
+      const unbound = v.items.filter(it => !it.leftPin);
+      const targets = (!opts.overwrite && unbound.length > 0) ? unbound : v.items;
+      const imgDataUrl = await renderUprightBlueprintForVlmAsync(1600);
+      allItemsWithView();
+      const itemLines = targets.map((it, idx) => {
+        const no = it.globalIndex || it.index || (idx + 1);
+        const nomStr = it.nom != null && Number.isFinite(Number(it.nom))
+          ? `${it.nom}${it.up != null && it.low != null ? ` (+${it.up}/${it.low})` : ""}`
+          : "无标称值";
+        const actStr = it.actual != null ? `${it.actual} ${it.unit || "mm"}` : "—";
+        return `#${no} | ${it.name || "未命名"} | 标称 ${nomStr} | 实测 ${actStr}`;
+      }).join("\n");
+
+      const prompt = [
+        "你是精密工程图纸标注识别专家。图片是已横向摆正的工程图纸，四周与内部已叠加 0~1000 的淡蓝色参考坐标网格（左上角为 (0,0)，右下角为 (1000,1000)）。",
+        "请根据下方检测项清单，优先通过气泡序号、标称值+公差、或特征名称，逐项找到图纸上对应的尺寸标注文本或被测几何特征位置，并给出 0~1000 范围内的 (x, y) 坐标。",
+        "规则：",
+        "1. 仅返回能确定在图中找到的项，看不清或不确定的项请直接跳过，不要编造坐标；",
+        "2. 只输出一个合法 JSON 对象，不要包含解释文字，格式如下：",
+        '{"pins":[{"index":1,"x":520,"y":340,"confidence":0.92,"matchedText":"14.26±0.02"}]}',
+        "检测项清单：",
+        itemLines
+      ].join("\n");
+
+      let rawReply = "";
+      if (hasMock) {
+        rawReply = opts.mockResponseText;
+      } else {
         const aiRes = await new Promise(resolve => {
-          const cid = "ori_" + Date.now();
-          let buf = "";
-          const prevCb = window.__oriAlignHook;
+          const cid = "vlm_pin_" + Date.now();
+          let buf = "", doneFlag = false;
+          const prevCb = window.__aiVisionHook;
           const finish = (ok, txt) => {
-            window.__oriAlignHook = prevCb;
+            if (doneFlag) return;
+            doneFlag = true;
+            window.__aiVisionHook = prevCb;
             resolve({ ok, txt });
           };
-          window.__oriAlignHook = { cid, onDelta: d => { buf += d; }, onDone: () => finish(true, buf), onErr: m => finish(false, m) };
-          const msgs = [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: pairUrl } }] }];
+          window.__aiVisionHook = { cid, onDelta: d => { buf += d; }, onDone: () => finish(true, buf), onErr: m => finish(false, m) };
+          const msgs = [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: imgDataUrl } }] }];
+          const reqCfg = { ...cfg, temperature: 0.1 };
           if (bridge) {
-            bridgeRequest({ type: "aiChatStart", chatId: cid, config: cfg, messages: msgs }, 25000).then(r => { if (!r || !r.ok) finish(false, r?.message || "请求失败"); });
+            bridgeRequest({ type: "aiChatStart", chatId: cid, config: reqCfg, messages: msgs }, 50000).then(r => {
+              if (!r || !r.ok) finish(false, r?.message || "请求失败");
+            });
           } else {
             fetch(aiNormalizeChatEndpoint(cfg.baseUrl), {
               method: "POST",
               headers: { "Content-Type": "application/json", ...(cfg.apiKey ? { Authorization: "Bearer " + cfg.apiKey } : {}) },
-              body: JSON.stringify({ model: cfg.model, messages: msgs, stream: false })
-            }).then(r => r.json()).then(j => finish(true, j?.choices?.[0]?.message?.content || "")).catch(e => finish(false, e.message));
+              body: JSON.stringify({ model: cfg.model, temperature: 0.1, messages: msgs, stream: false })
+            }).then(r => r.json()).then(j => {
+              if (j?.error?.message) finish(false, j.error.message);
+              else finish(true, j?.choices?.[0]?.message?.content || "");
+            }).catch(e => finish(false, e.message));
           }
-          setTimeout(() => finish(false, "timeout"), 28000);
+          setTimeout(() => finish(false, "视觉模型响应超时（55s）"), 55000);
         });
-        if (aiRes.ok && aiRes.txt) {
-          const m = aiRes.txt.match(/\{[\s\S]*\}/);
-          if (m) {
-            try {
-              const j = JSON.parse(m[0]);
-              if (Math.abs(Number(j.blueprintRotDelta) || 0) >= 1) setLeftRot((cs.left.rot || 0) + Number(j.blueprintRotDelta), { recordUndo: false });
-              if (Math.abs(Number(j.shotRotDelta) || 0) >= 0.5) setRightRot((v.right.rot || 0) + Number(j.shotRotDelta));
-              if (j.flipX === true && !v.right.flipX) { v.right.flipX = true; updateTransforms(); }
-              toast(`✨ Vision AI 已完成方向对齐（置信度 ${Math.round((j.confidence || 0.8) * 100)}%）：${j.reason || ""}`);
-              return;
-            } catch {}
+        if (!aiRes.ok) {
+          const errMsg = String(aiRes.txt || "识别失败");
+          if (/image|vision|multimodal|content.*array|unsupported/i.test(errMsg)) {
+            await setAiDrawerOpen(true);
+            setAiCfgOpen(true);
+            setAiCfgStatus("err", "当前模型不支持看图，请切换为 qwen-vl-max / gemini-2.5-flash / gpt-4o / glm-4v-plus");
+            toast("当前 AI 模型不支持图片识别，请在右侧切换多模态视觉模型");
+          } else {
+            toast(`AI 自动标点失败：${errMsg}`);
           }
+          return { ok: false, reason: "api_error", message: errMsg, rot: cs.left.rot || 0 };
         }
+        rawReply = aiRes.txt || "";
       }
 
-      if (Math.abs(offDeg) >= 1.5) {
-        setRightRot(offDeg);
-        toast(`📐 已用离线主轴几何旋平实拍工件（${offDeg}°）；若遇双斜方形 180° 镜像，请在右上「AI 助手」接入多模态模型精校`);
-      } else {
-        toast("📐 图纸与工件主轴均已水平正置；若需判别 180° 对称孔位朝向，请在「AI 助手」配置视觉模型或点右侧「↻ 姿态」微调");
+      // 阶段 4：解析 JSON、逆映射回原图归一化 UV 并写入 leftPin
+      const cleaned = String(rawReply).replace(/```(?:json)?/gi, "").replace(/```/g, "").trim();
+      let parsed = null;
+      const objMatch = cleaned.match(/\{[\s\S]*\}/);
+      const arrMatch = cleaned.match(/\[[\s\S]*\]/);
+      try {
+        if (objMatch) parsed = JSON.parse(objMatch[0]);
+        else if (arrMatch) parsed = JSON.parse(arrMatch[0]);
+      } catch {}
+      const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.pins) ? parsed.pins : []);
+      if (!list.length) {
+        toast("视觉模型未返回有效标点坐标，可放大图纸后重试或手动点击落点");
+        return { ok: false, reason: "empty_pins", rot: cs.left.rot || 0, rawReply };
       }
+
+      let applied = 0;
+      let firstPinned = null;
+      const mapped = [];
+      for (const entry of list) {
+        if (!entry || typeof entry !== "object") continue;
+        const conf = entry.confidence != null ? Number(entry.confidence) : null;
+        if (conf != null && Number.isFinite(conf) && conf < 0.35) continue;
+        const rx = Number(entry.x), ry = Number(entry.y);
+        if (!Number.isFinite(rx) || !Number.isFinite(ry)) continue;
+        const idxNum = Number(entry.index);
+        if (!Number.isFinite(idxNum)) continue;
+        const item = targets.find(it => Number(it.globalIndex) === idxNum || Number(it.index) === idxNum)
+          || v.items[idxNum - 1]
+          || null;
+        if (!item) continue;
+        const nx = clamp(rx > 1.05 ? rx / 1000 : rx, 0.005, 0.995);
+        const ny = clamp(ry > 1.05 ? ry / 1000 : ry, 0.005, 0.995);
+        const rawUv = uprightNormToRawBlueprintUV(nx, ny, cs.left.w, cs.left.h, cs.left.rot, cs.left.flipX);
+        item.leftPin = { type: "point", u: Number(rawUv.u.toFixed(5)), v: Number(rawUv.v.toFixed(5)) };
+        if (!firstPinned) firstPinned = item;
+        applied++;
+        mapped.push({ id: item.id, index: item.globalIndex || item.index || idxNum, nx, ny, u: item.leftPin.u, v: item.leftPin.v, matchedText: entry.matchedText || "" });
+      }
+
+      if (!applied) {
+        toast("模型返回的编号未能匹配当前检测项，请核对数据表或手动落点");
+        return { ok: false, reason: "no_match", rot: cs.left.rot || 0 };
+      }
+
+      if (firstPinned) cs.activeItemId = firstPinned.id;
+      renderAll();
+      recordHistory(`AI 自动标点（${applied} 项）`, "ai-pin");
+      if (firstPinned) {
+        focusLeftBlueprintForItem(firstPinned);
+        renderPanePins("left");
+        updateTransforms();
+      }
+      schedulePreviewRefresh();
+      scheduleAutoSave();
+      toast(`✦ AI 自动标点完成：已在图纸上定位 ${applied}/${targets.length} 项（点击右侧测点可联动放大核对，或点击图纸重新落点）`);
+      return { ok: true, applied, total: targets.length, rot: cs.left.rot || 0, mapped };
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = "AI 对齐方向"; }
+      if (btn) { btn.disabled = false; btn.textContent = prevLabel; }
     }
   }
 
@@ -15449,7 +15533,7 @@ ${slides.join("\n")}
     $("btnBpRotL")?.addEventListener("click", () => setLeftRot((cs.left.rot || 0) - 90));
     $("btnBpRotR")?.addEventListener("click", () => setLeftRot((cs.left.rot || 0) + 90));
     $("btnBpAutoDeskew")?.addEventListener("click", () => autoDeskewBlueprintAsync(cs.left.src, { forceApply: false }));
-    $("btnAiAlignOri")?.addEventListener("click", () => alignShotToBlueprintAsync());
+    $("btnAiAutoPin")?.addEventListener("click", () => aiAutoPinBlueprintAsync());
 
     // 设备二级分类事件（先选闪测仪 / 二次元 / 3D平台，再选具体型号）
     $("modelCatTabs")?.addEventListener("click", e => {
@@ -15640,10 +15724,10 @@ ${slides.join("\n")}
   const AI_PRESETS = {
     offline:     { label: "本地离线快诊", baseUrl: "local://offline",                                    model: "内置计量规则引擎",         models: ["内置计量规则引擎"], needsKey: false },
     deepseek:    { label: "DeepSeek",    baseUrl: "https://api.deepseek.com/v1",                       model: "deepseek-chat",            models: ["deepseek-chat", "deepseek-reasoner"], needsKey: true },
-    qwen:        { label: "通义千问",     baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus",                models: ["qwen-plus", "qwen-max", "qwen-turbo", "qwen-vl-max", "qwq-plus"], needsKey: true },
+    qwen:        { label: "通义千问",     baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus",                models: ["qwen-plus", "qwen-max", "qwen-turbo", "qwen-vl-max", "qwen-vl-plus", "qwq-plus"], needsKey: true },
     zhipu:       { label: "智谱 GLM",     baseUrl: "https://open.bigmodel.cn/api/paas/v4",              model: "glm-4-plus",               models: ["glm-4-plus", "glm-4-flash", "glm-4v-plus"], needsKey: true },
     kimi:        { label: "Kimi",        baseUrl: "https://api.moonshot.cn/v1",                        model: "moonshot-v1-8k",           models: ["moonshot-v1-8k", "moonshot-v1-32k", "kimi-k2-0711-preview"], needsKey: true },
-    siliconflow: { label: "硅基流动",     baseUrl: "https://api.siliconflow.cn/v1",                     model: "deepseek-ai/DeepSeek-V3",  models: ["deepseek-ai/DeepSeek-V3", "deepseek-ai/DeepSeek-R1", "Qwen/Qwen2.5-72B-Instruct"], needsKey: true },
+    siliconflow: { label: "硅基流动",     baseUrl: "https://api.siliconflow.cn/v1",                     model: "deepseek-ai/DeepSeek-V3",  models: ["deepseek-ai/DeepSeek-V3", "deepseek-ai/DeepSeek-R1", "Qwen/Qwen2.5-72B-Instruct", "Qwen/Qwen2.5-VL-72B-Instruct"], needsKey: true },
     gemini:      { label: "Gemini",      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-flash",  models: ["gemini-2.5-flash", "gemini-2.5-pro"], needsKey: true },
     openai:      { label: "OpenAI",      baseUrl: "https://api.openai.com/v1",                         model: "gpt-4o-mini",              models: ["gpt-4o-mini", "gpt-4o", "o3-mini"], needsKey: true },
     ollama:      { label: "本地 Ollama",  baseUrl: "http://localhost:11434/v1",                         model: "qwen2.5:7b",               models: ["qwen2.5:7b", "deepseek-r1:8b", "llama3.2:latest"], needsKey: false },
@@ -16703,7 +16787,7 @@ ${slides.join("\n")}
     await loadAiConfig();
     setOcrBusy(false);
     refreshRecentProjects();
-    window.InspectStudio = { cs, setEdStep, setUiScale, setLeftRot, autoDeskewBlueprintAsync, alignShotToBlueprintAsync, focusLeftBlueprintForItem, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, openExportMetaModal, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
+    window.InspectStudio = { cs, setEdStep, setUiScale, setLeftRot, autoDeskewBlueprintAsync, aiAutoPinBlueprintAsync, uprightNormToRawBlueprintUV, focusLeftBlueprintForItem, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, openExportMetaModal, saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
   }
 
   boot();

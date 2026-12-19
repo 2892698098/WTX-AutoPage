@@ -193,6 +193,7 @@
                   <button type="button" class="mini-btn" id="btnBpRotL" title="图纸逆时针旋转 90°">↺</button>
                   <button type="button" class="mini-btn" id="btnBpRotR" title="图纸顺时针旋转 90°">↻</button>
                   <button type="button" class="mini-btn" id="btnBpAutoDeskew" title="自动检测竖拍/歪斜图纸并横向摆正">📐 自动摆正</button>
+                  <button type="button" class="mini-btn accent" id="btnAiAutoPin" title="先自动摆正图纸，再调用视觉大模型识别图纸标注并自动落点">✦ AI 自动标点</button>
                   <button type="button" class="mini-btn ok" id="btnRunOcrTop" title="纯本地 RapidOCR + PyMuPDF 离线识图">OCR</button>
                   <span id="pdfPager" style="display:none;align-items:center;gap:4px;">
                     <button type="button" class="mini-btn" id="pdfPrev">◀</button>
@@ -231,7 +232,6 @@
                   <span id="rightTitle" class="pane-fname">待收集测量软件截图</span>
                 </div>
                 <div class="pane-tools">
-                  <button type="button" class="mini-btn accent" id="btnAiAlignOri" title="结合几何特征或视觉 AI 自动对齐产品与图纸方向">AI 对齐方向</button>
                   <button type="button" class="mini-btn" id="btnRightPick">选图</button>
                   <button type="button" class="mini-btn" id="btnPosturePop" title="调整旋转角度、镜像与叠图透视">↻ 姿态</button>
                   <button type="button" class="mini-btn" id="rightZoomOut">−</button>
