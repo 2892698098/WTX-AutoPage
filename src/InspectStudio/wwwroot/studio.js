@@ -6224,9 +6224,6 @@
       ? new URL("assets/jonvis/logo-blue.png", window.location.href).href
       : await loadJonvisAssetDataUrlAsync("logo-blue.png");
     const heroPosterSrc = modelImgs[modelInfo.img] || modelImgs["scc100-hero.webp"] || "";
-    const coverSampleView = exportViews.find(v => v.samplePhoto) || null;
-    const coverSampleSrc = coverSampleView ? coverSampleView.samplePhoto : "";
-    const coverSampleShotId = coverSampleView ? ("sh_sp_" + coverSampleView.id) : "";
     const model3dUrls = {};
     if (want3d && isPreview) {
       for (const [k, m] of Object.entries(MODELS_DB)) {
@@ -7699,11 +7696,8 @@ button.metric-cell.is-link:hover{background:var(--brand-blue-soft);border-color:
 .cover-right{padding:22px 28px;background:var(--bg-soft);display:flex;flex-direction:column;justify-content:space-between;gap:14px;min-height:0}
 .hero-plate{flex:1;min-height:0;background:#fff;border:1px solid var(--rule-strong);display:flex;flex-direction:column;overflow:hidden;border-radius:2px}
 .hero-plate-hd{padding:10px 16px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;align-items:center;font-size:13.5px;font-weight:700;color:#0f172a;background:#fff}
-.hero-plate-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:14px;gap:12px;cursor:pointer;background:#fff}
+.hero-plate-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:14px;cursor:pointer;background:#fff;overflow:hidden}
 .hero-plate-stage img{max-width:100%;max-height:100%;object-fit:contain}
-.hero-plate-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;height:100%;align-items:center}
-.hero-plate-pair img{width:100%;max-height:100%;object-fit:contain}
-.hero-plate-pair img.is-sample{object-fit:cover;border-radius:2px;border:1px solid var(--rule);height:78%}
 .hero-plate-ft{padding:10px 16px;border-top:1px solid var(--rule);display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--bg-soft);font-size:13.5px;font-weight:600;color:#334155}
 .hero-plate-ft span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cover-cta-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex-shrink:0}
@@ -7963,10 +7957,7 @@ body.rp3d-expanded .deck-viewport{bottom:0!important}
               <span class="toc-tag">${modelInfo.has3d && has3dAsset ? "3D 交互展厅" : "推荐机型"}</span>
             </div>
             <div class="hero-plate-stage" data-go-page="3" title="点击进入推荐机型与 3D 展厅">
-              ${coverSampleSrc ? `<div class="hero-plate-pair">
-                <img class="is-sample" src="${coverSampleSrc}" alt="${esc(sample)} 实物照"/>
-                ${heroPosterSrc ? `<img src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/>` : ""}
-              </div>` : (heroPosterSrc ? `<img src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/>` : "")}
+              ${heroPosterSrc ? `<img src="${heroPosterSrc}" alt="${esc(modelInfo.title)}"/>` : ""}
             </div>
             <div class="hero-plate-ft">
               <span title="${esc(modelInfo.rangeShort)}">${esc(modelInfo.rangeShort)}</span>
