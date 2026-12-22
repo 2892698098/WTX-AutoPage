@@ -661,9 +661,14 @@ function createStudioFloorTexture(isLight, tb, casters) {
       }
       card.classList.add("visible");
     }
+    function __stopAutoRotate() {
+      if (typeof controls !== "undefined") controls.autoRotate = false;
+      document.getElementById("btn-autorotate")?.classList.remove("active");
+    }
     function activateScene(id, instant = false) {
       const sc = SCENES[id] || SCENES.overview;
       activeSceneId = id; pickedPartMeta = null;
+      if (id !== "overview") __stopAutoRotate();
       flyCameraTo(sc.camPos, sc.camTarget, instant);
       targetExplode = sc.explode; targetBodyOp = sc.xray ? 0.16 : 1.0;
       scanPlaying = !!sc.scanOn; laserVisible = !!sc.scanOn;
@@ -717,7 +722,7 @@ function createStudioFloorTexture(isLight, tb, casters) {
 
     const initScene = __rpHash.get("scene") || "overview";
     activateScene(initScene, true);
-    if (__isEmbed && !isShot) { controls.autoRotate = true; controls.autoRotateSpeed = 0.72; document.getElementById("btn-autorotate")?.classList.add("active"); }
+    if (__isEmbed && !isShot && initScene === "overview") { controls.autoRotate = true; controls.autoRotateSpeed = 0.72; document.getElementById("btn-autorotate")?.classList.add("active"); }
     if (__rpHash.get("scene")) {
       currentExplode = targetExplode; currentBodyOp = targetBodyOp;
       for (const ex of explodables) ex.obj.position.copy(ex.basePos).addScaledVector(ex.explodeVec, currentExplode);
@@ -770,6 +775,7 @@ function createStudioFloorTexture(isLight, tb, casters) {
         h.el.style.left = ((projVec.x*0.5+0.5)*vw).toFixed(1) + "px";
         h.el.style.top = ((-projVec.y*0.5+0.5)*vh).toFixed(1) + "px";
       }
+      if (scanPlaying && controls.autoRotate) __stopAutoRotate();
       controls.update(); renderer.render(scene, camera);
     }
     animate();
@@ -783,8 +789,15 @@ function createStudioFloorTexture(isLight, tb, casters) {
         if (__rpActive) { clock.getDelta(); window.dispatchEvent(new Event("resize")); if (!__rpRafId) __rpRafId = requestAnimationFrame(animate); }
         else if (__rpRafId) { cancelAnimationFrame(__rpRafId); __rpRafId = 0; }
       } else if (d.type === "rp3dSetScene" && d.scene && SCENES[d.scene]) activateScene(d.scene);
-      else if (d.type === "rp3dEnterTrial") activateScene("scan");
-      else if (d.type === "rp3dStartDemo") activateScene("scan");
+      else if (d.type === "rp3dEnterTrial") {
+        if (!__rpActive) { __rpActive = true; clock.getDelta(); window.dispatchEvent(new Event("resize")); if (!__rpRafId) __rpRafId = requestAnimationFrame(animate); }
+        __stopAutoRotate();
+        activateScene("scan");
+      } else if (d.type === "rp3dStartDemo") {
+        if (!__rpActive) { __rpActive = true; clock.getDelta(); window.dispatchEvent(new Event("resize")); if (!__rpRafId) __rpRafId = requestAnimationFrame(animate); }
+        __stopAutoRotate();
+        activateScene("scan");
+      }
       else if (d.type === "rp3dExitTrial") activateScene("overview");
       else if (d.type === "rp3dExpandState") {
         __rpExpanded = !!d.expanded;
@@ -815,6 +828,7 @@ function createStudioFloorTexture(isLight, tb, casters) {
       };
       setTimeout(() => { try { controls.update(); renderer.render(scene, camera); } catch (_e) {} window.__rp3dReadyForShot = true; }, 450);
     }
+    window.__rp3dDebugState = () => ({ autoRotate: controls.autoRotate, scene: activeSceneId, scanPlaying: !!scanPlaying, cam: camera.position.toArray() });
     if (window.parent && window.parent !== window) window.parent.postMessage({ type: "rp3dReady" }, "*");
   } catch (err) {
     document.getElementById("loading-text").textContent = "加载失败: " + err.message;

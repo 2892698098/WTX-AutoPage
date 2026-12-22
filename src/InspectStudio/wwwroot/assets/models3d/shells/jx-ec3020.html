@@ -2085,9 +2085,14 @@ function createDecalMesh(drawFn, cw, ch, worldW, worldH) {
       card.classList.add("visible");
     }
 
+    function __stopAutoRotate() {
+      if (typeof controls !== "undefined") controls.autoRotate = false;
+      document.getElementById("btn-autorotate")?.classList.remove("active");
+    }
     function activateScene(id, instant = false) {
       const sc = SCENES[id] || SCENES.overview;
       activeSceneId = id; pickedPartMeta = null;
+      if (id !== "overview") __stopAutoRotate();
       flyCameraTo(sc.camPos, sc.camTarget, instant);
       cutMode = sc.cut; targetExplode = sc.explode;
       targetBodyOp = sc.xray === "all" ? 0.16 : 1.0;
@@ -2879,6 +2884,7 @@ function createDecalMesh(drawFn, cw, ch, worldW, worldH) {
         h.el.style.top = ((-projVec.y*0.5+0.5)*vh).toFixed(1) + "px";
       }
 
+      if ((simState.active || document.body.classList.contains("demo-running")) && controls.autoRotate) __stopAutoRotate();
       controls.update(); renderFrame(); updateCss3dOverlay();
     }
     animate();
@@ -2916,9 +2922,13 @@ function createDecalMesh(drawFn, cw, ch, worldW, worldH) {
       const uiMode = (__rpHash.get("ui") || "glass") === "industrial" ? "industrial" : "glass";
       document.documentElement.setAttribute("data-ui", uiMode);
       if (typeof controls !== "undefined") {
-        controls.autoRotate = true;
         controls.autoRotateSpeed = 0.78;
-        document.getElementById("btn-autorotate")?.classList.add("active");
+        if (activeSceneId === "overview" && !simState.active) {
+          controls.autoRotate = true;
+          document.getElementById("btn-autorotate")?.classList.add("active");
+        } else {
+          __stopAutoRotate();
+        }
         controls.addEventListener("start", () => {
           if (controls.autoRotate) {
             controls.autoRotate = false;
@@ -3068,6 +3078,7 @@ function createDecalMesh(drawFn, cw, ch, worldW, worldH) {
     }
     function startAutoDemo(startIdx = 0) {
       clearTimeout(__dmState.timer);
+      __stopAutoRotate();
       if (typeof setSwFullscreen === "function") setSwFullscreen(false);
       if (!simState.active) activateScene("sim");
       __dmState.steps = buildSteps();
@@ -3155,10 +3166,12 @@ function createDecalMesh(drawFn, cw, ch, worldW, worldH) {
         __setRpActive(!!d.active);
       } else if (d.type === "rp3dEnterTrial") {
         __setRpActive(true);
+        __stopAutoRotate();
         stopAutoDemo(false);
         activateScene("sim");
       } else if (d.type === "rp3dStartDemo") {
         __setRpActive(true);
+        __stopAutoRotate();
         activateScene("sim");
         setTimeout(() => startAutoDemo(0), 260);
       } else if (d.type === "rp3dExitTrial") {
@@ -3214,6 +3227,7 @@ function createDecalMesh(drawFn, cw, ch, worldW, worldH) {
         window.__rp3dReadyForShot = true;
       }, 450);
     }
+    window.__rp3dDebugState = () => ({ autoRotate: controls.autoRotate, scene: activeSceneId, simActive: !!simState.active, demoRunning: document.body.classList.contains("demo-running"), cam: camera.position.toArray() });
     if (window.parent && window.parent !== window) {
       window.parent.postMessage({ type: "rp3dReady" }, "*");
     }

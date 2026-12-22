@@ -2031,9 +2031,14 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
       if (sceneId !== "sim") updateMonitorPreviewCanvas();
     }
 
+    function __stopAutoRotate() {
+      if (typeof controls !== "undefined") controls.autoRotate = false;
+      document.getElementById("btn-autorotate")?.classList.remove("active");
+    }
     function activateScene(sceneId, instant = false) {
       const sc = SCENES[sceneId] || SCENES.overview;
       activeSceneId = sceneId; pickedPartMeta = null;
+      if (sceneId !== "overview") __stopAutoRotate();
       flyCameraTo(sc.camPos, sc.camTarget, instant);
       cutMode = sc.cut; cutYTarget = sc.cutY;
       targetBeamOp = sc.beam; targetExplode = sc.explode; targetHalo = sc.halo;
@@ -2949,6 +2954,7 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
         placePin(simOpenPin.el, simOpenPin.vec, false, true);
       } else simOpenPin.el.classList.add("hidden");
 
+      if ((simState.active || document.body.classList.contains("demo-running")) && controls.autoRotate) __stopAutoRotate();
       controls.update();
       renderFrame();
       updateCss3dOverlay();
@@ -2989,9 +2995,13 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
       const uiMode = (__rpHash.get("ui") || "glass") === "industrial" ? "industrial" : "glass";
       document.documentElement.setAttribute("data-ui", uiMode);
       if (typeof controls !== "undefined") {
-        controls.autoRotate = true;
         controls.autoRotateSpeed = 0.78;
-        document.getElementById("btn-autorotate")?.classList.add("active");
+        if (activeSceneId === "overview" && !simState.active) {
+          controls.autoRotate = true;
+          document.getElementById("btn-autorotate")?.classList.add("active");
+        } else {
+          __stopAutoRotate();
+        }
         controls.addEventListener("start", () => {
           if (controls.autoRotate) {
             controls.autoRotate = false;
@@ -3168,6 +3178,7 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
     }
     function startAutoDemo(startIdx = 0) {
       clearTimeout(__dmState.timer);
+      __stopAutoRotate();
       if (typeof setSwFullscreen === "function") setSwFullscreen(false);
       if (!simState.active) activateScene("sim");
       __dmState.steps = buildSteps();
@@ -3255,10 +3266,12 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
         __setRpActive(!!d.active);
       } else if (d.type === "rp3dEnterTrial") {
         __setRpActive(true);
+        __stopAutoRotate();
         stopAutoDemo(false);
         activateScene("sim");
       } else if (d.type === "rp3dStartDemo") {
         __setRpActive(true);
+        __stopAutoRotate();
         activateScene("sim");
         setTimeout(() => startAutoDemo(0), 260);
       } else if (d.type === "rp3dExitTrial") {
@@ -3318,6 +3331,7 @@ function createBeamMaterial(colorHex, baseOpacity, edgeOpacity) {
         window.__rp3dReadyForShot = true;
       }, 450);
     }
+    window.__rp3dDebugState = () => ({ autoRotate: controls.autoRotate, scene: activeSceneId, simActive: !!simState.active, demoRunning: document.body.classList.contains("demo-running"), cam: camera.position.toArray() });
     if (window.parent && window.parent !== window) {
       window.parent.postMessage({ type: "rp3dReady" }, "*");
     }
