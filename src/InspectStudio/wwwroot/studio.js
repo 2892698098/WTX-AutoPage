@@ -64,7 +64,12 @@
     "WTX-EC3020": "JX-EC3020",
     "WTX-EC4030": "JX-EC4030",
     "WTX-EC5040": "JX-EC5040",
-    "WTX-SPT": "WTX-SPT50-40"
+    "WTX-SPT": "JX-SPT400X500",
+    "WTX-SPT50-40": "JX-SPT400X500",
+    "WTX-SPT400": "JX-SPT400X500",
+    "JX-PT300×500": "JX-PT300X500",
+    "JX-PT800×600": "JX-PT800X600",
+    "JX-SPT400×500": "JX-SPT400X500"
   };
 
   const MODELS_DB = {
@@ -76,8 +81,8 @@
       short: "SCC100×80 双视野",
       has3d: true,
       slug3d: "jx-scc100x80-19x16",
-      meshKey: "sc-std",
-      img: "hero-sc-std.webp",
+      meshKey: "scc100",
+      img: "hero-scc100.webp",
       title: "JX-SCC100X80-19X16 双视野一键式闪测仪",
       slogan: "100×80 + 19×16 mm 双视野一键闪测，两秒出数",
       badge: "双视野旗舰 · 3D 可交互",
@@ -108,8 +113,8 @@
       short: "SC19×16 超小视野",
       has3d: true,
       slug3d: "jx-sc19x16",
-      meshKey: "sc-std",
-      img: "hero-sc-std.webp",
+      meshKey: "sc19x16",
+      img: "hero-sc19x16.webp",
       title: "JX-SC19X16 超小视野闪测仪",
       slogan: "19×16 mm 高倍显微视野，专攻微米级精密小件",
       badge: "超微视野 · 3D 可交互",
@@ -140,8 +145,8 @@
       short: "SC34×29 小视野",
       has3d: true,
       slug3d: "jx-sc34x29",
-      meshKey: "sc-std",
-      img: "sc34-cutaway.webp",
+      meshKey: "sc34x29",
+      img: "hero-sc34x29.webp",
       title: "JX-SC34X29 小视野一键式闪测仪",
       slogan: "34×29 mm 黄金中小视野，0.24× 高精远心光路",
       badge: "精密小视野 · 3D 可交互",
@@ -172,8 +177,8 @@
       short: "SC100×80 标准视野",
       has3d: true,
       slug3d: "jx-sc100x80",
-      meshKey: "sc-std",
-      img: "hero-sc-std.webp",
+      meshKey: "sc100x80",
+      img: "hero-sc100x80.webp",
       title: "JX-SC100X80 标准大视野一键式闪测仪",
       slogan: "100×80 mm 通用黄金视野，2000万像素极速闪测",
       badge: "经典畅销 · 3D 可交互",
@@ -204,8 +209,8 @@
       short: "SCC100G 双视野升降",
       has3d: true,
       slug3d: "jx-scc100x80-19x16g",
-      meshKey: "sc-g",
-      img: "hero-sc-g.webp",
+      meshKey: "scc100g",
+      img: "hero-scc100g.webp",
       title: "JX-SCC100X80-19X16G 双视野正光自动升降闪测仪",
       slogan: "双视野同轴光路 + 40mm 程控正光升降，桌面顶配旗舰",
       badge: "双视野 + 正光升降 · 3D 可交互",
@@ -236,8 +241,8 @@
       short: "SC19×16G 正光升降",
       has3d: true,
       slug3d: "jx-sc19x16g",
-      meshKey: "sc-g",
-      img: "hero-sc-g.webp",
+      meshKey: "sc19x16g",
+      img: "hero-sc19x16g.webp",
       title: "JX-SC19X16G 超小视野正光自动升降闪测仪",
       slogan: "19×16 mm 微视野 + 40mm 升降正光，攻克微台阶倒角",
       badge: "正光升降 G系列 · 3D 可交互",
@@ -268,8 +273,8 @@
       short: "SC34×29G 正光升降",
       has3d: true,
       slug3d: "jx-sc34x29g",
-      meshKey: "sc-g",
-      img: "hero-sc-g.webp",
+      meshKey: "sc34x29g",
+      img: "hero-sc34x29g.webp",
       title: "JX-SC34X29G 小视野正光自动升降闪测仪",
       slogan: "34×29 mm 精密视野 + 40mm 升降环光，抑制金属反光",
       badge: "正光升降 G系列 · 3D 可交互",
@@ -300,8 +305,8 @@
       short: "SC100×80G 正光升降",
       has3d: true,
       slug3d: "jx-sc100x80g",
-      meshKey: "sc-g",
-      img: "hero-sc-g.webp",
+      meshKey: "sc100x80g",
+      img: "hero-sc100x80g.webp",
       title: "JX-SC100X80G 一键式正光自动升降闪测仪",
       slogan: "100×80 mm 2000万主力升级 40mm 正光升降，多台阶通吃",
       badge: "正光升降 G系列 · 3D 可交互",
@@ -333,7 +338,7 @@
       has3d: true,
       slug3d: "jx-lw100x80",
       meshKey: "lw100",
-      img: "hero-lw100.webp",
+      img: "hero-lw100x80.webp",
       title: "JX-LW100X80 立卧一体闪测仪",
       slogan: "立式测平面 · 卧式 90° 翻转测轴类销钉，一机两用",
       badge: "立卧 90° 翻转 · 3D 可交互",
@@ -365,7 +370,7 @@
       has3d: true,
       slug3d: "jx-sc190x127",
       meshKey: "sc190",
-      img: "hero-sc190.webp",
+      img: "hero-sc190x127.webp",
       title: "JX-SC190X127 落地大视野闪测仪",
       slogan: "190×127 mm 宽幅全景 + 济南青花岗岩基台，免拼接出数",
       badge: "落地花岗岩 · 3D 可交互",
@@ -397,7 +402,7 @@
       has3d: true,
       slug3d: "jx-sc186x186",
       meshKey: "sc186",
-      img: "hero-sc186.webp",
+      img: "hero-sc186x186.webp",
       title: "JX-SC186X186 1:1 方形大视野落地闪测仪",
       slogan: "2500万像素 1:1 方形 186×186 mm 视野，专攻圆形法兰盘件",
       badge: "2500万 1:1 方形 · 3D 可交互",
@@ -429,7 +434,7 @@
       has3d: true,
       slug3d: "jx-sc271x203",
       meshKey: "sc271",
-      img: "hero-sc271.webp",
+      img: "hero-sc271x203.webp",
       title: "JX-SC271X203 超大视野 6500万像素旗舰闪测仪",
       slogan: "271×203 mm 全系最大单次视场，6500万像素全景闪测",
       badge: "6500万超大视野旗舰 · 3D 可交互",
@@ -573,58 +578,94 @@
         ["编程方式", "支持 CAD 导入与 CNC 自动走位批量巡检"]
       ]
     },
-    "WTX-SPT50-40": {
+    "JX-PT300X500": {
       series: "spt",
-      code: "WTX-SPT50-40",
-      short: "SPT50-40 精密3D平台",
-      img: "spt-machine.webp",
-      title: "WTX-SPT50-40 大理石精密 3D 测量平台",
-      slogan: "花岗岩稳定基座 + 3D 激光/共焦，专攻高度与共面度",
-      badge: "精密 3D 复合平台",
-      rangeShort: "500×400 级基座 · 载重 15 kg",
+      code: "JX-PT300×500",
+      short: "PT300×500 桌面3D平台",
+      has3d: true,
+      slug3d: "jx-pt300x500",
+      meshKey: "pt300",
+      img: "hero-pt300x500.webp",
+      title: "JX-PT300×500 精密 3D 线扫运动平台",
+      slogan: "紧凑桌面式花岗岩基座 + 高速激光轮廓仪，微米级 3D 点云",
+      badge: "桌面 3D 线扫 · 3D 可交互",
+      rangeShort: "300 × 500 mm",
       accShort: "Z 轴 ≤ 1 μm",
-      cycleShort: "5–20 s / 件",
+      cycleShort: "5–15 s / 件",
       fitScene: "IC/QFN 共面度、盲孔深度、台阶段差与平面度",
       keynotes: [
-        ["15", "kg", "高刚性大理石平台最大载重"],
-        ["≤ 1", "μm", "共焦 / 激光 Z 轴微米级重复性"],
-        ["2D+3D", "复合", "点云 / 深度图 / 亮度图同步"]
+        ["300×500", "mm", "精密直线模组有效扫描行程"],
+        ["≤ 1", "μm", "高速激光三角 Z 轴微米级重复性"],
+        ["15", "kg", "高刚性花岗岩台面最大载重"]
       ],
-      summary: "采用高稳定性花岗岩大理石床身与激光三角 / 光谱共焦 3D 传感系统，实时输出高帧率微米级 3D 点云与深度图，完美补齐 2D 光学不可测的段差、平面度与盲孔深。",
+      summary: "高刚性铸铝/花岗岩精密桌面式 3D 线扫平台，搭载高速激光三角轮廓仪与 300 mm 行程直线模组，实时输出微米级点云、深度图与亮度图，补齐 2D 光学不可测的段差、平面度与盲孔深。",
       specs: [
-        ["传感架构", "高精度 3D 激光轮廓 / 光谱共焦位移传感器（可扩展 2D）"],
-        ["Z 轴重复性", "≤ 0.001 mm（共焦/高精度 3D 模式）"],
-        ["机械基座", "天然花岗岩大理石精密平台 · 最大载重 15 kg"],
-        ["输出数据", "实时 3D 点云数据、高对比深度图与亮度图"],
+        ["扫描行程", "300 × 500 mm（高精度直线模组）"],
+        ["Z 轴重复性", "Z 轴 ≤ 1 μm（高速激光三角模式）"],
+        ["机械基座", "精密花岗岩平台 + 铝型材防震机架 · 载重 15 kg"],
+        ["整机规格", "810 × 570 × 620 mm · 实时点云 / 深度 / 亮度"],
         ["适用特征", "平面度、共面度、台阶段差、盲孔深度、翘曲度"],
         ["典型行业", "IC/QFN 封装、精密五金高度、3C 中框与模组检测"]
       ]
     },
-    "WTX-SPT400": {
+    "JX-PT800X600": {
       series: "spt",
-      code: "WTX-SPT400",
-      short: "SPT400 大行程3D平台",
-      img: "spt-machine.webp",
-      title: "WTX-SPT400 大行程大理石精密 3D 测量平台",
-      slogan: "400 mm 大行程高速 3D 扫描，覆盖大板面与模组",
-      badge: "400 mm 大行程 3D",
-      rangeShort: "最大扫描行程 400 mm",
+      code: "JX-PT800×600",
+      short: "PT800×600 大行程3D平台",
+      has3d: true,
+      slug3d: "jx-pt800x600",
+      meshKey: "pt800",
+      img: "hero-pt800x600.webp",
+      title: "JX-PT800×600 大行程 3D 线扫运动平台",
+      slogan: "800×600 mm 大行程高速连续轮廓拼接，覆盖大型板面",
+      badge: "大行程 3D 线扫 · 3D 可交互",
+      rangeShort: "800 × 600 mm",
       accShort: "Z 轴 ≤ 1 μm",
-      cycleShort: "8–25 s / 件",
-      fitScene: "PCBA 翘曲度、电池模组/散热器平面度、大件 3D 全检",
+      cycleShort: "8–22 s / 件",
+      fitScene: "PCBA 翘曲度、大型散热器/电池托盘平面度全检",
       keynotes: [
-        ["400", "mm", "精密伺服平台最大移动行程"],
-        ["15", "kg", "重载大理石抗震稳定基座"],
-        ["高帧率", "3D", "硬件内置 3D 算法实时出点云"]
+        ["800×600", "mm", "大行程精密伺服平台扫描范围"],
+        ["≤ 1", "μm", "Z 轴微米级连续轮廓拼接"],
+        ["25", "kg", "重载花岗岩抗震稳定基座"]
       ],
-      summary: "专为大尺寸工件与整板 3D 轮廓全检设计，提供 400 mm 有效移动扫描行程与 15 kg 承重能力，通过硬件内置高精度 3D 算法实现大跨度高速点云建模与公差评定。",
+      summary: "面向大型板面、散热器与电池托盘的大行程精密 3D 线扫检测平台，有效覆盖 800×600 mm 工件区域，支持高速连续轮廓拼接、翘曲度与共面度评定。",
       specs: [
-        ["移动行程", "最大移动扫描行程 400 mm（高精度直线模组）"],
-        ["平台载重", "最大载重 15 kg · 大理石花岗岩抗震床身"],
-        ["测量原理", "高速激光三角 3D 扫描 + 硬件内置高精度 3D 算法"],
-        ["Z 轴精度", "微米级深度解析与重复稳定性"],
+        ["扫描行程", "800 × 600 mm（重载伺服直线模组）"],
+        ["Z 轴重复性", "Z 轴 ≤ 1 μm（连续高速轮廓拼接）"],
+        ["平台载重", "最大载重 25 kg · 精密花岗岩抗震床身"],
+        ["整机规格", "1310 × 740 × 680 mm · 实时点云 / 深度 / 亮度"],
         ["适用特征", "PCB/PCBA 翘曲度、电池顶盖/散热器平面度、大件段差"],
         ["集成能力", "支持自动上下料对接、MES 数据追溯与 SPC 分析"]
+      ]
+    },
+    "JX-SPT400X500": {
+      series: "spt",
+      code: "JX-SPT400×500",
+      short: "SPT400×500 落地3D平台",
+      has3d: true,
+      slug3d: "jx-spt400x500",
+      meshKey: "spt400",
+      img: "hero-spt400x500.webp",
+      title: "JX-SPT400×500 落地大理石 3D 测量平台",
+      slogan: "济南青花岗岩龙门 + 防震机柜 + 侧置显示器，旗舰 3D 平台",
+      badge: "落地大理石 3D · 3D 可交互",
+      rangeShort: "400 × 500 mm",
+      accShort: "Z 轴 ≤ 0.8 μm",
+      cycleShort: "6–20 s / 件",
+      fitScene: "高精共面度、盲孔深、台阶段差与产线实验室全检",
+      keynotes: [
+        ["400×500", "mm", "济南青花岗岩龙门全闭环行程"],
+        ["≤ 0.8", "μm", "旗舰级 Z 轴重复精度与低噪点云"],
+        ["15", "kg", "防震落地机柜一体化集成"]
+      ],
+      summary: "天然济南青花岗岩大理石龙门与防震落地机柜一体化设计，集成侧置工控显示器与高速 3D 激光线扫传感系统，专攻高精度共面度、盲孔深与台阶段差。",
+      specs: [
+        ["扫描行程", "400 × 500 mm（双防尘风琴罩精密模组）"],
+        ["Z 轴重复性", "Z 轴 ≤ 0.8 μm（天然花岗岩抗震龙门）"],
+        ["机械结构", "济南青花岗岩基台 + 防震机柜 + 侧置显示器"],
+        ["整机规格", "820 × 1500 × 1685 mm · 最大载重 15 kg"],
+        ["适用特征", "精密共面度、盲孔深度、台阶段差、复合翘曲度"],
+        ["集成能力", "支持 MES 追溯、SPC 分析与实验室一键报表导出"]
       ]
     }
   };
@@ -12690,7 +12731,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
 
     const dataSectionHtml = `${dataPagesHtml}${itemDetailPagesHtml}${spcPageHtml}`;
 
-    // 第 3 节：推荐检测机型彩页（全系 18 款机型均配备实机渲染图 + 核心参数 + 同系列规格速览）
+    // 第 3 节：推荐检测机型彩页（全系 19 款机型均配备实机渲染图 + 核心参数 + 同系列规格速览）
     const serObj = MODEL_SERIES[modelInfo.series] || MODEL_SERIES.sc;
     const allSeriesModels = Object.values(MODELS_DB).filter(x => x.series === modelInfo.series);
     const siblingList = (modelInfo.series === "sc" && modelInfo.subGroup)
@@ -16537,7 +16578,7 @@ ${slides.join("\n")}
     {
       title: "推荐检测机型与工装",
       sub: "匹配 SC 闪测 / EC 二次元 / SPT 3D 具体型号",
-      prompt: "请结合本项目的零件尺寸、公差要求与 2D 不可测项，在 WTX-SC 闪测仪（桌面标准 JX-SC19X16/SC34X29/SC100X80/SCC100X80-19X16、正光升降 40mm G系列 SC19X16G/SC34X29G/SC100X80G/SCC100X80-19X16G、立卧一体 JX-LW100X80、落地大视野 JX-SC190X127/SC186X186/SC271X203）、WTX-EC 二次元（WTX-EC2010/JX-EC3020/JX-EC4030/JX-EC5040）与 WTX-SPT 3D 平台（SPT50-40/SPT400）中给出最匹配的具体型号及工装治具建议。"
+      prompt: "请结合本项目的零件尺寸、公差要求与 2D 不可测项，在 WTX-SC 闪测仪（桌面标准 JX-SC19X16/SC34X29/SC100X80/SCC100X80-19X16、正光升降 40mm G系列 SC19X16G/SC34X29G/SC100X80G/SCC100X80-19X16G、立卧一体 JX-LW100X80、落地大视野 JX-SC190X127/SC186X186/SC271X203）、WTX-EC 二次元（WTX-EC2010/JX-EC3020/JX-EC4030/JX-EC5040）与 3D 线扫平台（JX-PT300×500/JX-PT800×600/JX-SPT400×500）中给出最匹配的具体型号及工装治具建议。"
     },
     {
       title: "精炼工装结论短句",
@@ -16547,7 +16588,7 @@ ${slides.join("\n")}
   ];
 
   const DEFAULT_AI_SYSTEM_PROMPT =
-    "你是 InspectStudio 精密光学尺寸检测与工业计量专家助手，熟悉浙江匠选（WTX / JONVIS）全系 18 款产品：WTX-SC 一键式闪测仪 12 款（桌面标准 JX-SC19X16/SC34X29/SC100X80/SCC100X80-19X16；40mm 正光自动升降 G 系列 JX-SC19X16G/SC34X29G/SC100X80G/SCC100X80-19X16G；立卧一体 90° 翻转 JX-LW100X80；济南青花岗岩落地大视野 JX-SC190X127/SC186X186 2500万/SC271X203 6500万）、WTX-EC 高精度二次元影像测量仪 4 款（WTX-EC2010 与济南青花岗岩三轴 CNC JX-EC3020/JX-EC4030/JX-EC5040，行程 200×100 至 500×400 mm，8路分区环光，可选光谱共焦测高）、WTX-SPT 大理石精密 3D 测量平台 2 款（WTX-SPT50-40/SPT400），以及 SPC 统计公差分析（极差 R / 6σ / 公差占比）与装夹工装设计。" +
+    "你是 InspectStudio 精密光学尺寸检测与工业计量专家助手，熟悉浙江匠选（WTX / JONVIS）全系 19 款产品：WTX-SC 一键式闪测仪 12 款（桌面标准 JX-SC19X16/SC34X29/SC100X80/SCC100X80-19X16；40mm 正光自动升降 G 系列 JX-SC19X16G/SC34X29G/SC100X80G/SCC100X80-19X16G；立卧一体 90° 翻转 JX-LW100X80；济南青花岗岩落地大视野 JX-SC190X127/SC186X186 2500万/SC271X203 6500万）、WTX-EC 高精度二次元影像测量仪 4 款（WTX-EC2010 与济南青花岗岩三轴 CNC JX-EC3020/JX-EC4030/JX-EC5040，行程 200×100 至 500×400 mm，8路分区环光，可选光谱共焦测高）、3D 线扫平台 3 款（JX-PT300×500/JX-PT800×600/JX-SPT400×500），以及 SPC 统计公差分析（极差 R / 6σ / 公差占比）与装夹工装设计。" +
     "请使用简洁、专业、结构化的中文回复。若上下文附带了当前检测项目的实测数据，请直接引用真实的序号（如 #1、#2）和数值进行分析，不要编造未测数据。";
 
   const aiState = {
