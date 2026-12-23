@@ -205,6 +205,7 @@
                   <button type="button" class="mini-btn" id="btnBpRotL" title="图纸逆时针旋转 90°">↺</button>
                   <button type="button" class="mini-btn" id="btnBpRotR" title="图纸顺时针旋转 90°">↻</button>
                   <button type="button" class="mini-btn" id="btnBpAutoDeskew" title="自动检测竖拍/歪斜图纸并横向摆正">📐 自动摆正</button>
+                  <button type="button" class="mini-btn" id="btnBpFlipX" title="左右镜像翻转客户图纸">⇄ 镜像</button>
                   <button type="button" class="mini-btn accent" id="btnAiAutoPin" title="先自动摆正图纸，再联合实拍图与图纸识别产品并自动标点（Shift+点击可覆盖人工标点）">✦ AI 自动标点</button>
                   <span id="pdfPager" style="display:none;align-items:center;gap:4px;">
                     <button type="button" class="mini-btn" id="pdfPrev">◀</button>
@@ -244,6 +245,7 @@
                 </div>
                 <div class="pane-tools">
                   <button type="button" class="mini-btn" id="btnRightPick">选图</button>
+                  <button type="button" class="mini-btn" id="btnRightFlipX" title="左右镜像翻转实测图与 .jx 矢量（解决测试图与图纸左右镜像）">⇄ 镜像</button>
                   <button type="button" class="mini-btn" id="btnPosturePop" title="调整旋转角度、镜像与叠图透视">↻ 姿态</button>
                   <button type="button" class="mini-btn" id="rightZoomOut">−</button>
                   <span class="zoom-pill" id="rightZoomVal" title="点击复位">100%</span>
@@ -313,6 +315,7 @@
               <button type="button" class="mini-btn accent" id="btnDrawerAddItem" title="手动新增一项">＋ 加项</button>
             </div>
           </div>
+          <div class="tol-audit-bar" id="drawerTolAudit" style="display:none;"></div>
           <div class="drawer-body" id="drawerList"></div>
         </aside>
       </div>
@@ -351,7 +354,10 @@
           <div class="s3-block">
             <div class="s3-sec-hd">
               <div class="s3-sec-lbl"><b>02</b><span>当前测试机台</span></div>
-              <button type="button" class="mini-btn" id="btnChangeStationModel" title="临时切换本次报告设备或修改本机固定默认机台">更换设备</button>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button type="button" class="mini-btn accent" id="btnSmartModel" title="按工件行程与高度/段差特征自动推荐二次元 1× 定倍型号（测高自动加光谱，变倍仅展示）">⚡ 智能选型</button>
+                <button type="button" class="mini-btn" id="btnChangeStationModel" title="临时切换本次报告设备或修改本机固定默认机台">更换设备</button>
+              </div>
             </div>
             <input type="hidden" id="mModel"/>
             <div class="s3-station-card" id="s3StationCard"></div>
@@ -786,7 +792,7 @@
         </button>
         <button type="button" class="mcat-btn" data-series="ec">
           <span class="mcat-thumb"><img src="assets/ec-machine.webp" alt="二次元"/></span>
-          <span class="mcat-meta"><span>二次元</span><em>4</em></span>
+          <span class="mcat-meta"><span>二次元</span><em>12</em></span>
         </button>
         <button type="button" class="mcat-btn" data-series="spt">
           <span class="mcat-thumb"><img src="assets/hero-spt400x500.webp" alt="3D平台"/></span>

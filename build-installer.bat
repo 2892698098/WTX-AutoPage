@@ -18,14 +18,14 @@ if not exist "%ISCC%" (
 set "OUTDIR=%TEMP%\InspectStudio-setup-out"
 if exist "%OUTDIR%" rd /s /q "%OUTDIR%"
 mkdir "%OUTDIR%"
-"%ISCC%" /O"%OUTDIR%" /F"InspectStudio-Setup-2.0.0" installer\setup.iss || goto :err
+"%ISCC%" /O"%OUTDIR%" /F"InspectStudio-Setup-2.1.0" installer\setup.iss || goto :err
 if not exist release mkdir release
-move /y "%OUTDIR%\InspectStudio-Setup-2.0.0" release\ >nul || goto :err
+move /y "%OUTDIR%\InspectStudio-Setup-2.1.0" release\ >nul || goto :err
 
 echo [3/3] verify output
 if not exist publish\win-x64\InspectStudio.exe goto :err
 if not exist publish\win-x64\wwwroot\index.html goto :err
-echo DONE: release\InspectStudio-Setup-2.0.0
+echo DONE: release\InspectStudio-Setup-2.1.0
 exit /b 0
 
 :err

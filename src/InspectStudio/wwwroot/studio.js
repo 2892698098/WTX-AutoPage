@@ -25,11 +25,11 @@
     ec: {
       id: "ec",
       label: "WTX-EC 二次元",
-      fullLabel: "WTX-EC 高精度二次元影像测量仪系列",
+      fullLabel: "JX-EC 高精度二次元影像测量仪系列（12款）",
       bento: [
-        ["01", "高刚性大理石三轴 CNC 平台", "天然花岗岩床身与精密导轨丝杠，覆盖 200×100 至 500×400 mm 多档行程，长期保持微米级几何精度。"],
-        ["02", "自动变倍光学 + 八分区智慧环光", "高分辨率工业相机配变倍物镜，八分区独立程控上光源有效消除反光阴影，精准提取弱边缘与微倒角。"],
-        ["03", "选配光谱共焦 / 激光复合测高", "可按需加装光谱共焦位移传感器或激光测头，在同一坐标系内同步完成 2D 轮廓与 Z 轴高度/段差测量。"]
+        ["01", "高刚性大理石三轴 CNC 平台", "天然济南青花岗岩床身配 0.5 μm 精密光栅尺，覆盖 300×200 至 500×400 mm 三档行程，连续扫描精准定位。"],
+        ["02", "标配 1× 远心定倍高精光学", "自动选型默认推荐 1× 远心定倍镜头（10）搭配 130 万像素相机（013）与 8 区程控环光；0.7–4.5× 变倍（0745）仅作展厅展示。"],
+        ["03", "按需自动选配光谱共焦测高", "检测到高度、段差、台阶、盲孔深度或平面度等 Z 轴需求时，自动选配深视 SCI04020 光谱共焦传感器（4 mm 量程）。"]
       ]
     },
     spt: {
@@ -50,6 +50,13 @@
     { id: "lw_floor", label: "立卧 · 落地 (4)" }
   ];
 
+  const EC_SUBGROUPS = [
+    { id: "fixed_std", label: "一倍定倍 · 标准 (3)" },
+    { id: "fixed_spec", label: "一倍定倍 + 光谱 (3)" },
+    { id: "zoom_std", label: "变倍展示 · 标准 (3)" },
+    { id: "zoom_spec", label: "变倍展示 + 光谱 (3)" }
+  ];
+
   const MODEL_ALIASES = {
     "WTX-SC系列": "JX-SCC100X80-19X16",
     "WTX-SC19X16": "JX-SC19X16",
@@ -61,9 +68,13 @@
     "WTX-SC186X186": "JX-SC186X186",
     "WTX-SC271X203": "JX-SC271X203",
     "WTX-SC271-203": "JX-SC271X203",
-    "WTX-EC3020": "JX-EC3020",
-    "WTX-EC4030": "JX-EC4030",
-    "WTX-EC5040": "JX-EC5040",
+    "JX-EC3020": "JX-EC3020-013-10",
+    "WTX-EC3020": "JX-EC3020-013-10",
+    "WTX-EC2010": "JX-EC3020-013-10",
+    "JX-EC4030": "JX-EC4030-013-10",
+    "WTX-EC4030": "JX-EC4030-013-10",
+    "JX-EC5040": "JX-EC5040-013-10",
+    "WTX-EC5040": "JX-EC5040-013-10",
     "WTX-SPT": "JX-SPT400X500",
     "WTX-SPT50-40": "JX-SPT400X500",
     "WTX-SPT400": "JX-SPT400X500",
@@ -457,127 +468,66 @@
         ["适用特征", "大型钣金冲压件、大尺寸法兰、空压机阀板与大模组"]
       ]
     },
-    "JX-EC3020": {
-      series: "ec",
-      code: "JX-EC3020",
-      heroCode: "JX-EC3020",
-      short: "EC3020 通用主力",
-      has3d: true,
-      slug3d: "jx-ec3020",
-      meshKey: "ec3020",
-      img: "hero-ec3020.webp",
-      title: "JX-EC3020 高精度二次元影像测量仪",
-      slogan: "300×200×200 mm 黄金行程，济南青花岗岩三轴 CNC",
-      badge: "二次元主力 · 3D 可交互",
-      rangeShort: "300 × 200 × 200 mm",
-      accShort: "(3 + L/200) μm",
-      cycleShort: "15–45 s / 件",
-      fitScene: "精密五金、中小模具、反光件多段高倍寻边与共焦测高",
-      keynotes: [
-        ["300×200", "mm", "全闭环直线电机三轴 CNC 行程"],
-        ["3+L/200", "μm", "0.5 μm 光栅尺精密示值精度"],
-        ["可选共焦", "3D", "8 路分区环光 + 光谱共焦测高"]
-      ],
-      summary: "300×200×200 mm 全闭环三轴行程，415 kg 济南青花岗岩基台配 0.5 μm 精密光栅尺、1× 远心/0.7–4.5× 变倍物镜及 8 路程控分区环光，可选光谱共焦同步测高。",
-      specs: [
-        ["XYZ 行程", "300 × 200 × 200 mm（全闭环三轴 CNC 联动）"],
-        ["测量精度", "(3 + L/200) μm · 0.5 μm 精密光栅尺反馈"],
-        ["光学照明", "1× 远心 / 0.7–4.5× 变倍 · 8 路程控分区环光"],
-        ["Z 轴扩展", "可选配白光光谱共焦传感器（高度 / 段差 / 平面度）"],
-        ["整机规格", "960 × 640 × 1600 mm · 415 kg · 260×360 玻璃台"],
-        ["适用特征", "微小 R 角、反光金属表面边缘、模具与精密机加件"]
-      ]
-    },
-    "JX-EC4030": {
-      series: "ec",
-      code: "JX-EC4030",
-      heroCode: "JX-EC4030",
-      short: "EC4030 大行程",
-      has3d: true,
-      slug3d: "jx-ec4030",
-      meshKey: "ec4030",
-      img: "hero-ec4030.webp",
-      title: "JX-EC4030 大行程二次元影像测量仪",
-      slogan: "400×300×200 mm 中大行程，新能源与消费电子全自动巡检",
-      badge: "大行程 CNC · 3D 可交互",
-      rangeShort: "400 × 300 × 200 mm",
-      accShort: "(3 + L/200) μm",
-      cycleShort: "25–60 s / 件",
-      fitScene: "新能源电池盖板、消费电子中框与大型 PCB 自动巡检",
-      keynotes: [
-        ["400×300", "mm", "黄金中大行程花岗岩工作台"],
-        ["3+L/200", "μm", "全程微米级 CNC 示值精度"],
-        ["470", "kg", "济南青花岗岩基台 + 8 路环光"]
-      ],
-      summary: "400×300×200 mm 黄金中大行程全自动影像测量仪，470 kg 济南青花岗岩基台与 360×460 mm 光学工作台，完美适配新能源电池盖板、消费电子中框与大型 PCB 全自动编程巡检。",
-      specs: [
-        ["XYZ 行程", "400 × 300 × 200 mm（三轴全闭环 CNC 联动）"],
-        ["测量精度", "(3 + L/200) μm · 0.5 μm 高精度光栅尺"],
-        ["光学照明", "1× 远心 / 0.7–4.5× 变倍 · 8 路独立程控分区环光"],
-        ["Z 轴扩展", "可选配光谱共焦传感器实现 2D + 3D 复合测高"],
-        ["整机规格", "1060 × 740 × 1615 mm · 470 kg · 360×460 玻璃台"],
-        ["适用特征", "新能源电池盖板、3C 金属中框、大型 PCB/FPC 载板"]
-      ]
-    },
-    "JX-EC5040": {
-      series: "ec",
-      code: "JX-EC5040",
-      heroCode: "JX-EC5040",
-      short: "EC5040 超大行程旗舰",
-      has3d: true,
-      slug3d: "jx-ec5040",
-      meshKey: "ec5040",
-      img: "hero-ec5040.webp",
-      title: "JX-EC5040 超大行程旗舰二次元影像测量仪",
-      slogan: "500×400×200 mm 全系最大行程，多工装阵列无人化全检",
-      badge: "二次元最大行程旗舰 · 3D 可交互",
-      rangeShort: "500 × 400 × 200 mm",
-      accShort: "(3 + L/200) μm",
-      cycleShort: "30–75 s / 件",
-      fitScene: "大型新能源结构件、压铸/机加件、多工装阵列批量全检",
-      keynotes: [
-        ["500×400", "mm", "全系最大 460×560 光学玻璃台"],
-        ["3+L/200", "μm", "大跨度微米级全程示值精度"],
-        ["560", "kg", "一体式济南青花岗岩旗舰基台"]
-      ],
-      summary: "500×400×200 mm 超大行程二次元旗舰，配备 560 kg 一体式济南青花岗岩大理石基台与 460×560 mm 超大台面，支持大型单件全测与多工装阵列无人化批量全检。",
-      specs: [
-        ["XYZ 行程", "500 × 400 × 200 mm（全系最大标准测量范围）"],
-        ["测量精度", "(3 + L/200) μm · 0.5 μm 精密光栅尺"],
-        ["光学照明", "1× 远心 / 0.7–4.5× 变倍 · 8 路程控分区环光"],
-        ["Z 轴扩展", "可选配光谱共焦位移传感器同步完成 Z 轴高度/平面度"],
-        ["整机规格", "1160 × 860 × 1615 mm · 560 kg · 460×560 玻璃台"],
-        ["适用特征", "大型新能源结构件、压铸/机加件、整盘多工位巡检"]
-      ]
-    },
-    "WTX-EC2010": {
-      series: "ec",
-      code: "WTX-EC2010",
-      heroCode: "WTX-EC2010",
-      short: "EC2010 紧凑二次元",
-      img: "ec-machine.webp",
-      title: "WTX-EC2010 紧凑型高精度二次元影像测量仪",
-      slogan: "200×100 mm 精密行程，微小零件高倍 CNC 寻边",
-      badge: "紧凑高精度 · CNC 自动",
-      rangeShort: "200 × 100 × 150 mm",
-      accShort: "(3 + L/200) μm",
-      cycleShort: "15–35 s / 件",
-      fitScene: "小尺寸 3C 电子、微孔/弱边缘局部高倍精测",
-      keynotes: [
-        ["200×100", "mm", "X/Y 轴精密 CNC 有效行程"],
-        ["3+L/200", "μm", "微米级示值测量精度"],
-        ["8 分区", "LED", "程控智慧环形上光源"]
-      ],
-      summary: "紧凑占地的高精度全自动二次元影像测量仪，采用自动变倍远心光学与八分区独立程控上光源，专攻微小 R 角、弱对比度边缘与高精度小零件。",
-      specs: [
-        ["测量行程", "200 × 100 × 150 mm（X / Y / Z 三轴 CNC）"],
-        ["示值精度", "(3 + L/200) μm · 重复精度 ≤ 1.5 μm"],
-        ["光学照明", "自动变倍物镜 + 八分区独立程控环形表面光 + 平行底光"],
-        ["Z 轴扩展", "可选配光谱共焦 / 激光位移传感器测高度与段差"],
-        ["适用特征", "3C 微小零件、精密连接器、弱边缘与反光倒角"],
-        ["编程方式", "支持 CAD 导入与 CNC 自动走位批量巡检"]
-      ]
-    },
+    ...(() => {
+      const bases = [
+        { travel: "3020", rangeShort: "300 × 200 × 200 mm", xy: "300×200", weight: "415 kg", dims: "960 × 640 × 1600 mm", glass: "260×360", cycle: "15–45 s / 件", fit: "精密五金、中小模具、密封垫片与轴类尺寸扫描", slug: "jx-ec3020", mesh: "ec3020", img: "hero-ec3020.webp" },
+        { travel: "4030", rangeShort: "400 × 300 × 200 mm", xy: "400×300", weight: "470 kg", dims: "1060 × 740 × 1615 mm", glass: "360×460", cycle: "25–60 s / 件", fit: "新能源电池盖板、消费电子中框与中大 PCB 巡检", slug: "jx-ec4030", mesh: "ec4030", img: "hero-ec4030.webp" },
+        { travel: "5040", rangeShort: "500 × 400 × 200 mm", xy: "500×400", weight: "560 kg", dims: "1160 × 860 × 1615 mm", glass: "460×560", cycle: "30–75 s / 件", fit: "大型新能源结构件、压铸/机加件与多工装阵列全检", slug: "jx-ec5040", mesh: "ec5040", img: "hero-ec5040.webp" }
+      ];
+      const variants = [
+        { lens: "1x", lensCode: "10", lensLabel: "1× 远心定倍", confocal: false, suffix: "", subGroup: "fixed_std", displayOnly: false },
+        { lens: "1x", lensCode: "10", lensLabel: "1× 远心定倍", confocal: true, suffix: "-G", subGroup: "fixed_spec", displayOnly: false },
+        { lens: "zoom", lensCode: "0745", lensLabel: "0.7–4.5× 变倍", confocal: false, suffix: "", subGroup: "zoom_std", displayOnly: true },
+        { lens: "zoom", lensCode: "0745", lensLabel: "0.7–4.5× 变倍", confocal: true, suffix: "-G", subGroup: "zoom_spec", displayOnly: true }
+      ];
+      const out = {};
+      for (const v of variants) {
+        for (const b of bases) {
+          const code = `JX-EC${b.travel}-013-${v.lensCode}${v.suffix}`;
+          const specTag = v.confocal ? " + 光谱共焦" : "";
+          const dispTag = v.displayOnly ? " · 仅展示" : "";
+          const lensDesc = v.lens === "1x" ? "1× 远心定倍镜头（默认主推）" : "0.7–4.5× 电动变倍镜头（仅展厅展示，不参与自动选型）";
+          const confDesc = v.confocal ? "已标配深视 SCI04020 光谱共焦测高（量程 4 mm，高度/段差/平面度）" : "不含光谱共焦（若检测到 Z 轴高度/段差项将自动选配 -G）";
+          out[code] = {
+            series: "ec",
+            subGroup: v.subGroup,
+            ecTravel: b.travel,
+            ecLens: v.lens,
+            ecConfocal: v.confocal,
+            displayOnly: v.displayOnly,
+            code,
+            heroCode: `EC${b.travel}-${v.lensCode}${v.suffix}`,
+            short: `EC${b.travel} ${v.lens === "1x" ? "一倍" : "变倍"}${v.confocal ? "+光谱" : ""}${v.displayOnly ? "(展)" : ""}`,
+            has3d: true,
+            slug3d: b.slug,
+            meshKey: b.mesh,
+            img: b.img,
+            title: `${code} 二次元影像测量仪（${v.lensLabel}${specTag}）`,
+            slogan: `${b.xy}×200 mm · 013(130万相机) · ${v.lensLabel}${specTag}${dispTag}`,
+            badge: `${v.displayOnly ? "展厅展示 · " : (v.confocal ? "含光谱共焦 · " : "主力定倍 · ")}3D 可交互`,
+            rangeShort: b.rangeShort,
+            accShort: "(3 + L/200) μm",
+            cycleShort: b.cycle,
+            fitScene: `${b.fit}${v.confocal ? "（含高度/段差测高）" : ""}`,
+            keynotes: [
+              [b.xy, "mm", "济南青花岗岩全闭环 CNC 行程"],
+              ["0.5", "μm", "光栅尺分辨力 · (3+L/200) μm"],
+              [v.confocal ? "SCI04020" : v.lensLabel.split(" ")[0], v.confocal ? "4mm" : "光学", v.confocal ? "深视光谱共焦测高已选配" : (v.displayOnly ? "变倍镜头（仅展示）" : "1× 远心定倍（默认推荐）")]
+            ],
+            summary: `命名规则：JX-EC${b.travel}(行程)-013(130万像素工业相机)-${v.lensCode}(${v.lensLabel})${v.confocal ? "-G(加配深视SCI04020光谱共焦)" : ""}。${b.weight} 济南青花岗岩基台与 ${b.glass} mm 光学玻璃台，配 0.5 μm 光栅尺及 8 路分区程控环光；按实测值与图纸公差误差直接对照判定。`,
+            specs: [
+              ["型号释义", `${b.travel} 行程 / 013(130万像素) / ${v.lensCode}(${v.lensLabel})${v.confocal ? " / -G(光谱)" : ""}`],
+              ["XYZ 行程", `${b.rangeShort}（三轴全闭环 CNC 连续扫描）`],
+              ["光学镜头", `${lensDesc} · 8 路分区程控环光`],
+              ["光谱共焦", confDesc],
+              ["示值精度", "(3 + L/200) μm · 0.5 μm 光栅尺（按真值/误差对照评估）"],
+              ["整机规格", `${b.dims} · ${b.weight} · ${b.glass} 玻璃台`]
+            ]
+          };
+        }
+      }
+      return out;
+    })(),
     "JX-PT300X500": {
       series: "spt",
       code: "JX-PT300×500",
@@ -674,6 +624,78 @@
     if (k && MODELS_DB[k]) return k;
     if (k && MODEL_ALIASES[k] && MODELS_DB[MODEL_ALIASES[k]]) return MODEL_ALIASES[k];
     return "JX-SCC100X80-19X16";
+  }
+
+  function isEcModel(k) {
+    return (MODELS_DB[resolveModelKey(k)]?.series || "sc") === "ec";
+  }
+
+  // 二次元 12 款智能自动选型（默认 1× 定倍 10，变倍 0745 仅展厅展示，测高/段差自动选配光谱 -G）
+  function recommendEcModel({ views = [], jx = null, items = null, spanOverrideMm = null } = {}) {
+    let wSpan = 0, hSpan = 0;
+    const allViews = Array.isArray(views) ? views : [];
+    const jxList = jx ? [jx] : allViews.map(v => v?.jx).filter(Boolean);
+    for (const j of jxList) {
+      const ws = j?.meta?.worldSpanMm;
+      if (ws && Number.isFinite(ws.w) && Number.isFinite(ws.h)) {
+        wSpan = Math.max(wSpan, ws.w);
+        hSpan = Math.max(hSpan, ws.h);
+      }
+    }
+    if (spanOverrideMm && Number.isFinite(spanOverrideMm.w) && Number.isFinite(spanOverrideMm.h)) {
+      wSpan = Math.max(wSpan, spanOverrideMm.w);
+      hSpan = Math.max(hSpan, spanOverrideMm.h);
+    }
+    const allItems = Array.isArray(items) ? items : allViews.flatMap(v => v?.items || []);
+    if (wSpan <= 0 && hSpan <= 0) {
+      let maxMm = 0;
+      for (const it of allItems) {
+        if ((it.unit || detectUnit(it.name)) !== "mm") continue;
+        const cand = Math.max(Math.abs(Number(it.nom) || 0), Math.abs(Number(it.actual) || 0));
+        if (cand < 1200 && cand > maxMm) maxMm = cand;
+      }
+      wSpan = maxMm;
+      hSpan = maxMm * 0.72;
+    }
+    const maxSpan = Math.max(wSpan, hSpan);
+    const minSpan = Math.min(wSpan, hSpan);
+    let travel = "3020";
+    if (maxSpan > 380 || minSpan > 280) travel = "5040";
+    else if (maxSpan > 280 || minSpan > 180) travel = "4030";
+
+    const heightRe = /高度|段差|台阶|深度|盲孔|平面度|共面|翘曲|轮廓度|Z\s*距|Z\s*轴|共焦|Height|Depth|Step|Flatness|Coplanar|Warpage/i;
+    const heightItems = allItems.filter(it => {
+      if (heightRe.test(String(it.name || ""))) return true;
+      if (heightRe.test(String(it.note || ""))) return true;
+      if (it.status === "UNMEAS" && /Z|高度|3D|共焦|深度|段差/i.test(String(it.note || ""))) return true;
+      return false;
+    });
+    const needsConfocal = heightItems.length > 0;
+    const code = `JX-EC${travel}-013-10${needsConfocal ? "-G" : ""}`;
+    const spanTxt = (wSpan > 0 || hSpan > 0) ? `包络约 ${Math.round(maxSpan)}×${Math.round(minSpan)} mm` : "常规中小尺寸";
+    const confTxt = needsConfocal
+      ? `检测到 ${heightItems.length} 项高度/段差/深度特征（${heightItems.slice(0, 2).map(x => x.name).join("、")}），自动加配深视 SCI04020 光谱共焦（-G）`
+      : "未检测到 Z 轴高度/段差特征，不加配光谱共焦";
+    return {
+      code,
+      travel,
+      lens: "1x",
+      confocal: needsConfocal,
+      spanMm: { w: +maxSpan.toFixed(1), h: +minSpan.toFixed(1) },
+      reason: `${spanTxt} → ${travel} 行程 · 默认 1× 远心定倍（10，变倍仅展示） · ${confTxt}`
+    };
+  }
+
+  function detectTolMismatch(it) {
+    if (!it || it.actual == null || it.nom == null) return "";
+    const act = Number(it.actual), nom = Number(it.nom);
+    if (!Number.isFinite(act) || !Number.isFinite(nom)) return "";
+    const diff = Math.abs(act - nom);
+    const band = Math.max(0.01, (Number(it.up) || 0.05) - (Number(it.low) || -0.05));
+    if (nom !== 0 && diff > Math.max(2.0, Math.abs(nom) * 0.25) && diff > 5 * band) {
+      return `疑似标称/实测错配（标称 ${nom.toFixed(4)} vs 实测 ${act.toFixed(4)}，偏差 ${(act - nom >= 0 ? "+" : "")}${(act - nom).toFixed(4)}）`;
+    }
+    return "";
   }
 
   const STATUS_META = {
@@ -2256,7 +2278,8 @@
         "3. 若某个实测项在图1上没有逐字印刷完全相同的数值（如组合间距或对称孔），请直接标在图1主视图上对应的几何特征位置（pinTarget 填 \"feature\"），不要轻易跳过；",
         "4. 所有返回的 (x, y) 坐标必须位于【图1】的 0~1000 坐标系内！",
         "仅输出一个合法 JSON 对象，不要包含解释文字：",
-        '{"productSummary":"带一大一小双窗及双耳孔的金属框架","orientationRelation":"图2相对图1水平翻转180°（大窗在右）","mainViewBbox":[140,210,870,760],"pins":[{"index":1,"x":512,"y":318,"confidence":0.95,"pinTarget":"dimension","matchedText":"25.90±0.02","reason":"总长对应图1主视图最外水平尺寸"}]}',
+        '{"productSummary":"带一大一小双窗及双耳孔的金属框架","orientationRelation":"图2相对图1水平翻转180°（大窗在右）","mainViewBbox":[140,210,870,760],"pins":[{"index":1,"x":512,"y":318,"confidence":0.95,"pinTarget":"dimension","matchedText":"25.90±0.02","bpNom":25.90,"bpUp":0.02,"bpLow":-0.02,"reason":"总长对应图1主视图最外水平尺寸"}]}',
+        "（可选）如在图1看清了该项标注公差，请同时填写 bpNom、bpUp、bpLow（如下公差填负数如 -0.02）；不确定可省略。",
         "待标点检测项清单：",
         itemLines + anchorLines
       ].join("\n");
@@ -2353,12 +2376,34 @@
         const nx = clamp(rx > 1.05 ? rx / 1000 : rx, 0.005, 0.995);
         const ny = clamp(ry > 1.05 ? ry / 1000 : ry, 0.005, 0.995);
         const rawUv = uprightNormToRawBlueprintUV(nx, ny, cs.left.w, cs.left.h, cs.left.rot, cs.left.flipX);
+        const rawMatched = String(entry.matchedText || "").slice(0, 60);
+        let bpTol = null;
+        const bNom = Number(entry.bpNom), bUp = Number(entry.bpUp), bLow = Number(entry.bpLow);
+        if (Number.isFinite(bUp) && Number.isFinite(bLow) && (bUp !== 0 || bLow !== 0)) {
+          bpTol = {
+            nom: Number.isFinite(bNom) ? round(bNom, 4) : null,
+            up: round(Math.abs(bUp), 4),
+            low: round(bLow > 0 ? -bLow : bLow, 4),
+            text: rawMatched || `${Number.isFinite(bNom) ? bNom : ""} +${Math.abs(bUp)}/${bLow > 0 ? -bLow : bLow}`
+          };
+        } else if (rawMatched) {
+          const symM = rawMatched.match(/(\d+(?:\.\d+)?)?\s*[±]\s*(\d+(?:\.\d+)?)/);
+          const asymM = !symM ? rawMatched.match(/(\d+(?:\.\d+)?)?\s*\+(\d+(?:\.\d+)?)\s*\/\s*-(\d+(?:\.\d+)?)/) : null;
+          if (symM) {
+            const tv = Number(symM[2]);
+            if (Number.isFinite(tv) && tv > 0) bpTol = { nom: symM[1] ? Number(symM[1]) : null, up: round(tv, 4), low: round(-tv, 4), text: rawMatched };
+          } else if (asymM) {
+            const tu = Number(asymM[2]), tl = Number(asymM[3]);
+            if (Number.isFinite(tu) && Number.isFinite(tl)) bpTol = { nom: asymM[1] ? Number(asymM[1]) : null, up: round(tu, 4), low: round(-tl, 4), text: rawMatched };
+          }
+        }
+        if (bpTol) item.bpTol = bpTol;
         item.leftPin = {
           type: "point",
           u: Number(rawUv.u.toFixed(5)),
           v: Number(rawUv.v.toFixed(5)),
           source: "ai",
-          matchedText: String(entry.matchedText || "").slice(0, 60),
+          matchedText: rawMatched,
           reason: String(entry.reason || "").slice(0, 100)
         };
         if (!firstPinned) firstPinned = item;
@@ -2383,8 +2428,11 @@
       scheduleAutoSave();
       const shortProd = productSummary ? `识别「${productSummary.slice(0, 18)}${productSummary.length > 18 ? "…" : ""}」· ` : "";
       const oriTip = orientationRelation ? `（${orientationRelation.slice(0, 20)}${orientationRelation.length > 20 ? "…" : ""}）` : "";
-      toast(`✦ ${shortProd}已完成标点 ${applied}/${targets.length} 项${oriTip}`, 4200);
-      return { ok: true, applied, total: targets.length, rot: cs.left.rot || 0, productSummary, orientationRelation, mapped, dualImage: hasDual };
+      const mirrorHint = /左右镜像|水平翻转|镜像翻转|mirror/i.test(orientationRelation)
+        ? " · 检测到左右镜像，可点右屏「⇄ 镜像」一键翻正"
+        : "";
+      toast(`✦ ${shortProd}已完成标点 ${applied}/${targets.length} 项${oriTip}${mirrorHint}`, mirrorHint ? 5600 : 4200);
+      return { ok: true, applied, total: targets.length, rot: cs.left.rot || 0, productSummary, orientationRelation, mirrorDetected: !!mirrorHint, mapped, dualImage: hasDual };
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = prevLabel; }
     }
@@ -2511,8 +2559,15 @@
     }
     const tolUp = up ?? 0.05, tolLow = low ?? -0.05;
     const tolSpan = Math.max(1e-6, tolUp - tolLow);
-    const tolUsagePct = tList.length >= 2 ? (range / tolSpan) * 100 : null;
     const refVal = mean;
+    let tolUsagePct = null;
+    if (tList.length >= 2) {
+      tolUsagePct = (range / tolSpan) * 100;
+    } else if (refVal !== null && nom !== null) {
+      const dev0 = refVal - nom;
+      const sideLim = dev0 >= 0 ? Math.abs(tolUp) : Math.abs(tolLow);
+      if (sideLim > 1e-9) tolUsagePct = (Math.abs(dev0) / sideLim) * 100;
+    }
     const outTrials = (nom !== null && tList.length >= 2)
       ? tList.map((v, i) => ({ i: i + 1, v })).filter(x => x.v > nom + tolUp + 1e-9 || x.v < nom + tolLow - 1e-9)
       : [];
@@ -2537,7 +2592,7 @@
           : (refVal !== null ? `实测 ${refVal.toFixed(4)} ${unit}，偏差 ${(refVal - nom >= 0 ? "+" : "") + (refVal - nom).toFixed(4)} ${unit}。` : "待绑定实测数据。"))
     );
 
-    return {
+    const built = {
       id: nextItemId(), index, globalIndex: index, name: cleanName, unit,
       nom: round(nom, 4) ?? 0, up: round(tolUp, 4), low: round(tolLow, 4),
       actual: round(refVal, 4), mean: round(mean, 4), min: round(min, 4), max: round(max, 4),
@@ -2545,8 +2600,12 @@
       tolUsagePct: tolUsagePct == null ? null : round(tolUsagePct, 1),
       outOfTolCount: outTrials.length,
       trials: tList.map(v => round(v, 4)),
-      status, note: autoNote, leftPin: null, rightPin: null, shotId: ""
+      status, note: autoNote, leftPin: null, rightPin: null, shotId: "",
+      tolSource: "table", tolWarning: ""
     };
+    built.tolWarning = detectTolMismatch(built);
+    if (built.tolWarning && !note) built.note = `${autoNote} ⚠ ${built.tolWarning}。`;
+    return built;
   }
 
   function parseTableIntoView(view, rawText, mergePins = true) {
@@ -2686,12 +2745,21 @@
     }
 
     if (!parsedItems.length) return { ok: false, message: "未从表格中识别到尺寸列" };
+    const hadExplicitTolRows = stdRowIdx >= 0 ? (upRowIdx >= 0 || lowRowIdx >= 0) : true;
+    const allDefault001 = parsedItems.length > 0 && parsedItems.every(it => Math.abs((it.up ?? 0) - 0.01) < 1e-6 && Math.abs((it.low ?? 0) + 0.01) < 1e-6);
+    const allDefault005 = parsedItems.length > 0 && !hadExplicitTolRows && parsedItems.every(it => Math.abs((it.up ?? 0) - 0.05) < 1e-6 && Math.abs((it.low ?? 0) + 0.05) < 1e-6);
+    const tblTolSource = allDefault005 ? "default_fallback" : (allDefault001 ? "default_machine" : "table");
+    parsedItems.forEach(it => {
+      it.tolSource = tblTolSource;
+      it.tolWarning = detectTolMismatch(it);
+    });
     if (mergePins && view.items.length) {
       parsedItems.forEach((it, idx) => {
         const prev = view.items.find(x => x.name === it.name) || view.items[idx];
         if (prev) {
           if (prev.leftPin) it.leftPin = prev.leftPin;
           if (prev.rightPin) { it.rightPin = prev.rightPin; it.shotId = prev.shotId || view.activeShotId; }
+          if (prev.bpTol) it.bpTol = prev.bpTol;
         }
       });
     }
@@ -2713,7 +2781,15 @@
       it.outOfTolCount = it.trials.filter(v => v > it.nom + it.up + 1e-9 || v < it.nom + it.low - 1e-9).length;
     } else if (it.actual != null) {
       it.mean = it.actual; it.min = it.actual; it.max = it.actual; it.range = 0; it.outOfTolCount = 0;
+      if (it.nom != null) {
+        const dev0 = it.actual - it.nom;
+        const sideLim = dev0 >= 0 ? Math.abs(it.up ?? 0.05) : Math.abs(it.low ?? -0.05);
+        it.tolUsagePct = sideLim > 1e-9 ? round((Math.abs(dev0) / sideLim) * 100, 1) : null;
+      } else {
+        it.tolUsagePct = null;
+      }
     }
+    it.tolWarning = detectTolMismatch(it);
     if (it.status !== "UNMEAS" && it.actual != null && it.nom != null) {
       const dev = it.actual - it.nom, inTol = dev <= it.up + 1e-9 && dev >= it.low - 1e-9;
       if (!inTol) it.status = "NG"; else if (it.outOfTolCount > 0) it.status = "RISK"; else if (it.status !== "RISK") it.status = "OK";
@@ -2828,6 +2904,16 @@
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     const ctrlBrand = (doc.querySelector("SavedControllerBrand")?.textContent || "").trim();
     const is2dCmm = /uwc/i.test(ctrlBrand);
+    const jxBool = (tag) => {
+      const node = doc.querySelector(tag);
+      return node ? /^true$/i.test((node.textContent || "").trim()) : false;
+    };
+    const isMirrored = jxBool("IsMirrored");
+    const templateMatchMirrored = jxBool("TemplateMatchMirrored");
+    const hasImportedCadTolerance = jxBool("HasImportedCadTolerance");
+    const lensMagNum = Number((doc.querySelector("LensMagnification")?.textContent || "").trim());
+    const lensMag = Number.isFinite(lensMagNum) && lensMagNum > 0 ? lensMagNum : 0;
+    let worldSpanMm = null;
 
     drawNodes.forEach((el, idx) => {
       const id = parseInt(jxTextOf(el, "id", String(idx + 1)), 10) || (idx + 1);
@@ -3065,6 +3151,7 @@
         rebuiltWorldMm = true;
         const bwMm = Math.max(1, wMaxX - wMinX), bhMm = Math.max(1, wMaxY - wMinY);
         worldSpanText = `${bwMm.toFixed(1)} × ${bhMm.toFixed(1)} mm`;
+        worldSpanMm = { w: +bwMm.toFixed(2), h: +bhMm.toFixed(2) };
         refW = 1600; refH = 1100;
         const padX = 160, padY = 140;
         const sc = Math.min((refW - padX * 2) / bwMm, (refH - padY * 2) / bhMm);
@@ -3138,7 +3225,14 @@
       refW = Math.ceil(maxX * 1.05); refH = Math.ceil(maxY * 1.05);
     }
 
-    return { name: fileName || "program.jx", refW, refH, mmPerPx, is2dCmm, isStageCoords, worldSpanText, tplXform, showLayer: true, showLabels: true, elements };
+    if (!worldSpanMm && !isStageCoords && mmPerPx > 0 && hasBounds) {
+      worldSpanMm = {
+        w: +((maxX - minX) * mmPerPx).toFixed(2),
+        h: +((maxY - minY) * mmPerPx).toFixed(2)
+      };
+    }
+    const meta = { isMirrored, templateMatchMirrored, lensMag, controllerBrand: ctrlBrand, hasImportedCadTolerance, worldSpanMm };
+    return { name: fileName || "program.jx", refW, refH, mmPerPx, is2dCmm, isStageCoords, worldSpanText, tplXform, meta, showLayer: true, showLabels: true, elements };
   }
 
   function fitJxRigid2D(pairs) {
@@ -3798,8 +3892,9 @@
       } else if (v.right.src) {
         await autoAlignJxToShotAsync(v.jx, v.right.src, v);
       }
-      if (!stationCfg.configured && parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
-        cs.meta.model = "JX-EC3020";
+      if (!stationCfg.configured && parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16" || (isEcModel(cs.meta.model) && !MODELS_DB[resolveModelKey(cs.meta.model)]?.displayOnly))) {
+        const rec = recommendEcModel({ views: cs.views, jx: parsed });
+        cs.meta.model = rec.code;
         renderS3StationCard(cs.meta.model);
       }
       cs.selectedJxId = null;
@@ -3809,12 +3904,13 @@
       scheduleAutoSave();
       const alignHint = v.jx?.alignInfo?.applied ? ` · 已自动刚体贴合工件(${v.jx.alignInfo.angDeg}°)` : "";
       const calHint = parsed.mmPerPx > 0 ? ` · 自动标定 ${parsed.mmPerPx.toFixed(5)} mm/px` : "";
+      const mirHint = parsed.meta?.isMirrored ? " · ⚠ 检测到 .jx 镜像标记，可点右屏「⇄ 镜像」翻转核对" : "";
       if (autoCnt > 0) {
-        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${alignHint}${calHint}），并自动关联 ${autoCnt} 项表格尺寸！`);
+        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${alignHint}${calHint}${mirHint}），并自动关联 ${autoCnt} 项表格尺寸！`);
       } else if (v.items.length === 0) {
-        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${alignHint}${calHint}）· 点图上绿色矢量可查看，或点「按 .jx 生成」`);
+        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${alignHint}${calHint}${mirHint}）· 点图上绿色矢量可查看，或点「按 .jx 生成」`);
       } else {
-        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${alignHint}${calHint}）· 点击图上绿色矢量即可原地绑定表格尺寸`);
+        toast(`已导入 ${parsed.name}（${parsed.elements.length} 个矢量${alignHint}${calHint}${mirHint}）· 点击图上绿色矢量即可原地绑定表格尺寸`);
       }
     } catch (err) {
       toast("解析 .jx 失败：" + err.message);
@@ -3977,10 +4073,21 @@
     if (!r.ok) { toast(r.message); return; }
     v.tableName = sourceLabel || `${v.name}数据表`;
     const jxMatched = v.jx ? autoMatchJxToItems(v, false) : 0;
+    let ecHint = "";
+    if (!stationCfg.configured && isEcModel(cs.meta.model) && !MODELS_DB[resolveModelKey(cs.meta.model)]?.displayOnly) {
+      const rec = recommendEcModel({ views: cs.views });
+      if (rec.code !== resolveModelKey(cs.meta.model)) {
+        cs.meta.model = rec.code;
+        renderS3StationCard(cs.meta.model);
+        ecHint = ` · 自动选型 → ${rec.code}`;
+      }
+    }
+    const mmCount = v.items.filter(it => it.tolWarning).length;
+    const mmHint = mmCount ? ` · ⚠ ${mmCount} 项疑似标称错配` : "";
     renderAll();
     recordHistory(`导入数据表（${r.count} 项）`);
     scheduleAutoSave();
-    toast(`【${v.name}】已导入 ${r.count} 项${r.maxTrials >= 2 ? ` × ${r.maxTrials} 次` : ""}${jxMatched > 0 ? ` · 已自动关联 ${jxMatched} 项 .jx 矢量！` : " · 直接在图上点击即可弹窗绑定尺寸"}`);
+    toast(`【${v.name}】已导入 ${r.count} 项${r.maxTrials >= 2 ? ` × ${r.maxTrials} 次` : ""}${jxMatched > 0 ? ` · 已自动关联 ${jxMatched} 项 .jx 矢量` : ""}${ecHint}${mmHint}`);
   }
 
   /* ========================================================================
@@ -4207,8 +4314,9 @@
           } else if (tv.right.src) {
             await autoAlignJxToShotAsync(tv.jx, tv.right.src, tv);
           }
-          if (!stationCfg.configured && parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16")) {
-            cs.meta.model = "JX-EC3020";
+          if (!stationCfg.configured && parsed.is2dCmm && (!cs.meta.model || cs.meta.model === "JX-SCC100X80-19X16" || (isEcModel(cs.meta.model) && !MODELS_DB[resolveModelKey(cs.meta.model)]?.displayOnly))) {
+            const rec = recommendEcModel({ views: cs.views, jx: parsed });
+            cs.meta.model = rec.code;
             renderS3StationCard(cs.meta.model);
             if (!cs.meta.cycle || cs.meta.cycle === "2.4 s / 件") cs.meta.cycle = "自动编程扫描（约 15–30 s / 件）";
           }
@@ -5253,6 +5361,10 @@
   function renderControls() {
     const v = activeView(), bpOk = hasBlueprint();
     $("btnFlipX").classList.toggle("on", v.right.flipX);
+    $("btnRightFlipX")?.classList.toggle("accent", !!v.right.flipX);
+    $("btnRightFlipX")?.classList.toggle("on", !!v.right.flipX);
+    $("btnBpFlipX")?.classList.toggle("accent", !!cs.left.flipX);
+    $("btnBpFlipX")?.classList.toggle("on", !!cs.left.flipX);
 
     const rot = v.right.rot || 0, flip = !!v.right.flipX, onion = cs.onionOpacity || 0;
     $("rotSlider").value = String(rot);
@@ -5340,6 +5452,64 @@
     }
 
     const host = $("drawerList");
+    const auditEl = $("drawerTolAudit");
+    if (auditEl) {
+      const defItems = curV.items.filter(it => it.tolSource === "default_machine" || it.tolSource === "default_fallback");
+      const mmItems = curV.items.filter(it => it.tolWarning);
+      const aiTolItems = curV.items.filter(it => it.bpTol && (it.tolSource === "default_machine" || it.tolSource === "default_fallback"));
+      if (defItems.length || mmItems.length || aiTolItems.length) {
+        auditEl.style.display = "flex";
+        auditEl.classList.toggle("is-err", mmItems.length > 0);
+        const parts = [];
+        if (mmItems.length) {
+          parts.push(`<div><strong>⚠ 疑似标称/实测错配 ${mmItems.length} 项：</strong>${esc(mmItems.slice(0, 3).map(x => `#${x.globalIndex} ${x.name}`).join("、"))}${mmItems.length > 3 ? " 等" : ""}，建议核对原程序。</div>`);
+        }
+        if (defItems.length) {
+          const defLbl = defItems.every(x => x.tolSource === "default_fallback") ? "±0.05" : "±0.01";
+          parts.push(`<div>检测到 <b>${defItems.length}</b> 项使用机台默认公差（${defLbl}），可按图纸快捷校准：</div>`);
+        }
+        const btns = [];
+        if (aiTolItems.length) btns.push(`<button type="button" class="tab-btn ai" data-tolact="apply-ai">✦ 应用 AI 图纸公差 (${aiTolItems.length})</button>`);
+        if (defItems.length) {
+          btns.push(`<button type="button" class="tab-btn" data-tolact="0.02">设为 ±0.02</button>`);
+          btns.push(`<button type="button" class="tab-btn" data-tolact="0.05">设为 ±0.05</button>`);
+          btns.push(`<button type="button" class="tab-btn" data-tolact="0.10">设为 ±0.10</button>`);
+          btns.push(`<button type="button" class="tab-btn" data-tolact="custom">自定义…</button>`);
+        }
+        if (btns.length) parts.push(`<div class="tab-row">${btns.join("")}</div>`);
+        auditEl.innerHTML = parts.join("");
+        auditEl.querySelectorAll("button[data-tolact]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const act = btn.dataset.tolact;
+            if (act === "apply-ai") {
+              let cnt = 0;
+              curV.items.forEach(it => {
+                if (it.bpTol && (it.tolSource === "default_machine" || it.tolSource === "default_fallback")) {
+                  if (it.bpTol.nom != null) it.nom = it.bpTol.nom;
+                  it.up = it.bpTol.up; it.low = it.bpTol.low; it.tolSource = "ai_blueprint";
+                  recalcItem(it); cnt++;
+                }
+              });
+              renderAll(); recordHistory(`应用 AI 图纸公差（${cnt} 项）`); schedulePreviewRefresh(); scheduleAutoSave();
+              toast(`已将 ${cnt} 项默认公差更新为 AI 识别图纸公差`);
+              return;
+            }
+            let tol = act === "custom" ? Number(window.prompt("请输入对称公差数值（mm，如 0.03 表示 ±0.03）：", "0.03")) : Number(act);
+            if (!Number.isFinite(tol) || tol <= 0) return;
+            const targets = curV.items.filter(it => it.tolSource === "default_machine" || it.tolSource === "default_fallback");
+            if (!targets.length) return;
+            const ok = window.confirm(`将仅修改使用默认公差的 ${targets.length} 项为 ±${tol} mm（保留手动改过的项），确认继续？`);
+            if (!ok) return;
+            targets.forEach(it => { it.up = round(tol, 4); it.low = round(-tol, 4); it.tolSource = "batch_manual"; recalcItem(it); });
+            renderAll(); recordHistory(`批量校准默认公差 ±${tol}（${targets.length} 项）`); schedulePreviewRefresh(); scheduleAutoSave();
+            toast(`已将 ${targets.length} 项默认公差更新为 ±${tol} mm`);
+          });
+        });
+      } else {
+        auditEl.style.display = "none";
+        auditEl.innerHTML = "";
+      }
+    }
     if (!list.length) {
       host.innerHTML = `<div style="padding:24px 10px;text-align:center;color:var(--ink-3);font-size:var(--fs-sm);">暂无尺寸项 · 在上方粘贴/拖入表格，或点击画布自定义新增</div>`;
       return;
@@ -5357,7 +5527,8 @@
           <span class="it-num">#${item.globalIndex}</span>
           ${cs.drawerScope === "all" ? `<span class="pill pill-muted" style="padding:1px 7px;font-size:11.5px;">${esc(view.name)}</span>` : ""}
           <input class="it-name" value="${esc(item.name)}"/>
-          <span style="display:inline-flex;gap:3px;flex:none;">
+          <span style="display:inline-flex;gap:3px;flex:none;align-items:center;">
+            ${item.tolWarning ? `<span class="tol-warn-badge" title="${esc(item.tolWarning)}">⚠错配</span>` : ((item.tolSource === "default_machine" || item.tolSource === "default_fallback") ? `<span class="tol-def-badge" title="当前使用机台/表格默认公差，请核对图纸">默±${Math.abs(item.up ?? 0.01)}</span>` : "")}
             ${!isBound ? `<span class="bp-pill">待标点</span>` : (bpOk
               ? `<span class="bp-pill${item.leftPin ? " ok" : ""}">L${item.leftPin ? "✓" : "○"}</span><span class="bp-pill${item.rightPin ? " ok" : ""}">R${item.rightPin ? "✓" : "○"}</span>`
               : `<span class="bp-pill ok">已标 ✓</span>`)}
@@ -5505,9 +5676,9 @@
     modelPickerSeries = forceSeries || curSpec.series || "sc";
     if (forceSub != null) {
       modelPickerSub = forceSub;
-    } else if (modelPickerSeries === "sc" && !forceSeries) {
-      if (modelPickerSub !== "all" && (curSpec.subGroup || "std") !== modelPickerSub) modelPickerSub = "all";
-    } else if (modelPickerSeries !== "sc") {
+    } else if ((modelPickerSeries === "sc" || modelPickerSeries === "ec") && !forceSeries) {
+      if (modelPickerSub !== "all" && (curSpec.subGroup || "") !== modelPickerSub) modelPickerSub = "all";
+    } else if (modelPickerSeries !== "sc" && modelPickerSeries !== "ec") {
       modelPickerSub = "all";
     }
 
@@ -5516,15 +5687,19 @@
     });
     const subWrap = $("modelSubTabs");
     if (subWrap) {
-      subWrap.style.display = modelPickerSeries === "sc" ? "flex" : "none";
-      subWrap.querySelectorAll(".msub-btn").forEach(b => {
-        b.classList.toggle("on", b.dataset.sub === modelPickerSub);
-      });
+      const grpList = modelPickerSeries === "sc" ? SC_SUBGROUPS : (modelPickerSeries === "ec" ? EC_SUBGROUPS : []);
+      if (grpList.length) {
+        subWrap.style.display = "flex";
+        subWrap.innerHTML = `<button type="button" class="msub-btn${modelPickerSub === "all" ? " on" : ""}" data-sub="all">全部</button>` +
+          grpList.map(g => `<button type="button" class="msub-btn${modelPickerSub === g.id ? " on" : ""}" data-sub="${esc(g.id)}">${esc(g.label)}</button>`).join("");
+      } else {
+        subWrap.style.display = "none";
+      }
     }
 
     const candidates = Object.entries(MODELS_DB).filter(([, x]) => {
       if ((x.series || "sc") !== modelPickerSeries) return false;
-      if (modelPickerSeries === "sc" && modelPickerSub !== "all") return (x.subGroup || "std") === modelPickerSub;
+      if ((modelPickerSeries === "sc" || modelPickerSeries === "ec") && modelPickerSub !== "all") return (x.subGroup || "") === modelPickerSub;
       return true;
     });
 
@@ -5540,6 +5715,7 @@
         <button type="button" class="mitem-card${k === activeKey ? " on" : ""}" data-model="${esc(k)}" role="option" aria-selected="${k === activeKey ? "true" : "false"}" title="${esc(x.code)} · ${esc(x.title)}（${esc(x.rangeShort)}）">
           <span class="mitem-thumb">
             <img src="assets/${esc(x.img || "sc-machine.webp")}" class="${x.img === "spt-machine.webp" ? "spt-crop" : ""}" alt="${esc(x.code)}"/>
+            ${x.displayOnly ? `<i class="mitem-disp">展示</i>` : ""}
             ${x.has3d ? `<i class="mitem-3d">3D</i>` : ""}
           </span>
           <span class="mitem-body">
@@ -5845,7 +6021,8 @@
     return { n, mean, min, max, std, sigma6, range, dev, hasTol, usl, lsl, tolWidth, cp, cpk, cpStr, cpkStr, grade };
   }
 
-  function buildItemAutoDescription(it) {
+  function buildItemAutoDescription(it, opts = {}) {
+    const isEc = !!opts.isEc || isEcModel(cs?.meta?.model);
     const unit = it.unit || "mm";
     const viewName = it.viewName || "正面";
     const hasL = !!it.leftPin, hasR = !!it.rightPin;
@@ -5865,7 +6042,7 @@
       const devPart = devStr ? `（偏离名义 ${devStr}）` : "";
       if (nTrials >= 2) {
         const rTxt = cap.range != null ? `极差 R=${cap.range.toFixed(4)} ${unit}` : "";
-        const cpkTxt = cap.cpk != null ? `Cp=${cap.cpStr} / Cpk=${cap.cpkStr}（${cap.grade.label}）` : "";
+        const cpkTxt = (!isEc && cap.cpk != null) ? `Cp=${cap.cpStr} / Cpk=${cap.cpkStr}（${cap.grade.label}）` : "";
         const useTxt = it.tolUsagePct != null ? `占公差 ${Math.round(it.tolUsagePct)}%` : "";
         const stats = [rTxt, cpkTxt || (cap.sigma6 != null ? `6σ=${cap.sigma6.toFixed(4)} ${unit}` : ""), useTxt].filter(Boolean).join("，");
         dataDesc = `${nTrials} 次实测均值 ${valTxt}${devPart}${stats ? `；${stats}` : ""}。`;
@@ -5880,9 +6057,9 @@
     let verdictDesc = "";
     if (it.status === "OK") {
       verdictDesc = nTrials >= 2
-        ? (cap.cpk != null && cap.cpk < 1.33
+        ? ((!isEc && cap.cpk != null && cap.cpk < 1.33)
           ? `${nTrials} 次实测全数在公差内，但 Cpk=${cap.cpkStr} 偏低，建议关注均值对中或稳定性。`
-          : `${nTrials} 次测量全数落于公差带内，过程能力稳定，判定合格。`)
+          : `${nTrials} 次测量全数落于公差带内，${isEc ? "误差在客户允许公差范围内" : "过程能力稳定"}，判定合格。`)
         : "实测落于公差范围内，判定合格。";
     } else if (it.status === "RISK") {
       verdictDesc = it.outOfTolCount > 0
@@ -5901,9 +6078,11 @@
       const parts = manualNote.split(/[；;]/).map(s => s.trim()).filter(Boolean);
       manualNote = parts.slice(1).join("；");
     }
+    const warnStr = it.tolWarning && !manualNote.includes("错配") ? `⚠ ${it.tolWarning}` : "";
+    if (warnStr) manualNote = manualNote ? `${manualNote}；${warnStr}` : warnStr;
     const fullDesc = `${dataDesc}${verdictDesc}${manualNote ? ` 备注：${manualNote}` : ""}`;
     const shortVerdict = it.status === "OK"
-      ? (cap.cpk != null ? `Cpk ${cap.cpkStr}(${cap.grade.label})` : (devStr ? `偏 ${devStr}，合格` : "稳定合格"))
+      ? ((!isEc && cap.cpk != null) ? `Cpk ${cap.cpkStr}(${cap.grade.label})` : (devStr ? `偏 ${devStr}，合格` : "稳定合格"))
       : (it.status === "RISK"
         ? (it.outOfTolCount ? `${it.outOfTolCount}次偶超，需复核` : "近边界，需关注")
         : (it.status === "NG" ? `超差${devStr ? `(${devStr})` : ""}` : (it.status === "UNMEAS" ? "2D不可测，需3D/工装" : "待实测")));
@@ -5911,8 +6090,8 @@
     const cleanNote = manualNote.replace(/[。；;]+$/, "");
     let actionShort = "";
     if (it.status === "OK") {
-      if (cap.cpk != null && cap.cpk < 1.33) actionShort = "全数在公差内，建议优化对中/稳定性";
-      else if (cap.cpk != null && cap.cpk >= 1.67) actionShort = "居中稳定，制程能力卓越";
+      if (!isEc && cap.cpk != null && cap.cpk < 1.33) actionShort = "全数在公差内，建议优化对中/稳定性";
+      else if (!isEc && cap.cpk != null && cap.cpk >= 1.67) actionShort = "居中稳定，制程能力卓越";
       else actionShort = "稳定落于公差带，判定合格";
     } else if (it.status === "RISK") {
       actionShort = cleanNote
@@ -5931,6 +6110,7 @@
   }
 
   function buildOverallReportNarrative({ items = [], views = [], modelInfo, cycle, fixture, customer, sample }) {
+    const isEc = (modelInfo?.series || "") === "ec";
     const totalItems = items.length;
     const okCount = items.filter(i => i.status === "OK").length;
     const ngCount = items.filter(i => i.status === "NG").length;
@@ -5957,8 +6137,8 @@
       ? usagePool.reduce((best, x) => (!best || x.tolUsagePct > best.tolUsagePct ? x : best), null)
       : null;
 
-    // 统计全项制程能力指数 Cp / Cpk 分布（对标基恩士 IM-8000 / IATF 16949）
-    const cpkList = items.map(it => ({ it, cap: it.cap || computeItemCapability(it) })).filter(x => x.cap.cpk != null);
+    // 统计全项制程能力指数 Cp / Cpk 分布（二次元口径不宣传 CPK，置空）
+    const cpkList = isEc ? [] : items.map(it => ({ it, cap: it.cap || computeItemCapability(it) })).filter(x => x.cap.cpk != null);
     const minCpkEntry = cpkList.length ? cpkList.reduce((best, x) => (!best || x.cap.cpk < best.cap.cpk ? x : best), null) : null;
     const avgCpk = cpkList.length ? (cpkList.reduce((s, x) => s + Math.min(9.99, x.cap.cpk), 0) / cpkList.length) : null;
     const cpkCounts = { aPlus: 0, a: 0, b: 0, c: 0, total: cpkList.length };
@@ -5971,7 +6151,8 @@
 
     const faceSummaries = (views || []).map(v => {
       const fItems = items.filter(i => i.viewId === v.id);
-      const fCpks = fItems.map(i => (i.cap || computeItemCapability(i)).cpk).filter(v2 => v2 != null);
+      const fCpks = isEc ? [] : fItems.map(i => (i.cap || computeItemCapability(i)).cpk).filter(v2 => v2 != null);
+      const fUsages = fItems.map(i => i.tolUsagePct).filter(v2 => v2 != null && Number.isFinite(v2));
       return {
         id: v.id,
         name: v.name,
@@ -5981,7 +6162,8 @@
         risk: fItems.filter(i => i.status === "RISK" || i.status === "UNMEAS").length,
         pinned: fItems.filter(i => i.leftPin || i.rightPin).length,
         maxTrials: fItems.reduce((m, i) => Math.max(m, (i.trials || []).length), 0),
-        minCpk: fCpks.length ? Math.min(...fCpks) : null
+        minCpk: fCpks.length ? Math.min(...fCpks) : null,
+        maxTolPct: fUsages.length ? Math.round(Math.max(...fUsages)) : null
       };
     });
 
@@ -6009,17 +6191,19 @@
 
     let repeatabilityParagraph = "";
     if (rangePool.length) {
-      repeatabilityParagraph = `重复性与过程能力分析：全项 ${maxTrials} 次重复性极差 R 分布于 ${rangeTxt}`;
-      if (minCpkEntry) repeatabilityParagraph += `；全项最低 Cpk = ${minCpkEntry.cap.cpkStr}（#${minCpkEntry.it.index} ${minCpkEntry.it.name}，${minCpkEntry.cap.grade.label}），Cpk ≥ 1.33 达标率 ${Math.round(((cpkCounts.aPlus + cpkCounts.a) / cpkCounts.total) * 100)}%`;
+      repeatabilityParagraph = isEc
+        ? `误差与稳定性分析：全项 ${maxTrials} 次实测极差 R 分布于 ${rangeTxt}`
+        : `重复性与过程能力分析：全项 ${maxTrials} 次重复性极差 R 分布于 ${rangeTxt}`;
+      if (!isEc && minCpkEntry) repeatabilityParagraph += `；全项最低 Cpk = ${minCpkEntry.cap.cpkStr}（#${minCpkEntry.it.index} ${minCpkEntry.it.name}，${minCpkEntry.cap.grade.label}），Cpk ≥ 1.33 达标率 ${Math.round(((cpkCounts.aPlus + cpkCounts.a) / cpkCounts.total) * 100)}%`;
       else if (maxRangeItem) repeatabilityParagraph += `，最大波动项为 #${maxRangeItem.index} ${maxRangeItem.name}（R = ${Number(maxRangeItem.range).toFixed(4)} ${maxRangeItem.unit || "mm"}）`;
       if (worstUsageItem) repeatabilityParagraph += `；公差带占用峰值 ${Math.round(worstUsageItem.tolUsagePct)}%（#${worstUsageItem.index} ${worstUsageItem.name}）`;
-      repeatabilityParagraph += "。";
+      repeatabilityParagraph += isEc ? "（按实测值与图纸公差误差直接评估）。" : "。";
     } else if (totalItems > 0) {
       repeatabilityParagraph = worstUsageItem
-        ? `公差余量评估：当前已完成单次全项实测，公差带占用峰值为 #${worstUsageItem.index} ${worstUsageItem.name}（占用 ${Math.round(worstUsageItem.tolUsagePct)}%）。`
-        : "当前为单次全尺寸实测数据，导入多次重复实测表后可自动输出 Cp/Cpk、极差 R、6σ 与直方图趋势分析。";
+        ? `公差余量评估：当前已完成单次全项实测，公差带占用峰值为 #${worstUsageItem.index} ${worstUsageItem.name}（占用 ${Math.round(worstUsageItem.tolUsagePct)}%），按实测误差与客户公差对照判定。`
+        : (isEc ? "当前为单次全尺寸实测数据，按实测值与图纸标称误差对照客户允许公差直接判定。" : "当前为单次全尺寸实测数据，导入多次重复实测表后可自动输出 Cp/Cpk、极差 R、6σ 与直方图趋势分析。");
     } else {
-      repeatabilityParagraph = "支持批量导入 20–36 次重复实测表格，自动完成 Cp/Cpk、极差 R、6σ、直方图与 SPC 过程趋势评估。";
+      repeatabilityParagraph = isEc ? "支持导入实测表格，自动输出标准偏差、极差 R 与公差带判定结论。" : "支持批量导入 20–36 次重复实测表格，自动完成 Cp/Cpk、极差 R、6σ、直方图与 SPC 过程趋势评估。";
     }
 
     const attentionItems = items.filter(i => i.status === "NG" || i.status === "RISK" || i.status === "UNMEAS");
@@ -6043,11 +6227,11 @@
     const tightestMarginPct = tightestTolPct != null ? Math.max(0, 100 - tightestTolPct) : null;
     const tightestCap = tightestTolItem ? (tightestTolItem.cap || computeItemCapability(tightestTolItem)) : null;
     const tightestTone = !tightestTolItem ? "ok"
-      : (tightestTolItem.status === "NG" || (tightestTolPct != null && tightestTolPct > 100) || (tightestCap?.cpk != null && tightestCap.cpk < 1.0)) ? "ng"
-      : (tightestTolItem.status === "RISK" || (tightestTolPct != null && tightestTolPct >= 75) || (tightestCap?.cpk != null && tightestCap.cpk < 1.33)) ? "warn"
+      : (tightestTolItem.status === "NG" || (tightestTolPct != null && tightestTolPct > 100) || (!isEc && tightestCap?.cpk != null && tightestCap.cpk < 1.0)) ? "ng"
+      : (tightestTolItem.status === "RISK" || (tightestTolPct != null && tightestTolPct >= 75) || (!isEc && tightestCap?.cpk != null && tightestCap.cpk < 1.33)) ? "warn"
       : "ok";
     const tightestNote = !tightestTolItem ? "待导入公差"
-      : (tightestTone === "ng" ? `偏移/Cpk 偏低（极差占 ${tightestTolPct ?? "—"}%）`
+      : (tightestTone === "ng" ? (isEc ? `超公差范围（占用 ${tightestTolPct ?? "—"}%）` : `偏移/Cpk 偏低（极差占 ${tightestTolPct ?? "—"}%）`)
       : (tightestTone === "warn" ? `边界关注 · 余量 ${tightestMarginPct ?? "—"}%`
       : (tightestMarginPct != null ? `余量 ${tightestMarginPct}% · 稳居公差带` : "公差最窄特征")));
 
@@ -6142,7 +6326,12 @@
       shellHtml = shellHtml
         .replace(
           '<!--__THREE_SCRIPT__--><script src="../three.min.js"></script><!--__/THREE_SCRIPT__-->',
-          () => "<script>" + _cachedThreeJsText + "</script>"
+          () => {
+            const ecCfgScript = info.series === "ec"
+              ? `<script>window.__EC_INIT_CFG=${JSON.stringify({ lens: info.ecLens || "1x", confocal: !!info.ecConfocal, code: info.code })};</script>`
+              : "";
+            return ecCfgScript + "<script>" + _cachedThreeJsText + "</script>";
+          }
         )
         .replace("/*__BIN_GZ_B64__*/", () => _cachedMeshB64Map[info.meshKey]);
 
@@ -6225,6 +6414,7 @@
           min: it.min, max: it.max, range: it.range, sigma6: it.sigma6,
           tolUsagePct: it.tolUsagePct, outOfTolCount: it.outOfTolCount || 0,
           trials: it.trials || [], status: it.status || "PENDING", note: it.note || "",
+          tolSource: it.tolSource || "table", tolWarning: it.tolWarning || "",
           leftPin: it.leftPin || null, rightPin: it.rightPin || null,
           jxId: it.jxId || null
         });
@@ -6249,6 +6439,7 @@
     const sample = cs.meta.sample || "精密待测零件";
     const modelKey = resolveModelKey(cs.meta.model);
     const modelInfo = MODELS_DB[modelKey];
+    const isEc = modelInfo.series === "ec";
     const engineer = cs.meta.engineer || "应用工程师";
     const dateStr = cs.meta.date || new Date().toISOString().slice(0, 10);
     const cycle = cs.meta.cycle || "≤ 2.5 s / 件";
@@ -6269,7 +6460,8 @@
     if (want3d && isPreview) {
       for (const [k, m] of Object.entries(MODELS_DB)) {
         if (m.slug3d) {
-          model3dUrls[k] = new URL("assets/models3d/shells/" + m.slug3d + ".html", window.location.href).href + "#embed=1&ui=" + uiStyle;
+          const extra = m.series === "ec" ? `&lens=${m.ecLens || "1x"}&confocal=${m.ecConfocal ? "1" : "0"}` : "";
+          model3dUrls[k] = new URL("assets/models3d/shells/" + m.slug3d + ".html", window.location.href).href + "#embed=1&ui=" + uiStyle + extra;
         }
       }
     }
@@ -6279,8 +6471,9 @@
 
     const payload = {
       customer, sample, model: modelKey, engineer, date: dateStr, cycle, fixture, uiStyle,
+      hideCpk: modelInfo.series === "ec",
       batchCode: cs.meta.batchCode || "", maxTrials, items: exportItems, views: exportViews,
-      series: MODEL_SERIES, scSubGroups: SC_SUBGROUPS, models: MODELS_DB, modelImgs,
+      series: MODEL_SERIES, scSubGroups: SC_SUBGROUPS, ecSubGroups: EC_SUBGROUPS, models: MODELS_DB, modelImgs,
       blueprint: { src: bpInline || "", name: cs.left.name || "客户图纸", rot: cs.left.rot || 0, flipX: !!cs.left.flipX },
       model3dUrls, model3dKey, has3dAsset
     };
@@ -7960,8 +8153,11 @@ body.rp3d-expanded .deck-viewport{bottom:0!important}
               <div class="metric-lbl">${overall.attentionItems.length ? "异常项汇总 · 点击查看 →" : "异常项汇总 · 全项合格"}</div>
             </button>
             <div class="metric-cell">
-              <div class="metric-val is-range">${esc(String(overall.rangeTxt || "—").replace(/\s*mm$/i, ""))}<span class="unit">mm</span></div>
-              <div class="metric-lbl">${overall.maxTrials >= 2 ? `${overall.maxTrials} 次重复性极差` : "重复性极差 R"}</div>
+              <div class="metric-val is-range">${overall.maxTrials >= 2 ? `${esc(String(overall.rangeTxt || "—").replace(/\s*mm$/i, ""))}<span class="unit">mm</span>` : (() => {
+                const devs = exportItems.filter(i => i.actual != null && i.nom != null && i.unit === "mm").map(i => Math.abs(i.actual - i.nom));
+                return devs.length ? `${Math.max(...devs).toFixed(4)}<span class="unit">mm</span>` : "单次";
+              })()}</div>
+              <div class="metric-lbl">${overall.maxTrials >= 2 ? `${overall.maxTrials} 次重复性极差` : "最大实测偏差 |Δ|"}</div>
             </div>
           </div>
 
@@ -10256,9 +10452,15 @@ function renderModel(key) {
         \`<button type="button" class="p3-grp-btn\${g.id === curGrp ? " active" : ""}" data-scgrp="\${esc(g.id)}">\${esc(g.label)}</button>\`
       ).join("")}</div><span class="p3-sub-sep" aria-hidden="true"></span>\`;
       visibleSibs = siblings.filter(([, x]) => (x.subGroup || "std") === curGrp);
+    } else if (serId === "ec" && Array.isArray(D.ecSubGroups) && D.ecSubGroups.length) {
+      const curGrp = m.subGroup || "fixed_std";
+      grpHtml = \`<div class="p3-sub-grp">\${D.ecSubGroups.map(g =>
+        \`<button type="button" class="p3-grp-btn\${g.id === curGrp ? " active" : ""}" data-ecgrp="\${esc(g.id)}">\${esc(g.label)}</button>\`
+      ).join("")}</div><span class="p3-sub-sep" aria-hidden="true"></span>\`;
+      visibleSibs = siblings.filter(([, x]) => (x.subGroup || "fixed_std") === curGrp);
     }
     mSeg.innerHTML = grpHtml + visibleSibs.map(([k, x]) =>
-      \`<button type="button" class="p3-var-btn\${k === curModelKey ? " active" : ""}" data-model="\${esc(k)}"><span>\${esc(x.short)}</span>\${has3dForModel(k) ? '<i class="p3-var-3d">3D</i>' : ""}\${k === D.model ? '<span class="p3-var-rec">本案推荐</span>' : ""}</button>\`
+      \`<button type="button" class="p3-var-btn\${k === curModelKey ? " active" : ""}" data-model="\${esc(k)}"><span>\${esc(x.short)}</span>\${x.displayOnly ? '<span class="p3-var-disp">仅展示</span>' : ""}\${has3dForModel(k) ? '<i class="p3-var-3d">3D</i>' : ""}\${k === D.model ? '<span class="p3-var-rec">本案推荐</span>' : ""}</button>\`
     ).join("");
   }
 
@@ -10517,6 +10719,13 @@ $("#model-seg")?.addEventListener("click", e => {
   if (g) {
     const grp = g.dataset.scgrp;
     const hit = Object.keys(D.models).find(k => D.models[k].series === "sc" && (D.models[k].subGroup || "std") === grp);
+    if (hit) renderModel(hit);
+    return;
+  }
+  const ge = e.target.closest("button[data-ecgrp]");
+  if (ge) {
+    const grp = ge.dataset.ecgrp;
+    const hit = Object.keys(D.models).find(k => D.models[k].series === "ec" && (D.models[k].subGroup || "fixed_std") === grp);
     if (hit) renderModel(hit);
     return;
   }
@@ -11044,12 +11253,13 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     const cust = (cs.meta.customer || "").trim() || "（待填客户名称）";
     const sample = (cs.meta.sample || "").trim() || "精密待测零件";
     const mKey = resolveModelKey(cs.meta.model);
+    const ecPreview = isEcModel(mKey);
     const modelObj = (typeof MODEL_CATALOG !== "undefined" && MODEL_CATALOG[mKey]) || { name: mKey, badge: "一键式闪测仪", fov: "100×80 / 19×16 mm", acc: "±1.5 μm", hero: "assets/scc100-hero.webp" };
     const title = (cs.meta.labTitle || "").trim() || `${cust} ${sample}检测方案`;
     const okCnt = all.filter(x => x.item.status === "OK").length;
     const ngCnt = all.filter(x => x.item.status === "NG" || x.item.status === "RISK").length;
     const passRate = all.length ? ((okCnt / all.length) * 100).toFixed(1) + "%" : "—";
-    const cpks = all.map(x => computeItemCapability(x.item).cpk).filter(v => v != null && Number.isFinite(v));
+    const cpks = ecPreview ? [] : all.map(x => computeItemCapability(x.item).cpk).filter(v => v != null && Number.isFinite(v));
     const avgCpk = cpks.length ? (cpks.reduce((a, b) => a + b, 0) / cpks.length).toFixed(2) : "—";
     const minCpk = cpks.length ? Math.min(...cpks).toFixed(2) : "—";
     const maxT = all.reduce((m, x) => Math.max(m, (x.item.trials || []).length), 0);
@@ -11103,7 +11313,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
               <div style="padding:14px;background:#fff;border:1px solid #c9c9c1;border-top:2px solid ${ov.ngCount ? "#e5392a" : (ov.warnCount ? "#b86500" : "#137a4b")};display:flex;flex-direction:column;justify-content:space-between;min-height:96px;"><div style="font-size:11px;color:#7a7f86;font-weight:700;">一次合格率</div><div class="mono" style="font-size:24px;font-weight:800;color:${ov.ngCount ? "#e5392a" : (ov.warnCount ? "#b86500" : "#137a4b")};margin:4px 0 2px;">${ov.passRate}%</div><div style="font-size:11.5px;color:#4a4f55;">${ov.okCount} / ${ov.totalItems} 项合格</div></div>
               <div style="padding:14px;background:#fff;border:1px solid #c9c9c1;border-top:2px solid ${ov.tightestTone === "ng" ? "#e5392a" : (ov.tightestTone === "warn" ? "#b86500" : "#137a4b")};display:flex;flex-direction:column;justify-content:space-between;min-height:96px;"><div style="font-size:11px;color:#7a7f86;font-weight:700;">最严公差占用</div><div class="mono" style="font-size:24px;font-weight:800;color:${ov.tightestTone === "ng" ? "#e5392a" : (ov.tightestTone === "warn" ? "#b86500" : "#137a4b")};margin:4px 0 2px;">${ov.tightestTolPct != null ? `${ov.tightestTolPct}%` : "—"}</div><div style="font-size:11.5px;color:#4a4f55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(ov.tightestNote)}">${ov.tightestTolItem ? `#${ov.tightestTolItem.index} ${esc(ov.tightestTolItem.name)} · ${esc(ov.tightestTone === "ng" ? "偏移风险" : (ov.tightestTone === "warn" ? "边界关注" : `余量 ${ov.tightestMarginPct ?? "—"}%`))}` : "待导入公差"}</div></div>
               <div style="padding:14px;background:${ov.warnCount ? "#fdf4e6" : "#ecf6f1"};border:1px solid ${ov.warnCount ? "#eac285" : "#9ed4ba"};border-top:2px solid ${ov.ngCount ? "#e5392a" : (ov.warnCount ? "#b86500" : "#137a4b")};display:flex;flex-direction:column;justify-content:space-between;min-height:96px;"><div style="font-size:11px;color:#7a7f86;font-weight:700;">异常项汇总</div><div class="mono" style="font-size:22px;font-weight:800;color:${ov.ngCount ? "#e5392a" : (ov.warnCount ? "#b86500" : "#137a4b")};margin:4px 0 2px;">${ov.warnCount} 项异常</div><div style="font-size:11.5px;color:#4a4f55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${ov.attentionItems.length ? esc(ov.attentionItems.slice(0,2).map(i=>`#${i.index} ${i.name}`).join("、")) : "全项稳居公差带"}</div></div>
-              <div style="padding:14px;background:#fff;border:1px solid #c9c9c1;border-top:2px solid #111315;display:flex;flex-direction:column;justify-content:space-between;min-height:96px;"><div style="font-size:11px;color:#7a7f86;font-weight:700;">${ov.maxTrials >= 2 ? `${ov.maxTrials}次重复性极差` : "制程能力"}</div><div class="mono" style="font-size:16px;font-weight:800;color:#111315;margin:4px 0 2px;white-space:nowrap;">${esc(String(ov.rangeTxt || "—").replace(/\s*mm$/i, ""))}<span style="font-size:11px;color:#7a7f86;margin-left:3px;">mm</span></div><div style="font-size:11.5px;color:${Number(minCpk) < 1.0 ? "#e5392a" : "#4a4f55"};">最低 Cpk ${minCpk}${Number(minCpk) < 1.0 ? "（偏低）" : ""}</div></div>
+              <div style="padding:14px;background:#fff;border:1px solid #c9c9c1;border-top:2px solid #111315;display:flex;flex-direction:column;justify-content:space-between;min-height:96px;"><div style="font-size:11px;color:#7a7f86;font-weight:700;">${ov.maxTrials >= 2 ? `${ov.maxTrials}次重复性极差` : (ecPreview ? "公差符合评估" : "制程能力")}</div><div class="mono" style="font-size:16px;font-weight:800;color:#111315;margin:4px 0 2px;white-space:nowrap;">${ecPreview && ov.maxTrials < 2 ? (ov.tightestTolPct != null ? `${ov.tightestTolPct}%` : "按公差") : `${esc(String(ov.rangeTxt || "—").replace(/\s*mm$/i, ""))}<span style="font-size:11px;color:#7a7f86;margin-left:3px;">mm</span>`}</div><div style="font-size:11.5px;color:${!ecPreview && Number(minCpk) < 1.0 ? "#e5392a" : "#4a4f55"};">${ecPreview ? "按实测误差与客户公差对照" : `最低 Cpk ${minCpk}${Number(minCpk) < 1.0 ? "（偏低）" : ""}`}</div></div>
             </div>
             <div style="padding:12px 16px;background:#111315;color:#fff;border-left:3px solid #0b5fff;">
               <div style="font-family:Consolas,monospace;font-size:10.5px;color:#93c5fd;font-weight:700;margin-bottom:3px;">SUMMARY · 核心结论与工装说明</div>
@@ -11130,7 +11340,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
                 <tbody>${rows.length ? rows.map(it => {
                   const cap = computeItemCapability(it);
                   const ok = it.status === "OK";
-                  return `<tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:8px 6px;font-weight:700;">#${it.globalIndex} ${esc(it.name)}</td><td class="mono" style="padding:8px 6px;">${fmtNum(it.nom, 3)}</td><td class="mono" style="padding:8px 6px;font-weight:800;">${fmtNum(it.actual, 4)}</td><td class="mono" style="padding:8px 6px;">${fmtNum(it.range, 4)}</td><td style="padding:8px 6px;"><span class="pill ${ok ? "pill-ok" : "pill-warn"}" style="padding:1px 8px;font-size:11.5px;">${it.status}${cap.cpk != null ? " · " + cap.cpkStr : ""}</span></td></tr>`;
+                  return `<tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:8px 6px;font-weight:700;">#${it.globalIndex} ${esc(it.name)}</td><td class="mono" style="padding:8px 6px;">${fmtNum(it.nom, 3)}</td><td class="mono" style="padding:8px 6px;font-weight:800;">${fmtNum(it.actual, 4)}</td><td class="mono" style="padding:8px 6px;">${fmtNum(it.range, 4)}</td><td style="padding:8px 6px;"><span class="pill ${ok ? "pill-ok" : "pill-warn"}" style="padding:1px 8px;font-size:11.5px;">${it.status}${!ecPreview && cap.cpk != null ? " · " + cap.cpkStr : ""}</span></td></tr>`;
                 }).join("") : `<tr><td colspan="5" style="padding:28px;text-align:center;color:#64748b;">暂无实测数据行，请在 ① 放素材导入表格</td></tr>`}</tbody>
               </table>
               <div style="padding:9px 12px;background:#e9f7ef;border-radius:7px;font-size:12.5px;font-weight:700;color:#0d7a43;">完整 ${maxT || 1} 次逐次原始明细将自动排入末尾附页，主表只展示 5 列核心大字指标</div>
@@ -11179,9 +11389,9 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
           <div style="background:var(--bg-canvas);padding:12px;border-radius:8px;"><div style="font-size:12px;color:var(--ink-3);">测量规模</div><b class="mono" style="font-size:20px;">${cs.views.length} 面 · ${all.length} 项</b></div>
           <div style="background:var(--bg-canvas);padding:12px;border-radius:8px;"><div style="font-size:12px;color:var(--ink-3);">综合合格率</div><b class="mono" style="font-size:20px;color:${ngCnt ? "var(--warn)" : "var(--ok)"};">${passRate}</b></div>
-          <div style="background:var(--bg-canvas);padding:12px;border-radius:8px;"><div style="font-size:12px;color:var(--ink-3);">平均制程能力</div><b class="mono" style="font-size:20px;color:var(--brand);">Cpk ${avgCpk}</b></div>
+          <div style="background:var(--bg-canvas);padding:12px;border-radius:8px;"><div style="font-size:12px;color:var(--ink-3);">${ecPreview ? "公差符合评估" : "平均制程能力"}</div><b class="mono" style="font-size:20px;color:var(--brand);">${ecPreview ? (all.length ? `${okCnt}/${all.length} 合格` : "—") : `Cpk ${avgCpk}`}</b></div>
         </div>
-        <p style="font-size:var(--fs-sm);color:var(--ink-2);line-height:1.6;">包含硬壳封面、点线目录、Cp/Cpk 完整总表、逐项局部高清放大对照、异常项 SPC 趋势+正态直方图双图与检验/复核/批准三签栏，适合品质部验收与正式归档。</p>
+        <p style="font-size:var(--fs-sm);color:var(--ink-2);line-height:1.6;">${ecPreview ? "包含硬壳封面、点线目录、全项实测偏差与公差判定总表、逐项局部高清放大对照与检验/复核/批准三签栏（按实测值与客户公差误差直接对照评估）。" : "包含硬壳封面、点线目录、Cp/Cpk 完整总表、逐项局部高清放大对照、异常项 SPC 趋势+正态直方图双图与检验/复核/批准三签栏，适合品质部验收与正式归档。"}</p>
       </div>`;
     }
   }
@@ -12080,6 +12290,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
     const sample = cs.meta.sample || "精密待测零件";
     const modelKey = resolveModelKey(cs.meta.model);
     const modelInfo = MODELS_DB[modelKey];
+    const isEc = modelInfo.series === "ec";
     const engineer = cs.meta.engineer || "应用工程师";
     const dateStr = cs.meta.date || new Date().toISOString().slice(0, 10);
     const cycle = cs.meta.cycle || "≤ 2.5 s / 件";
@@ -12131,6 +12342,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
           min: it.min, max: it.max, range: it.range, sigma6: it.sigma6,
           tolUsagePct: it.tolUsagePct, outOfTolCount: it.outOfTolCount || 0,
           trials: it.trials || [], status: it.status || "PENDING", note: it.note || "",
+          tolSource: it.tolSource || "table", tolWarning: it.tolWarning || "",
           leftPin: it.leftPin || null, rightPin: it.rightPin || null,
           jxId: it.jxId || null
         };
@@ -12186,11 +12398,13 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       .sort((a, b) => {
         const rank = s => s === "NG" ? 0 : (s === "RISK" ? 1 : 2);
         if (rank(a.status) !== rank(b.status)) return rank(a.status) - rank(b.status);
-        const ca = a.cap?.cpk ?? 99, cb = b.cap?.cpk ?? 99;
-        if (Math.abs(ca - cb) > 1e-4) return ca - cb;
+        if (!isEc) {
+          const ca = a.cap?.cpk ?? 99, cb = b.cap?.cpk ?? 99;
+          if (Math.abs(ca - cb) > 1e-4) return ca - cb;
+        }
         return (b.tolUsagePct || 0) - (a.tolUsagePct || 0);
       });
-    const highlightSpc = spcCandidates.filter(it => it.status === "NG" || it.status === "RISK" || it.outOfTolCount > 0 || (it.cap?.cpk != null && it.cap.cpk < 1.33));
+    const highlightSpc = spcCandidates.filter(it => it.status === "NG" || it.status === "RISK" || it.outOfTolCount > 0 || (!isEc && it.cap?.cpk != null && it.cap.cpk < 1.33));
     const spcToShow = (highlightSpc.length ? highlightSpc : spcCandidates).slice(0, 8);
     const spcChunks = [];
     for (let i = 0; i < spcToShow.length; i += 2) spcChunks.push(spcToShow.slice(i, i + 2));
@@ -12296,7 +12510,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
               </div>
               <div class="cov-quick-pills">
                 <div class="cqp"><span>一次合格率</span><strong class="mono" style="color:${passColor};">${passRate}%</strong></div>
-                <div class="cqp"><span>最低 Cpk</span><strong class="mono" style="color:${overall.minCpkEntry ? overall.minCpkEntry.cap.grade.color : "#0f172a"};">${overall.minCpkEntry ? esc(overall.minCpkEntry.cap.cpkStr) : "—"}</strong></div>
+                <div class="cqp"><span>${isEc ? "最严公差占用" : "最低 Cpk"}</span><strong class="mono" style="color:${isEc ? (overall.tightestTone === "ng" ? "#dc2626" : (overall.tightestTone === "warn" ? "#b45309" : "#059669")) : (overall.minCpkEntry ? overall.minCpkEntry.cap.grade.color : "#0f172a")};">${isEc ? (overall.tightestTolPct != null ? `${overall.tightestTolPct}%` : "—") : (overall.minCpkEntry ? esc(overall.minCpkEntry.cap.cpkStr) : "—")}</strong></div>
                 <div class="cqp"><span>实测覆盖</span><strong class="mono">${overall.faceSummaries.length}面${maxTrials >= 2 ? `×${maxTrials}次` : ""}</strong></div>
               </div>
             </div>
@@ -12342,10 +12556,10 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
         <td><strong>${esc(f.name)}</strong></td>
         <td class="mono"><b style="color:#059669;">${f.ok}</b> / ${f.total} 项</td>
         <td class="mono" style="color:${(f.ng + f.risk) ? "#b45309" : "#94a3b8"};font-weight:${(f.ng + f.risk) ? "800" : "500"};">${f.ng ? `${f.ng} 超差` : ""}${f.ng && f.risk ? " · " : ""}${f.risk ? `${f.risk} 关注` : (!f.ng ? "无异常" : "")}</td>
-        <td class="mono" style="font-weight:800;color:${f.minCpk != null && f.minCpk < 1 ? "#dc2626" : (f.minCpk != null && f.minCpk < 1.33 ? "#b45309" : "#047857")};">${f.minCpk != null ? (f.minCpk > 9.99 ? ">9.99" : f.minCpk.toFixed(2)) : "—"}</td>
+        <td class="mono" style="font-weight:800;color:${isEc ? "#0f172a" : (f.minCpk != null && f.minCpk < 1 ? "#dc2626" : (f.minCpk != null && f.minCpk < 1.33 ? "#b45309" : "#047857"))};">${isEc ? (f.maxTolPct != null ? `${f.maxTolPct}%` : "—") : (f.minCpk != null ? (f.minCpk > 9.99 ? ">9.99" : f.minCpk.toFixed(2)) : "—")}</td>
       </tr>`).join("");
 
-    const cpkBarHtml = overall.cpkCounts.total > 0 ? `
+    const cpkBarHtml = (!isEc && overall.cpkCounts.total > 0) ? `
       <div class="cov-cpk-bar">
         <span class="ccb-lbl">Cpk</span>
         <span class="ccb-chip ok"><b>${overall.cpkCounts.aPlus}</b> 卓越</span>
@@ -12356,7 +12570,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
 
     const covBullet1 = overall.attentionItems.length
       ? `<b>重点关注（${overall.attentionItems.length} 项）：</b>${overall.attentionItems.slice(0, 4).map(i => `#${i.index} ${esc(i.name)}`).join("、")}${overall.attentionItems.length > 4 ? " 等" : ""}，详见成绩总表（${fmtPgRange(pTblStart, pTblEnd)}）${spcChunks.length ? `与 SPC 双图（${fmtPgRange(pSpcStart, pSpcEnd)}）` : ""}。`
-      : `<b>全项稳定达标：</b>全部 ${okCount} 项尺寸居中落于公差带内，过程能力优良，满足产线全检交付要求。`;
+      : `<b>全项稳定达标：</b>全部 ${okCount} 项尺寸居中落于公差带内，${isEc ? "误差满足图纸公差要求" : "过程能力优良"}，满足产线全检交付要求。`;
     const covBullet2 = `<b>落地配置建议：</b>推荐 ${esc(modelInfo.code)}（${esc(modelInfo.short)}），评估节拍 ${esc(cycle)}；${esc(fixture)}。`;
 
     const faceNamesBrief = facePages.map(f => f.name).join("、") || "正面";
@@ -12369,8 +12583,8 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
       },
       {
         num: "02",
-        title: "全项检验成绩总表与制程能力",
-        desc: `${totalItems} 项尺寸均值、极差 R、6σ、Cp/Cpk 与中零式双向偏差条`,
+        title: isEc ? "全项检验成绩总表与公差判定" : "全项检验成绩总表与制程能力",
+        desc: isEc ? `${totalItems} 项尺寸实测值、标称偏差、公差占比与 OK/NG 判定` : `${totalItems} 项尺寸均值、极差 R、6σ、Cp/Cpk 与中零式双向偏差条`,
         pg: fmtPgRange(pTblStart, pTblEnd)
       }
     ];
@@ -12442,9 +12656,9 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
                 <small>${okCount} / ${totalItems} 项合格${warnCount ? ` · ${warnCount} 关注` : ""}</small>
               </div>
               <div class="cov-kpi-hero">
-                <span>最低过程能力 Cpk</span>
-                <strong class="mono" style="color:${overall.minCpkEntry ? overall.minCpkEntry.cap.grade.color : "#0f172a"};">${overall.minCpkEntry ? esc(overall.minCpkEntry.cap.cpkStr) : "—"}</strong>
-                <small>${overall.minCpkEntry ? `#${overall.minCpkEntry.it.index} ${esc(overall.minCpkEntry.cap.grade.label)} · ${overall.cpkCounts.aPlus + overall.cpkCounts.a}/${overall.cpkCounts.total} 充足` : "单次实测"}</small>
+                <span>${isEc ? "最严公差占用" : "最低过程能力 Cpk"}</span>
+                <strong class="mono" style="color:${isEc ? (overall.tightestTone === "ng" ? "#dc2626" : (overall.tightestTone === "warn" ? "#b45309" : "#059669")) : (overall.minCpkEntry ? overall.minCpkEntry.cap.grade.color : "#0f172a")};">${isEc ? (overall.tightestTolPct != null ? `${overall.tightestTolPct}%` : "—") : (overall.minCpkEntry ? esc(overall.minCpkEntry.cap.cpkStr) : "—")}</strong>
+                <small>${isEc ? (overall.tightestTolItem ? `#${overall.tightestTolItem.index} ${esc(overall.tightestTolItem.name)} · 按公差判定` : "按客户公差判定") : (overall.minCpkEntry ? `#${overall.minCpkEntry.it.index} ${esc(overall.minCpkEntry.cap.grade.label)} · ${overall.cpkCounts.aPlus + overall.cpkCounts.a}/${overall.cpkCounts.total} 充足` : "单次实测")}</small>
               </div>
               <div class="cov-kpi-hero is-wide">
                 <div>
@@ -12468,7 +12682,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
             ${overall.faceSummaries.length >= 2 ? `<div class="cov-face-wrap">
               <div class="cov-box-hd">分面实测概览</div>
               <table class="cov-face-tbl">
-                <thead><tr><th>测量面</th><th>合格 / 总项</th><th>关注 / 超差</th><th>最低 Cpk</th></tr></thead>
+                <thead><tr><th>测量面</th><th>合格 / 总项</th><th>关注 / 超差</th><th>${isEc ? "最严公差占用" : "最低 Cpk"}</th></tr></thead>
                 <tbody>${coverFaceRows}</tbody>
               </table>
             </div>` : ""}
@@ -12548,7 +12762,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
         <td class="mono"><div class="td-act ${it.status === "NG" ? "txt-ng" : ""}">${actStr}</div><div class="td-sub">偏 ${devStr}</div></td>
         <td class="mono td-mm"><div>${cap.min != null && cap.n >= 2 ? cap.min.toFixed(4) : "—"}</div><div class="td-sub">${cap.max != null && cap.n >= 2 ? cap.max.toFixed(4) : "单次"}</div></td>
         <td class="mono"><div>R ${rngStr}</div><div class="td-sub">6σ ${s6Str}</div></td>
-        <td class="mono td-cpk"><div>Cp ${esc(cap.cpStr)}</div><div>${cpkPillOf(cap)}</div></td>
+        <td class="mono td-cpk">${isEc ? `<div>${esc(devStr)}</div><div class="td-sub">${it.tolUsagePct != null ? `${Math.round(it.tolUsagePct)}%` : "—"}</div>` : `<div>Cp ${esc(cap.cpStr)}</div><div>${cpkPillOf(cap)}</div>`}</td>
         <td class="td-gauge">${buildPdfBulletSvg(it, 122, 24)}</td>
         <td class="td-res">${badgeOf(it.status)}${resSubHtml}</td>
       </tr>`;
@@ -12570,13 +12784,13 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
           </div>
           <div class="pvs-r mono">
             <span>极差 R <b>${esc(rangeTxt)}</b></span>
-            <span>最低 Cpk <b style="color:${overall.minCpkEntry ? overall.minCpkEntry.cap.grade.color : "#0f172a"};">${overall.minCpkEntry ? esc(overall.minCpkEntry.cap.cpkStr) : "—"}</b></span>
+            ${isEc ? `<span>最严公差 <b>${overall.tightestTolPct != null ? `${overall.tightestTolPct}%` : "—"}</b></span>` : `<span>最低 Cpk <b style="color:${overall.minCpkEntry ? overall.minCpkEntry.cap.grade.color : "#0f172a"};">${overall.minCpkEntry ? esc(overall.minCpkEntry.cap.cpkStr) : "—"}</b></span>`}
           </div>
         </div>` : "";
       return `
         <section class="pdf-page">
           <div class="pdf-flow-main">
-            ${pageHeader("02", `全项检验成绩总表与制程能力评估${tblChunks.length > 1 ? `（第 ${ti + 1}/${tblChunks.length} 页）` : ""}`, `${totalItems} 项 · ${maxTrials >= 2 ? `${maxTrials} 次重复统计` : "单次实测"}`)}
+            ${pageHeader("02", `${isEc ? "全项检验成绩总表与公差判定" : "全项检验成绩总表与制程能力评估"}${tblChunks.length > 1 ? `（第 ${ti + 1}/${tblChunks.length} 页）` : ""}`, `${totalItems} 项 · ${maxTrials >= 2 ? `${maxTrials} 次重复统计` : "单次实测"}`)}
             ${verdictStrip}
             <table class="pdf-tbl">
               <thead>
@@ -12586,7 +12800,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
                   <th style="width:11%;">均值 / 偏差</th>
                   <th style="width:9.5%;">极小 / 极大</th>
                   <th style="width:10.5%;">极差 R / 6σ</th>
-                  <th style="width:10%;">Cp / Cpk</th>
+                  <th style="width:10%;">${isEc ? "偏差 / 占比" : "Cp / Cpk"}</th>
                   <th style="width:14%;">偏差条 (-100% 0 +100%)</th>
                   <th style="width:13.5%;">判定与关注</th>
                 </tr>
@@ -12661,7 +12875,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
 
             <div class="pir-kv">
               <div><span>极差 R</span><strong class="mono">${esc(rngStr)}</strong></div>
-              <div><span>制程能力</span><div>${cpkPillOf(cap)}</div></div>
+              <div><span>${isEc ? "实测偏差" : "制程能力"}</span><div>${isEc ? `<strong class="mono">${esc(auto.devStr || "—")}</strong>` : cpkPillOf(cap)}</div></div>
             </div>
 
             <div class="pir-verdict ${stCls}">${actIcon}${esc(auto.actionShort)}</div>
@@ -12687,13 +12901,13 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
               const unit = it.unit || "mm";
               const cap = it.cap || computeItemCapability(it);
               const auto = it.autoDesc || buildItemAutoDescription(it);
-              const stCls = it.status === "NG" ? "is-ng" : (it.status === "RISK" ? "is-warn" : (cap.cpk != null && cap.cpk < 1.33 ? "is-warn" : "is-ok"));
+              const stCls = it.status === "NG" ? "is-ng" : (it.status === "RISK" ? "is-warn" : (!isEc && cap.cpk != null && cap.cpk < 1.33 ? "is-warn" : "is-ok"));
               const meanS = cap.mean != null ? `${cap.mean.toFixed(4)} ${unit}` : "—";
               const devS = cap.dev != null ? `${cap.dev >= 0 ? "+" : ""}${cap.dev.toFixed(4)}` : "—";
               const rngS = cap.range != null ? cap.range.toFixed(4) : "—";
-              const cpS6 = `${cap.cpStr} / ${cap.sigma6 != null ? cap.sigma6.toFixed(3) : "—"}`;
+              const cpS6 = isEc ? (cap.sigma6 != null ? `6σ ${cap.sigma6.toFixed(3)}` : "—") : `${cap.cpStr} / ${cap.sigma6 != null ? cap.sigma6.toFixed(3) : "—"}`;
               const cpkCol = cap.grade ? cap.grade.color : "#0f172a";
-              const actIcon = (it.status === "OK" && (cap.cpk == null || cap.cpk >= 1.33)) ? "✓ " : "⚠ ";
+              const actIcon = (it.status === "OK" && (isEc || cap.cpk == null || cap.cpk >= 1.33)) ? "✓ " : "⚠ ";
               return `<article class="pdf-spc-row ${stCls}">
                 <div class="spc-focus">
                   <div class="spc-f-head">
@@ -12703,10 +12917,10 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
                   <div class="spc-f-sub">${esc(it.viewName)} · 标称 ${it.nom ?? "—"} ${esc(unit)}</div>
 
                   <div class="spc-cpk-hero">
-                    <span class="sch-lbl">制程能力 Cpk</span>
+                    <span class="sch-lbl">${isEc ? "极差 R" : "制程能力 Cpk"}</span>
                     <div class="sch-main">
-                      <strong class="mono" style="color:${cpkCol};">${esc(cap.cpkStr)}</strong>
-                      ${cap.grade ? `<span class="sch-grade ${cap.grade.cls}">${esc(cap.grade.label)}</span>` : ""}
+                      <strong class="mono" style="color:${isEc ? "#0f172a" : cpkCol};">${esc(isEc ? rngS : cap.cpkStr)}</strong>
+                      ${!isEc && cap.grade ? `<span class="sch-grade ${cap.grade.cls}">${esc(cap.grade.label)}</span>` : ""}
                     </div>
                   </div>
 
@@ -12714,7 +12928,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
                     <div><span>均值 μ</span><strong class="mono">${esc(meanS)}</strong></div>
                     <div><span>偏离名义</span><strong class="mono">${esc(devS)}</strong></div>
                     <div><span>极差 R</span><strong class="mono">${esc(rngS)}</strong></div>
-                    <div><span>Cp / 6σ</span><strong class="mono">${esc(cpS6)}</strong></div>
+                    <div><span>${isEc ? "离散 6σ" : "Cp / 6σ"}</span><strong class="mono">${esc(cpS6)}</strong></div>
                   </div>
 
                   <div class="spc-action ${stCls}">${actIcon}${esc(auto.actionShort)}</div>
@@ -12808,7 +13022,7 @@ renderAllRp(); renderPage2Dash(); initPage2Toolbar(); renderPage2Table(); render
             </div>
             <div class="pdf-maint-card">
               <div class="pm-h"><span>02</span><h3>公差边界与光学复核</h3></div>
-              <p>${warnCount ? `当前共有 <strong>${warnCount} 项</strong> 标记为超差/风险/边界复核（详见第 02 节成绩总表${spcChunks.length ? `及第 ${spcSecNum} 节 SPC 趋势与直方图` : "及第 03 节逐项解读"}）。` : `当前 <strong>${okCount} 项</strong> 全部稳定落于公差带内，过程能力良好。`}</p>
+              <p>${warnCount ? `当前共有 <strong>${warnCount} 项</strong> 标记为超差/风险/边界复核（详见第 02 节成绩总表${spcChunks.length ? `及第 ${spcSecNum} 节 SPC 趋势与直方图` : "及第 03 节逐项解读"}）。` : `当前 <strong>${okCount} 项</strong> 全部稳定落于公差带内，${isEc ? "误差满足图纸公差要求" : "过程能力良好"}。`}</p>
               <p>${unmeasNote}</p>
             </div>
             <div class="pdf-maint-card">
@@ -13797,8 +14011,8 @@ ${boundaryPageHtml}
       `视野与精度匹配：${modelInfo?.rangeShort || "视野覆盖工件"}，精度 ${modelInfo?.accShort || "微米级"}，满足本件${summary.tightestTolText !== "—" ? `最严 ${summary.tightestTolText} 公差` : "全轮廓尺寸"}检测需求`,
       `节拍与装夹高效：实测节拍 ${cycle}，${fixture}，显著降低人工抽检误差与换型时间`,
       summary.maxRangeText !== "—"
-        ? `实测稳定性验证：实验室连续实测最大极差 ${summary.maxRangeText}${summary.avgCpkText !== "—" ? `，平均 Cpk ${summary.avgCpkText}` : ""}，数据清晰可追溯`
-        : `扩展与追溯完备：支持自动导出 Excel / PDF / SPC 报表，并可平滑对接产线 MES / PLC`
+        ? `实测稳定性验证：实验室连续实测最大极差 ${summary.maxRangeText}${series !== "ec" && summary.avgCpkText !== "—" ? `，平均 Cpk ${summary.avgCpkText}` : ""}，数据清晰可追溯`
+        : `扩展与追溯完备：支持自动导出 Excel / PDF / 质检报表，并可平滑对接产线 MES / PLC`
     ];
 
     return {
@@ -13886,7 +14100,7 @@ ${boundaryPageHtml}
         const hasUp = it.up != null && it.up !== "" && !Number.isNaN(Number(it.up));
         const hasLow = it.low != null && it.low !== "" && !Number.isNaN(Number(it.low));
         const cap = computeItemCapability(it);
-        const autoDesc = buildItemAutoDescription({ ...it, viewName: v.name || `面${vi + 1}` });
+        const autoDesc = buildItemAutoDescription({ ...it, viewName: v.name || `面${vi + 1}` }, { isEc: series === "ec" });
         const val = cap.mean != null ? cap.mean : (it.mean != null ? it.mean : it.actual);
         const valTxt = (val != null && !Number.isNaN(Number(val))) ? Number(val).toFixed(4) : "—";
         const nomTxt = hasNom ? Number(it.nom).toFixed(4) : "—";
@@ -13919,8 +14133,8 @@ ${boundaryPageHtml}
           ? (rngNum / tolBandWidth) * 100
           : (it.tolUsagePct != null && Number.isFinite(Number(it.tolUsagePct)) ? Number(it.tolUsagePct) : null);
         const tolUsageTxt = tolUsagePct != null ? `${tolUsagePct.toFixed(1)}%` : "—";
-        const cpkTxt = cap.cpkStr || "—";
-        const cpkGrade = cap.grade ? cap.grade.label : "";
+        const cpkTxt = series === "ec" ? "—" : (cap.cpkStr || "—");
+        const cpkGrade = series === "ec" ? "" : (cap.grade ? cap.grade.label : "");
 
         let cleanLabNote = String(it.note || "").trim();
         if (/^\d+\s*次均值\s*[\d.\-]+/.test(cleanLabNote)) {
@@ -13983,7 +14197,7 @@ ${boundaryPageHtml}
           rangeText: rngTxt,
           tolUsagePct,
           tolUsageText: tolUsageTxt,
-          cpk: cap.cpk,
+          cpk: series === "ec" ? null : cap.cpk,
           cpkText: cpkTxt,
           cpkGrade,
           status: st,
@@ -14033,7 +14247,7 @@ ${boundaryPageHtml}
         ? { r: Math.max(...fRanges), u: "mm" }
         : (fRangesAny.length ? fRangesAny.reduce((a, b) => b.r > a.r ? b : a) : null);
       const faceMaxRngTxt = fMaxRngObj ? `${fMaxRngObj.r.toFixed(4)} ${fMaxRngObj.u}` : "—";
-      const fCpks = faceItems.filter(x => x.cpk != null && Number.isFinite(x.cpk)).map(x => x.cpk);
+      const fCpks = series === "ec" ? [] : faceItems.filter(x => x.cpk != null && Number.isFinite(x.cpk)).map(x => x.cpk);
       const fMinCpk = fCpks.length ? Math.min(...fCpks) : null;
       const faceMinCpkTxt = fMinCpk != null ? (fMinCpk > 9.99 ? ">9.99" : fMinCpk.toFixed(2)) : "—";
       const fTols = faceItems.filter(x => x.tolBandWidth != null && x.unit !== "°").map(x => x.tolBandWidth);
@@ -14135,12 +14349,14 @@ ${boundaryPageHtml}
     const avgRangeText = mmRanges.length
       ? `${(mmRanges.reduce((s, v) => s + v, 0) / mmRanges.length).toFixed(4)} mm`
       : "—";
-    const finiteCpks = allItemsFlat.filter(x => x.cpk != null && Number.isFinite(x.cpk)).map(x => Math.min(x.cpk, 9.99));
+    const finiteCpks = series === "ec" ? [] : allItemsFlat.filter(x => x.cpk != null && Number.isFinite(x.cpk)).map(x => Math.min(x.cpk, 9.99));
     const avgCpk = finiteCpks.length ? finiteCpks.reduce((s, v) => s + v, 0) / finiteCpks.length : null;
     const minCpk = finiteCpks.length ? Math.min(...finiteCpks) : null;
     const cpkGradeOf = v => v >= 1.67 ? "卓越" : (v >= 1.33 ? "充足" : (v >= 1.0 ? "临界" : "不足"));
     const avgCpkText = avgCpk != null ? `${avgCpk.toFixed(2)}（${cpkGradeOf(avgCpk)}）` : "—";
     const minCpkText = minCpk != null ? `${minCpk.toFixed(2)}（${cpkGradeOf(minCpk)}）` : "—";
+    const usageAll = allItemsFlat.map(x => x.tolUsagePct).filter(v => v != null && Number.isFinite(v));
+    const maxTolUsageText = usageAll.length ? `${Math.round(Math.max(...usageAll))}%` : "—";
     const mmTols = allItemsFlat.filter(x => x.tolBandWidth != null && x.unit !== "°").map(x => x.tolBandWidth);
     const tightestTolText = mmTols.length ? `±${(Math.min(...mmTols) / 2).toFixed(3)} mm` : "—";
 
@@ -14169,6 +14385,7 @@ ${boundaryPageHtml}
       avgRangeText,
       avgCpkText,
       minCpkText,
+      maxTolUsageText,
       tightestTolText,
       overallHeadline,
       riskRecommendation
@@ -14372,13 +14589,13 @@ ${boundaryPageHtml}
       const hasNom = items.some(x => x.hasNominal);
 
       tblChunks.forEach((ck, ci) => {
-        const hdrs = hasRep && hasNom ? ["编号 / 特征", "标准与公差", "均值", "最小值", "最大值", "极差 R", "判定 / Cpk"]
+        const hdrs = hasRep && hasNom ? (p.modelSeries === "ec" ? ["编号 / 特征", "标准与公差", "均值", "最小值", "最大值", "极差 R", "判定"] : ["编号 / 特征", "标准与公差", "均值", "最小值", "最大值", "极差 R", "判定 / Cpk"])
           : (hasRep ? ["编号 / 特征", "实测均值", "最小值", "最大值", "极差 R"]
             : (hasNom ? ["编号 / 特征", "标准与公差", "实测值", "偏差", "判定"] : ["序号", "测量特征", "实测值", "单位"]));
         const rowsHtml = ck.map(it => {
           const itemLink = `<a class="tbl-jump-link" href="#slide-item-${it.index}" title="点击查看 #${it.index} 独立高清详情页">${esc(trunc(`#${it.index} ${it.name}`, 10))} →</a>`;
           if (hasRep && hasNom) {
-            const verdictCol = it.cpkText && it.cpkText !== "—" ? `${it.statusLabel} · ${it.cpkText}` : it.statusLabel;
+            const verdictCol = (p.modelSeries !== "ec" && it.cpkText && it.cpkText !== "—") ? `${it.statusLabel} · ${it.cpkText}` : it.statusLabel;
             return `<tr><td class="tl bld">${itemLink}</td><td class="tc mono sm-nom">${esc(it.nomText)}<br/><span>${esc(it.tolText)}</span></td><td class="tr mono bld">${esc(it.actualText)}</td><td class="tr mono">${esc(it.minText || "—")}</td><td class="tr mono">${esc(it.maxText || "—")}</td><td class="tr mono c-blue bld">${esc(it.rangeText)}</td><td class="tc ${stCls(it.status)}">${esc(verdictCol)}</td></tr>`;
           }
           if (hasRep) {
@@ -14410,9 +14627,9 @@ ${boundaryPageHtml}
               ${ck.length ? `<table class="jv-tbl v2-core-tbl"><thead><tr>${hdrs.map((h, i) => `<th class="${i === 0 ? "tl" : "tc"}">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rowsHtml}</tbody></table>` : `<div class="empty-ph">暂无测试数据</div>`}
               <div class="eff-sum-strip ${f.ngCount > 0 ? "is-red" : (fWarn ? "is-amb" : "is-ok")}">
                 <b>${fWarn ? "⚠" : "✓"} ${esc(f.name)} ${esc(f.passRateText || "—")}${f.maxRangeText && f.maxRangeText !== "—" ? ` · 最大极差 ${esc(f.maxRangeText)}` : " · 单次全尺寸实测"}</b>
-                <span class="mono">${f.minCpkText && f.minCpkText !== "—" ? `最低 Cpk ${esc(f.minCpkText)}` : `公差 ${esc(f.tightestTolText || "—")}`}</span>
+                <span class="mono">${p.modelSeries !== "ec" && f.minCpkText && f.minCpkText !== "—" ? `最低 Cpk ${esc(f.minCpkText)}` : `公差 ${esc(f.tightestTolText || "—")}`}</span>
               </div>
-              <div class="tbl-foot">${hasRep ? `注：点击左侧蓝字测项直达「一页一项」高清详页；连续测试 ${Math.max(2, f.maxTrials)} 次，Cpk ≥ 1.33 表示过程能力充足。` : "注：点击左侧蓝字测项直达「一页一项」高清详页；单位默认 mm（角度为 °）。"}</div>
+              <div class="tbl-foot">${p.modelSeries === "ec" ? "注：点击左侧蓝字测项直达「一页一项」高清详页；二次元以实测值与真值/图纸公差误差直接对照判定。" : (hasRep ? `注：点击左侧蓝字测项直达「一页一项」高清详页；连续测试 ${Math.max(2, f.maxTrials)} 次，Cpk ≥ 1.33 表示过程能力充足。` : "注：点击左侧蓝字测项直达「一页一项」高清详页；单位默认 mm（角度为 °）。")}</div>
             </div>
           </div>`));
       });
@@ -14442,7 +14659,7 @@ ${boundaryPageHtml}
                 <div class="dp-pills">
                   <span class="${f.ngCount > 0 ? "st-ng" : (f.riskCount > 0 ? "st-risk" : "st-ok")}">${esc(trunc(f.passRateText || "—", 14))}</span>
                   <span class="st-info">R≤${esc(f.maxRangeText || "—")}</span>
-                  <span class="st-gray">Cpk ${esc(f.minCpkText || "—")}</span>
+                  ${p.modelSeries !== "ec" ? `<span class="st-gray">Cpk ${esc(f.minCpkText || "—")}</span>` : `<span class="st-gray">公差 ${esc(f.tightestTolText || "—")}</span>`}
                 </div>
               </div>
               ${!showChartHere ? `<p class="dp-intro">${esc(p.principleSummary)}</p>` : ""}
@@ -14478,7 +14695,7 @@ ${boundaryPageHtml}
           <div class="idx-hint">点击任意测项卡片即可直达该项「一页一图」高清实测详解；每页底部可一键返回目录或切换上下项。</div>
           <div class="idx-grid">
             ${ck.map(({ it }) => {
-              const stTxt = it.cpkText && it.cpkText !== "—" ? `${it.statusLabel} · ${it.cpkText}` : it.statusLabel;
+              const stTxt = (p.modelSeries !== "ec" && it.cpkText && it.cpkText !== "—") ? `${it.statusLabel} · ${it.cpkText}` : it.statusLabel;
               const pg = itemPageMap.get(it.index) || 0;
               return `<a class="idx-card ${stCls(it.status).replace("st-", "il-")}" href="#slide-item-${it.index}">
                 <div class="idx-top">
@@ -14502,7 +14719,7 @@ ${boundaryPageHtml}
       detailItems.forEach(({ it, face }, ii) => {
         const dual = !!(it.leftCropDataUrl && it.rightCropDataUrl);
         const shotImg = it.rightCropDataUrl || it.leftCropDataUrl || face.annotatedShotDataUrl || "";
-        const badgeTxt = it.cpkText && it.cpkText !== "—" ? `${it.statusLabel} · Cpk ${it.cpkText}` : it.statusLabel;
+        const badgeTxt = (p.modelSeries !== "ec" && it.cpkText && it.cpkText !== "—") ? `${it.statusLabel} · Cpk ${it.cpkText}` : it.statusLabel;
         const valLbl = (it.trials && it.trials.length >= 2) ? `实测均值（连续 ${it.trials.length} 次）` : "实验室实测值";
         const limFrag = (it.lslText && it.lslText !== "—" && it.uslText && it.uslText !== "—") ? ` &nbsp;|&nbsp; 限值 ${esc(it.lslText)}~${esc(it.uslText)}` : "";
         const specStr = it.hasNominal
@@ -14515,8 +14732,8 @@ ${boundaryPageHtml}
           ? `<a class="sp-nav-btn pri" href="#slide-item-${detailItems[ii + 1].it.index}">下一项 →</a>`
           : `<span class="sp-nav-gap"></span>`;
         const faceSuffix = it.faceName ? `（${it.faceName}）` : "";
-        const cpkLbl = it.cpkText && it.cpkText !== "—" ? "制程能力 Cpk" : (it.tolUsageText && it.tolUsageText !== "—" ? "公差占比" : "公差判定");
-        const cpkVal = it.cpkText && it.cpkText !== "—" ? it.cpkText : (it.tolUsageText && it.tolUsageText !== "—" ? it.tolUsageText : it.statusLabel);
+        const cpkLbl = (p.modelSeries !== "ec" && it.cpkText && it.cpkText !== "—") ? "制程能力 Cpk" : (it.tolUsageText && it.tolUsageText !== "—" ? "公差占比" : "公差判定");
+        const cpkVal = (p.modelSeries !== "ec" && it.cpkText && it.cpkText !== "—") ? it.cpkText : (it.tolUsageText && it.tolUsageText !== "—" ? it.tolUsageText : it.statusLabel);
 
         slides.push(chrome(`02  ITEM DETAIL  ·  第 ${ii + 1} / ${detailItems.length} 项`, `#${it.index}  ${it.name}${faceSuffix}`, `
           <div class="spot-grid">
@@ -14719,7 +14936,7 @@ ${boundaryPageHtml}
               ${[
                 ["F1", "一键同屏批量全检", "支持多件同时摆放，自动识别方向与角度，一次按键完成全部零件与全尺寸并行测量。"],
                 ["F2", "CAD 图纸导入快速编程", "支持直接导入 DXF / CAD 工程图纸提取名义值与公差带，大幅缩短新零件编程周期。"],
-                ["F3", "实时 SPC 制程能力追溯", "自动统计均值、极差、Cp / Cpk 与趋势直方图，异常漂移即时声光提醒并留存历史批次。"],
+                ["F3", p.modelSeries === "ec" ? "全尺寸公差判定与报表追溯" : "实时 SPC 制程能力追溯", p.modelSeries === "ec" ? "自动输出标称、实测值、偏差与公差占比判定，支持异常项高亮与历史批次完整追溯。" : "自动统计均值、极差、Cp / Cpk 与趋势直方图，异常漂移即时声光提醒并留存历史批次。"],
                 ["F4", "多格式报表与 MES 对接", "一键导出 Excel / CSV / PDF 品质报告，支持 TCP/IP、RS232、PLC-IO 及工厂 MES 数据上传。"]
               ].map(([no, t, d]) => `<div class="wf-feat"><div><span class="wf-fb">${no}</span><b>${t}</b></div><p>${d}</p></div>`).join("")}
             </div>
@@ -14850,7 +15067,7 @@ ${boundaryPageHtml}
         <div class="kpi-row v2-kpi4 v2-kpi4-tall">
           <div class="kpi-card v2-kcard bg-soft"><div class="kpi-bar b-blue"></div><div class="kpi-k">评估规模</div><div class="kpi-v mono">${sum.totalFaces}面 · ${sum.totalItems}项</div><div class="kpi-s">${sum.maxTrials >= 2 ? `连续 ${sum.maxTrials} 次重复性实测` : "实验室单次精密实测"}</div></div>
           <div class="kpi-card v2-kcard ${sum.ngCount > 0 ? "bg-red" : (sum.riskCount > 0 ? "bg-amb" : "bg-ok")}"><div class="kpi-bar ${passCls.replace("c-", "b-")}"></div><div class="kpi-k ${passCls}">综合合格率</div><div class="kpi-v mono ${passCls}">${esc(passShort)}</div><div class="kpi-s">${esc(passSub)}</div></div>
-          <div class="kpi-card v2-kcard ${avgCpkCls === "c-red" ? "bg-red" : (avgCpkCls === "c-amb" ? "bg-amb" : "bg-ok")}"><div class="kpi-bar ${avgCpkCls.replace("c-", "b-")}"></div><div class="kpi-k ${avgCpkCls}">平均制程能力</div><div class="kpi-v mono ${avgCpkCls}">${avgCpkShort !== "—" ? `Cpk ${esc(avgCpkShort)}` : esc(sum.maxRangeText)}</div><div class="kpi-s ${minCpkSubCls}">${sum.minCpkText !== "—" ? `最低项 Cpk ${esc(sum.minCpkText)}` : `最大极差 ${esc(sum.maxRangeText)}`}</div></div>
+          <div class="kpi-card v2-kcard ${p.modelSeries === "ec" ? (sum.ngCount > 0 ? "bg-red" : "bg-ok") : (avgCpkCls === "c-red" ? "bg-red" : (avgCpkCls === "c-amb" ? "bg-amb" : "bg-ok"))}"><div class="kpi-bar ${p.modelSeries === "ec" ? (sum.ngCount > 0 ? "b-red" : "b-ok") : avgCpkCls.replace("c-", "b-")}"></div><div class="kpi-k ${p.modelSeries === "ec" ? (sum.ngCount > 0 ? "c-red" : "c-ok") : avgCpkCls}">${p.modelSeries === "ec" ? "公差符合评估" : "平均制程能力"}</div><div class="kpi-v mono ${p.modelSeries === "ec" ? (sum.ngCount > 0 ? "c-red" : "c-ok") : avgCpkCls}">${p.modelSeries === "ec" ? (sum.maxTolUsageText && sum.maxTolUsageText !== "—" ? `占用 ${esc(sum.maxTolUsageText)}` : esc(sum.tightestTolText || "—")) : (avgCpkShort !== "—" ? `Cpk ${esc(avgCpkShort)}` : esc(sum.maxRangeText))}</div><div class="kpi-s ${p.modelSeries === "ec" ? "" : minCpkSubCls}">${p.modelSeries === "ec" ? "按客户公差带直接判定（误差对照）" : (sum.minCpkText !== "—" ? `最低项 Cpk ${esc(sum.minCpkText)}` : `最大极差 ${esc(sum.maxRangeText)}`)}</div></div>
           <div class="kpi-card v2-kcard bg-blue"><div class="kpi-bar b-blue"></div><div class="kpi-k c-blue">单面实测节拍</div><div class="kpi-v mono c-blue">${esc(trunc(p.cycle, 12))}</div><div class="kpi-s">推荐 ${esc(p.modelCode)}</div></div>
         </div>
         <div class="kpi-verdict-dark ${hasIssues ? "is-warn" : ""}">
@@ -16031,6 +16248,16 @@ ${slides.join("\n")}
     });
     $("stationCloseBtn")?.addEventListener("click", () => closeStationModal());
     $("btnChangeStationModel")?.addEventListener("click", () => openStationModal({ firstLaunch: false, initialModel: cs.meta.model }));
+    $("btnSmartModel")?.addEventListener("click", () => {
+      const rec = recommendEcModel({ views: cs.views });
+      cs.meta.model = rec.code;
+      renderS3StationCard(cs.meta.model);
+      recordHistory(`智能选型：${rec.code}`, "meta");
+      renderStep3Preview();
+      schedulePreviewRefresh();
+      scheduleAutoSave();
+      toast(`⚡ 已推荐 ${rec.code}：${rec.reason}`, 5000);
+    });
     $("btnStationCfg")?.addEventListener("click", () => openStationModal({ firstLaunch: false, initialModel: getStationDefaultModel() }));
     $("stationApplyOnceBtn")?.addEventListener("click", () => {
       cs.meta.model = resolveModelKey(stationModalDraftModel);
@@ -16357,6 +16584,8 @@ ${slides.join("\n")}
     $("btnRotReset").addEventListener("click", () => setRightRot(0));
     $("rotSlider").addEventListener("input", e => setRightRot(Number(e.target.value)));
     $("btnFlipX").addEventListener("click", () => { const v = activeView(); v.right.flipX = !v.right.flipX; v.align = null; cs.ghostPin = null; renderControls(); updateTransforms(); recordHistory("水平镜像实测图"); schedulePreviewRefresh(); scheduleAutoSave(); });
+    $("btnRightFlipX")?.addEventListener("click", () => { const v = activeView(); v.right.flipX = !v.right.flipX; v.align = null; cs.ghostPin = null; renderControls(); updateTransforms(); recordHistory("水平镜像实测图与矢量"); schedulePreviewRefresh(); scheduleAutoSave(); toast(v.right.flipX ? "已水平镜像右屏实测图与 .jx 矢量" : "已恢复右屏原始朝向"); });
+    $("btnBpFlipX")?.addEventListener("click", () => { cs.left.flipX = !cs.left.flipX; cs.views.forEach(vv => { vv.align = null; }); cs.ghostPin = null; renderControls(); updateTransforms(); recordHistory("水平镜像客户图纸"); schedulePreviewRefresh(); scheduleAutoSave(); toast(cs.left.flipX ? "已水平镜像左侧客户图纸" : "已恢复客户图纸原始朝向"); });
     $("onionSlider").addEventListener("input", e => { cs.onionOpacity = Number(e.target.value) || 0; renderControls(); updateOnion(); });
 
     $("leftZoomIn").addEventListener("click", () => { const v = $("leftViewport"); zoomPaneAt("left", 1.25, v.clientWidth / 2, v.clientHeight / 2); });
@@ -16381,7 +16610,7 @@ ${slides.join("\n")}
     $("modelSubTabs")?.addEventListener("click", e => {
       const b = e.target.closest(".msub-btn[data-sub]");
       if (!b) return;
-      syncModelPickerUi(stationModalDraftModel, "sc", b.dataset.sub);
+      syncModelPickerUi(stationModalDraftModel, modelPickerSeries, b.dataset.sub);
     });
     $("modelCardGrid")?.addEventListener("click", e => {
       const card = e.target.closest(".mitem-card[data-model]");
@@ -17673,7 +17902,7 @@ ${slides.join("\n")}
     if (!stationCfg.configured && !/[?&]skipSetup=1(?:&|$)/.test(location.search)) {
       openStationModal({ firstLaunch: true, initialModel: getStationDefaultModel() });
     }
-    window.InspectStudio = { cs, setEdStep, setUiScale, setLeftRot, autoDeskewBlueprintAsync, aiAutoPinBlueprintAsync, uprightNormToRawBlueprintUV, rawBlueprintUVToUprightNorm, renderUprightBlueprintForVlmAsync, renderAnnotatedShotForVlmAsync, focusLeftBlueprintForItem, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, exportAllDeliverablesBundleAsync, openExportMetaModal, openStationModal, saveStationConfig, getStationConfig: () => ({ ...stationCfg }), saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
+    window.InspectStudio = { cs, MODELS_DB, EC_SUBGROUPS, resolveModelKey, isEcModel, recommendEcModel, detectTolMismatch, setEdStep, setUiScale, setLeftRot, autoDeskewBlueprintAsync, aiAutoPinBlueprintAsync, uprightNormToRawBlueprintUV, rawBlueprintUVToUprightNorm, renderUprightBlueprintForVlmAsync, renderAnnotatedShotForVlmAsync, focusLeftBlueprintForItem, loadTwoFaceDemo, pickMaterialFolder, rescanMaterialFolder, applyScannedFolderPayload, switchActiveView, addAndSwitchNextView, clearBlueprint, applyImportedTableText, applyImportedJxText, generateItemsFromJx, addShotToActiveView, buildStandaloneReportHtmlAsync, buildPrintablePdfHtmlAsync, buildLabProposalPayloadAsync, buildLabProposalPdfHtmlAsync, exportHtmlReport, exportPdfReport, exportLabPptxReport, exportLabPdfReport, exportAllDeliverablesBundleAsync, openExportMetaModal, openStationModal, saveStationConfig, getStationConfig: () => ({ ...stationCfg }), saveProjectNow, openHistoryModal, refreshRecentProjects, undoAction, redoAction, jumpToHistory, getUndoHistory: () => undoStack.map((x, i) => ({ index: i, label: x.label, time: x.time, current: i === undoIdx })), setAiDrawerOpen, setAiCfgOpen, sendAiMessage, testAiConnection, aiState };
   }
 
   boot();

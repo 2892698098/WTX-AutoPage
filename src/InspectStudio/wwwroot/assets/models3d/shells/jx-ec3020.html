@@ -2790,8 +2790,20 @@ function createDecalMesh(drawFn, cw, ch, worldW, worldH) {
     updateMonitorPreviewCanvas();
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     const initScene = hashParams.get("scene") || "overview";
-    if (hashParams.get("confocal") === "1") setConfocalEnabled(true);
-    if (hashParams.get("lens") === "1x") setLensMode(false);
+    const ecInit = (typeof window !== "undefined" && window.__EC_INIT_CFG && typeof window.__EC_INIT_CFG === "object") ? window.__EC_INIT_CFG : {};
+    const wantConfocal = hashParams.has("confocal") ? hashParams.get("confocal") === "1" : !!ecInit.confocal;
+    const wantLens = hashParams.get("lens") || ecInit.lens || "1x";
+    if (wantConfocal) setConfocalEnabled(true);
+    setLensMode(wantLens === "zoom");
+    if (ecInit.code) {
+      try {
+        document.title = `${ecInit.code} 二次元影像测量仪 · 棚拍级 3D 智能展厅`;
+        const mn = document.querySelector(".model-name"); if (mn) mn.textContent = `${ecInit.code} 二次元影像测量仪`;
+        const ft = document.getElementById("fc-title"); if (ft) ft.textContent = `${ecInit.code} 二次元影像测量仪`;
+        const lt = document.getElementById("loading-text"); if (lt) lt.textContent = `正在加载 ${ecInit.code} 济南青花岗岩与 XYZ 三轴数字孪生引擎...`;
+        MODEL_CFG.fullCode = ecInit.code;
+      } catch (_e) {}
+    }
     activateScene(initScene, true);
     if (hashParams.get("scene")) {
       currentExplode = targetExplode; currentBodyOp = targetBodyOp;

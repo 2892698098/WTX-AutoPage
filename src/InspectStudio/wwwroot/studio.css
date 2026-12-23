@@ -1354,3 +1354,55 @@ body.is-desktop .win-ctrls { display: inline-flex; }
 @media (max-width: 960px) {
   .s3-grid { grid-template-columns: 1fr; overflow-y: auto; }
 }
+
+/* ===== v2.1: EC 12-model badges & Tolerance Audit Bar ===== */
+.mitem-disp {
+  position: absolute; top: 6px; left: 6px;
+  font-size: 10px; font-weight: 800; line-height: 1;
+  padding: 2px 5px; border-radius: 3px;
+  background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;
+}
+.tol-audit-bar {
+  margin: 0 10px 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #fcd34d;
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 11.5px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tol-audit-bar.is-err {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+.tol-audit-bar .tab-row {
+  display: flex; flex-wrap: wrap; gap: 4px; align-items: center;
+}
+.tol-audit-bar .tab-btn {
+  height: 22px; padding: 0 7px; font-size: 11px; font-weight: 700;
+  border: 1px solid #d97706; background: #fff; color: #92400e;
+  border-radius: 4px; cursor: pointer;
+}
+.tol-audit-bar .tab-btn:hover { background: #fef3c7; }
+.tol-audit-bar .tab-btn.ai { border-color: #0b5fff; color: #0b5fff; }
+.tol-audit-bar .tab-btn.ai:hover { background: #eff6ff; }
+.tol-warn-badge {
+  display: inline-block; padding: 1px 5px; border-radius: 3px;
+  font-size: 10.5px; font-weight: 700;
+  background: #fef2f2; color: #dc2626; border: 1px solid #fecaca;
+}
+.tol-def-badge {
+  display: inline-block; padding: 1px 5px; border-radius: 3px;
+  font-size: 10.5px; font-weight: 700;
+  background: #fffbeb; color: #b45309; border: 1px solid #fde68a;
+}
+.p3-var-disp {
+  display: inline-block; margin-left: 4px; padding: 1px 4px;
+  font-size: 10px; font-weight: 700; border-radius: 3px;
+  background: #fef3c7; color: #92400e;
+}
